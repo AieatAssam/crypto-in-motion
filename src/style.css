@@ -213,6 +213,9 @@ text.fail {
 }
 /* The maths tab is not a stop: it sits apart, at the far end. */
 .stops a.aside {
+  position: sticky;
+  right: 0;
+  background: var(--bg);
   margin-left: auto;
   padding-left: var(--s3);
   border-left: var(--stroke) solid var(--line);
@@ -276,4 +279,19 @@ text.fail {
   fill: none;
   stroke: var(--ink);
   stroke-width: var(--stroke);
+}
+
+/* Links between a scene and its maths lessons. */
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  margin: var(--s2) 0;
+  font-size: var(--t0);
+  color: var(--muted);
+}
+.back {
+  display: block;
+  margin: var(--s2) 0;
+  font-weight: 700;
 }

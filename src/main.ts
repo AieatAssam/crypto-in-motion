@@ -1,6 +1,7 @@
 import './style.css';
 import { claimP } from './claims';
 import { mount, type Role } from './engine/scene';
+import { usedIn } from './chapters/maths';
 import { chapters } from './journey';
 
 const app = document.getElementById('app')!;
@@ -46,7 +47,7 @@ app.append(pagers[0]);
 
 const flat = chapters.flatMap((ch) => ch.scenes.map((scene) => ({ ch, scene })));
 for (const ch of chapters) {
-  nav.append(Object.assign(el('a', ch.title, ch.aside ? 'aside' : ''), { href: `#${ch.id}` }));
+  nav.append(Object.assign(el('a', ch.tab ?? ch.title, ch.aside ? 'aside' : ''), { href: `#${ch.id}` }));
   const sec = el('section');
   sec.id = ch.id;
   sec.append(el('h2', ch.title), claimP(ch.moment, 'moment'));
@@ -55,12 +56,38 @@ for (const ch of chapters) {
 }
 app.append(pagers[1]);
 
+// Lessons and the scenes that rely on them link to each other, and a lesson links back to the scene the reader came from.
+const titles = new Map(flat.map((f) => [f.scene.id, f.scene.title]));
+const links = (label: string, ids: string[]) => {
+  const d = el('div', label, 'links');
+  for (const id of ids) {
+    if (!titles.has(id)) throw new Error(`no scene "${id}" to link to`);
+    d.append(Object.assign(el('a', titles.get(id)), { href: `#${id}` }));
+  }
+  return d;
+};
+const under = (id: string, node: Element) => document.getElementById(id)!.querySelector('h2, h3')!.after(node);
+const lessonsOf = new Map<string, string[]>();
+for (const [lesson, scenes] of Object.entries(usedIn)) {
+  under(lesson, links('Used in', scenes));
+  for (const id of scenes) lessonsOf.set(id, [...(lessonsOf.get(id) ?? []), lesson]);
+}
+for (const [id, lessons] of lessonsOf) under(id, links('The maths behind this', lessons));
+const back = el('a', '', 'back');
+const aside = chapters.find((c) => c.aside)!;
+under(aside.id, links('Lessons', aside.scenes.map((s) => s.id)));
+under(aside.id, back);
+let cameFrom = '';
+
 let at = 0;
 function show() {
   const id = location.hash.slice(1);
   // A stop's own address opens its first scene. An unknown address opens the first scene of all.
   at = Math.max(0, flat.findIndex((f) => f.scene.id === id || (f.ch.id === id && f.scene === f.ch.scenes[0])));
   const { ch, scene } = flat[at];
+  if (!ch.aside) cameFrom = scene.id;
+  back.hidden = !cameFrom;
+  if (cameFrom) Object.assign(back, { href: `#${cameFrom}`, textContent: `Back to: ${titles.get(cameFrom)}` });
   for (const c of chapters) document.getElementById(c.id)!.hidden = c !== ch;
   for (const f of flat) document.getElementById(f.scene.id)!.hidden = f.scene !== scene;
   for (const a of nav.querySelectorAll('a')) a.getAttribute('href') === `#${ch.id}` ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current');

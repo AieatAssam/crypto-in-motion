@@ -50,3 +50,16 @@ test('swiping the row of tabs does not change the scene', async ({ page }) => {
   await swipe('h1');
   expect(new URL(page.url()).hash).not.toBe('');
 });
+
+// A scene links to its maths lesson, and the lesson links back to that scene.
+test('a scene leads to its lesson and the lesson leads back', async ({ page }) => {
+  await page.goto('./#rsa-keys');
+  await page.locator('#rsa-keys .links a', { hasText: 'The largest number' }).click();
+  await expect(page.locator('#maths-euclid')).toBeVisible();
+  await expect(page.locator('#maths-euclid .links a')).toHaveAttribute('href', '#rsa-keys');
+  await expect(page.locator('#maths > .links a')).toHaveCount(8);
+  await page.locator('#maths .back').click();
+  await expect(page.locator('#rsa-keys')).toBeVisible();
+  // The maths tab stays in sight at the end of the row of tabs.
+  await expect(page.locator('nav a.aside')).toBeInViewport();
+});

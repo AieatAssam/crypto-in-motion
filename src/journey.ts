@@ -10,6 +10,8 @@ export interface Chapter {
   scenes: Scene[];
   /** Not a stop of the page load: set apart at the end of the row of tabs. */
   aside?: boolean;
+  /** A shorter name for the row of tabs. */
+  tab?: string;
 }
 
 /** The spine: one page load, in order. Each file in src/chapters adds one stop, so parallel work never edits a shared list. */
