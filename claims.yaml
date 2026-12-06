@@ -847,7 +847,7 @@
   pointer: https://www.nist.gov/news-events/news/2025/03/nist-selects-hqc-fifth-algorithm-post-quantum-encryption
 
 - id: pqfamilies.measured
-  text: Each bar is a size in bytes, measured by this site's benchmark script. The ML-KEM key and ciphertext come from the code behind this page. The Falcon, ML-DSA and SLH-DSA keys and signatures come from an established library, @noble/post-quantum, and this page's code also checks each Falcon signature. The ML-DSA and SLH-DSA bars are the smallest size of each, ML-DSA-44 and SLH-DSA-SHA2-128s, so they are not the sizes shown in the scenes above. The curve keys and signature come from the crypto module built into Node.js.
+  text: Each bar is a size in bytes, measured by this site's benchmark script. The ML-KEM key and ciphertext come from the code behind this page. The Falcon, ML-DSA and SLH-DSA keys and signatures come from an established library, @noble/post-quantum, and this page's code also checks each Falcon signature. The ML-DSA and SLH-DSA bars are the smallest size of each, as their labels say, not the sizes shown in the scenes above. The curve keys and signature come from the crypto module built into Node.js.
   evidence: measurement
   pointer: scripts/bench/pqothers.ts
 
