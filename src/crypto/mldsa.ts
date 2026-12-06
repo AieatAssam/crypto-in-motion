@@ -18,6 +18,8 @@ export interface Params extends Ring {
   ctilde: number;
 }
 const beta = (P: Params) => P.tau * P.eta;
+/** The ranges the signer works in: the largest answer it keeps, and the smallest and largest mask number it can draw. */
+export const limits = (P: Params) => ({ answer: P.gamma1 - beta(P) - 1, maskLow: 1 - P.gamma1, maskHigh: P.gamma1 });
 
 export const ML_DSA_65: Params = { n: 256, q: 8380417, k: 6, l: 5, eta: 4, tau: 49, gamma1: 2 ** 19, gamma2: (8380417 - 1) / 32, d: 13, omega: 55, ctilde: 48 };
 /** The page's toy: one number per slot, a clock of 97, a two-by-two grid, one plus-or-minus-one challenge. */

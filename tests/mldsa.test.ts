@@ -3,7 +3,7 @@ import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { expect, test } from 'vitest';
 import { centred } from '../src/crypto/mlkem';
 import { shake256 } from '../src/crypto/keccak';
-import { biggest, highBits, keygen, keygenCore, ML_DSA_65, sampleInBall, sign, signCore, sizes, TOY, verify, verifyDetail, type Attempt } from '../src/crypto/mldsa';
+import { biggest, highBits, keygen, keygenCore, limits, ML_DSA_65, sampleInBall, sign, signCore, sizes, TOY, verify, verifyDetail, type Attempt } from '../src/crypto/mldsa';
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 const text = (s: string) => new TextEncoder().encode(s);
@@ -196,5 +196,18 @@ test('at toy size the secret is found by trying every small list', () => {
         if (t.every((x, r) => Math.abs(centred(k.t1[r][0] - x[0], TOY.q)) <= TOY.eta)) fits.push([a, b]);
       }
     expect(fits).toContainEqual(k.s1.map((x) => centred(x[0], TOY.q)));
+  }
+});
+
+test('the stated ranges are the ones the signer uses: no kept answer is over the limit, and masks stay in range', () => {
+  const L = limits(TOY);
+  const key = keygen(TOY, new Uint8Array(32).fill(7));
+  for (let i = 0; i < 40; i++) {
+    const log: Attempt[] = [];
+    sign(TOY, key.sk, text(`range ${i}`), { record: (a) => log.push(a) });
+    for (const a of log) {
+      for (const p of a.y) for (const v of p) expect(centred(v, TOY.q)).toBeGreaterThanOrEqual(L.maskLow), expect(centred(v, TOY.q)).toBeLessThanOrEqual(L.maskHigh);
+      expect(a.reason === 'answer too big').toBe(a.zMax > L.answer);
+    }
   }
 });

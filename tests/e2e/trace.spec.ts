@@ -36,3 +36,23 @@ test('values drawn at every step equal the trace values', async ({ page }) => {
   const scenes = await page.locator('section[data-scene]').count();
   expect(checked).toBeGreaterThanOrEqual(scenes);
 });
+
+// No step of any scene, with real numbers on, may show a value that failed to compute.
+test('no step of any scene shows null, undefined or NaN', async ({ page }) => {
+  await page.goto('./');
+  await page.check('#real');
+  const bad = await page.evaluate(() => {
+    const bad: string[] = [];
+    for (const sec of document.querySelectorAll<HTMLElement>('section[data-scene]')) {
+      const range = sec.querySelector<HTMLInputElement>('input[type=range]')!;
+      for (let i = 0; i <= Number(range.max); i++) {
+        range.value = String(i);
+        range.dispatchEvent(new Event('input'));
+        const hit = sec.textContent!.match(/\b(null|undefined|NaN)\b/);
+        if (hit) bad.push(`${sec.dataset.scene} step ${i}: ${hit[0]}`);
+      }
+    }
+    return bad;
+  });
+  expect(bad).toEqual([]);
+});

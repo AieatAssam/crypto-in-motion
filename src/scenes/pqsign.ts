@@ -1,6 +1,6 @@
 import { shake256 } from '../crypto/keccak';
 import { centred } from '../crypto/mlkem';
-import { highBits, keygen as mlKeygen, sign as mlSign, signCore, TOY as ML, verifyDetail, type Attempt } from '../crypto/mldsa';
+import { highBits, limits, keygen as mlKeygen, sign as mlSign, TOY as ML, verifyDetail, type Attempt } from '../crypto/mldsa';
 import { Adrs, digits as slhDigits, keygen as slhKeygen, TOY as SLH, wots, wotsPkFromSig, wotsPkGen, wotsSign, xmssNode, xmssPkFromSig, xmssSign, type Ctx } from '../crypto/slhdsa';
 import { signatureSizes } from '../crypto/sigsizes';
 import type { El, Role, Scene } from '../engine/scene';
@@ -238,23 +238,8 @@ export const mldsaSign: Scene<SignStep> = {
 
 // ---------- Scene 2: throwing answers away (ML-DSA) ----------
 
-/** The answer limit, read from the real signer: probe its own rule with a mask of v and no secret. The first v it throws away, minus one. */
-const LIMIT = (() => {
-  const zeros = [[0], [0]];
-  for (let v = 0; v < ML.q; v++) {
-    const log: Attempt[] = [];
-    signCore(ML, { A: KEY.A, s1: zeros, s2: zeros, t0: zeros }, (i) => (i === 0 ? [[v], [0]] : zeros), () => ({ ctilde: new Uint8Array(32), c: [1] }), (a) => log.push(a));
-    if (log[0].reason === 'answer too big') return v - 1;
-  }
-  throw new Error('the signer never throws an answer away');
-})();
-
-/** The masks the real signer draws, over 40 signings of sample messages. The sampler is not exported, so this is what was seen. */
-const MASKS = (() => {
-  const seen: number[] = [];
-  for (let i = 0; i < 40; i++) mlSign(ML, KEY.sk, enc(`sample ${i}`), { record: (a) => a.y.forEach((p) => seen.push(cc(p[0]))) });
-  return { low: Math.min(...seen), high: Math.max(...seen) };
-})();
+const { answer: LIMIT, maskLow, maskHigh } = limits(ML);
+const MASKS = { low: maskLow, high: maskHigh };
 
 interface RejectStep {
   kind: 'limit' | 'try';
@@ -367,7 +352,7 @@ export const mldsaReject: Scene<RejectStep> = {
   },
   caption(s) {
     if (s.kind === 'limit') {
-      return `Each try picks a random mask. Sample masks ran from ${s.maskLow} to ${s.maskHigh}.` + ` The limit: answers are kept only from ${s.minusLimit} to ${s.limit}.`;
+      return `Each try picks a random mask. Mask numbers run from ${s.maskLow} to ${s.maskHigh}.` + ` The limit: answers are kept only from ${s.minusLimit} to ${s.limit}.`;
     }
     if (s.reason === 'accepted') return `Try ${s.attempt}: answers ${s.z0} and ${s.z1}, both inside the limit. This answer is kept.`;
     if (s.reason === 'answer too big') return `Try ${s.attempt}: answers ${s.z0} and ${s.z1}. ${s.big} is past ${s.edge},` + ` so this try is thrown away.`;
