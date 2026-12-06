@@ -48,7 +48,7 @@ function dial(c: Clock): El[] {
     return { key: `tick${i}`, tag: 'line', role: 'plain', n: 'q', a: { x1, y1, x2, y2 } };
   });
   const [zx, zy] = rim(c, 0, -32);
-  return [{ key: 'face', tag: 'circle', role: 'plain', x: c.cx, y: c.cy, a: { r: c.r } }, ...ticks, txt('zero', zx, zy + 6, 0, 'plain', undefined, LABEL, 'middle')];
+  return [{ key: 'face', tag: 'circle', role: 'plain', x: c.cx, y: c.cy, a: { r: c.r } }, ...ticks, txt('zero', zx, zy + 6, 0, 'plain', 'top', LABEL, 'middle')];
 }
 /** The hand: a spoke from the centre and a marker on the rim that slides to the new total, optionally with its value outside. */
 function hand(c: Clock, v: number, role: Role, label = true): El[] {
@@ -87,7 +87,7 @@ function focus(key: string, x: number, y: number, chars: number): El {
   return { key, tag: 'rect', role: 'plain', x: x - 5, y: y - VALUE, a: { width: chars * VALUE * MONO + 10, height: VALUE + 8 } };
 }
 /** "clock of 97 positions", with the number tied to the trace. */
-const clockSize = (y: number, q: number) => line('size', 12, y, LABEL, [['clock of'], [q, 'plain', 'q'], ['positions, 0 at the top']]);
+const clockSize = (y: number, s: { q: number; top: number }) => line('size', 12, y, LABEL, [['clock of'], [s.q, 'plain', 'q'], ['positions,'], [s.top, 'plain', 'top'], ['at the top']]);
 /** How a move reads in words: "7 back", "9 forward". */
 const way = (by: number) => (by < 0 ? 'back' : 'forward');
 /** The bottom lines: what this step adds, and where the hand goes. */
@@ -107,6 +107,8 @@ function moved(from: number, total: number) {
 interface KeyStep {
   kind: 'start' | 'multiply' | 'error';
   q: number;
+  /** The position at the top of the clock. */
+  top: number;
   row: number;
   term: number;
   a00: number;
@@ -135,10 +137,10 @@ export const mlkemKey: Scene<KeyStep> = {
   title: 'A public key with errors mixed in',
   intro: ['quantum.mlkem', 'mlkem.key.mix'],
   notes: ['mlkem.key.hard', 'mlkem.size'],
-  view: [W, 668],
+  view: [W, 698],
   trace() {
     const fixed = {
-      q: R.q,
+      q: R.q, top: 0,
       a00: D.A[0][0][0],
       a01: D.A[0][1][0],
       a10: D.A[1][0][0],
@@ -168,11 +170,11 @@ export const mlkemKey: Scene<KeyStep> = {
     return steps;
   },
   draw(s, i, all) {
-    const c: Clock = { cx: W / 2, cy: 395, r: 150 };
+    const c: Clock = { cx: W / 2, cy: 406, r: 170 };
     const col = [300, 360];
     const rowY = [30, 56];
     const els: El[] = [
-      txt('lab-grid', 12, rowY[0], 'public grid,'),
+      txt('lab-grid', 12, rowY[0], 'public key: grid,'),
       txt('lab-grid2', 12, rowY[1], 'anyone can see it'),
       txt('a00', col[0], rowY[0], s.a00, 'public', 'a00', VALUE),
       txt('a01', col[1], rowY[0], s.a01, 'public', 'a01', VALUE),
@@ -184,20 +186,20 @@ export const mlkemKey: Scene<KeyStep> = {
       txt('lab-err', 12, 116, 'secret small errors'),
       txt('err0', col[0], 116, s.err0, 'noise', 'err0', VALUE),
       txt('err1', col[1], 116, s.err1, 'noise', 'err1', VALUE),
-      txt('lab-key', 12, 150, 'public key, published'),
-      ...clockSize(186, s.q),
+      txt('lab-key', 12, 150, 'public key: totals'),
+      ...clockSize(186, s),
       ...dial(c),
     ];
     if (s.key0 !== null) els.push(txt('key0', col[0], 150, s.key0, 'public', 'key0', VALUE));
     if (s.key1 !== null) els.push(txt('key1', col[1], 150, s.key1, 'public', 'key1', VALUE));
     if (s.kind === 'multiply') {
       els.push(focus('focus-a', col[s.term], rowY[s.row], String(s.grid).length), focus('focus-b', col[s.term], 90, String(s.mine).length));
-      els.push(...line('did', 12, 620, BIG, [['row ' + (s.row + 1) + ':'], [s.grid!, 'public', 'grid'], ['times'], [s.mine!, 'secret', 'mine'], ['is'], [s.product!, 'plain', 'product']]));
+      els.push(...line('did', 12, 652, BIG, [['row ' + (s.row + 1) + ':'], [s.grid!, 'public', 'grid'], ['times'], [s.mine!, 'secret', 'mine'], ['is'], [s.product!, 'plain', 'product']]));
     } else if (s.kind === 'error') {
       els.push(focus('focus-b', col[s.row], 116, String(s.mine).length));
-      els.push(...line('did', 12, 620, BIG, [['row ' + (s.row + 1) + ': add error'], [s.mine!, 'noise', 'mine']]));
-    } else els.push(...line('did', 12, 620, BIG, [['each row starts at'], [s.total, 'plain', 'total']]));
-    if (s.kind !== 'start') els.push(...moveLine(652, s.by, s.total));
+      els.push(...line('did', 12, 652, BIG, [['row ' + (s.row + 1) + ': add error'], [s.mine!, 'noise', 'mine']]));
+    } else els.push(...line('did', 12, 652, BIG, [['each row starts at'], [s.total, 'plain', 'total']]));
+    if (s.kind !== 'start') els.push(...moveLine(684, s.by, s.total));
     const roleOf = (t: KeyStep): Role => (t.kind === 'error' ? 'noise' : 'public');
     els.push(...trail(c, all.slice(0, i).filter((t) => t.row === s.row && t.kind !== 'start'), roleOf));
     els.push(...move(c, s.from, s.by, roleOf(s)));
@@ -230,6 +232,8 @@ interface SendStep {
   part: 'first' | 'second';
   kind: 'multiply' | 'error' | 'message';
   q: number;
+  /** The position at the top of the clock. */
+  top: number;
   col: number;
   term: number;
   a00: number;
@@ -262,10 +266,10 @@ export const mlkemSend: Scene<SendStep> = {
   id: 'mlkem-send',
   title: 'Sending one choice as half a turn',
   intro: ['mlkem.send.half'],
-  view: [W, 744],
+  view: [W, 796],
   trace() {
     const fixed = {
-      q: R.q,
+      q: R.q, top: 0,
       a00: D.A[0][0][0],
       a01: D.A[0][1][0],
       a10: D.A[1][0][0],
@@ -319,54 +323,54 @@ export const mlkemSend: Scene<SendStep> = {
     return steps;
   },
   draw(s, i, all) {
-    const c: Clock = { cx: W / 2, cy: 470, r: 130 };
+    const c: Clock = { cx: W / 2, cy: 480, r: 170 };
     const col = [320, 380];
     const els: El[] = [
-      txt('lab-grid', 12, 30, 'public grid'),
-      txt('a00', col[0], 30, s.a00, 'public', 'a00', VALUE),
-      txt('a01', col[1], 30, s.a01, 'public', 'a01', VALUE),
-      txt('a10', col[0], 56, s.a10, 'public', 'a10', VALUE),
-      txt('a11', col[1], 56, s.a11, 'public', 'a11', VALUE),
-      txt('lab-key', 12, 86, 'public key'),
-      txt('key0', col[0], 86, s.key0, 'public', 'key0', VALUE),
-      txt('key1', col[1], 86, s.key1, 'public', 'key1', VALUE),
-      txt('lab-mine', 12, 120, "sender's secret numbers"),
-      txt('mine0', col[0], 120, s.mine0, 'secret', 'mine0', VALUE),
-      txt('mine1', col[1], 120, s.mine1, 'secret', 'mine1', VALUE),
-      txt('lab-err1', 12, 146, 'errors for the first part'),
-      txt('firstErr0', col[0], 146, s.firstErr0, 'noise', 'firstErr0', VALUE),
-      txt('firstErr1', col[1], 146, s.firstErr1, 'noise', 'firstErr1', VALUE),
-      txt('lab-err2', 12, 172, 'error for the second part'),
-      txt('secondErr', col[0], 172, s.secondErr, 'noise', 'secondErr', VALUE),
-      txt('lab-word', 12, 198, 'secret choice to send'),
-      txt('word', col[0], 198, s.word, 'message', 'word', VALUE),
-      txt('lab-first', 12, 232, 'sent in public: first part'),
-      txt('lab-second', 12, 258, 'sent in public: second part'),
-      ...clockSize(292, s.q),
+      txt('lab-grid', 12, 28, 'public key: grid'),
+      txt('a00', col[0], 28, s.a00, 'public', 'a00', VALUE),
+      txt('a01', col[1], 28, s.a01, 'public', 'a01', VALUE),
+      txt('a10', col[0], 52, s.a10, 'public', 'a10', VALUE),
+      txt('a11', col[1], 52, s.a11, 'public', 'a11', VALUE),
+      txt('lab-key', 12, 78, 'public key: totals'),
+      txt('key0', col[0], 78, s.key0, 'public', 'key0', VALUE),
+      txt('key1', col[1], 78, s.key1, 'public', 'key1', VALUE),
+      txt('lab-mine', 12, 106, "sender's secret numbers"),
+      txt('mine0', col[0], 106, s.mine0, 'secret', 'mine0', VALUE),
+      txt('mine1', col[1], 106, s.mine1, 'secret', 'mine1', VALUE),
+      txt('lab-err1', 12, 130, 'secret errors, first part'),
+      txt('firstErr0', col[0], 130, s.firstErr0, 'noise', 'firstErr0', VALUE),
+      txt('firstErr1', col[1], 130, s.firstErr1, 'noise', 'firstErr1', VALUE),
+      txt('lab-err2', 12, 154, 'secret error, second part'),
+      txt('secondErr', col[0], 154, s.secondErr, 'noise', 'secondErr', VALUE),
+      txt('lab-word', 12, 178, 'secret choice to send'),
+      txt('word', col[0], 178, s.word, 'message', 'word', VALUE),
+      txt('lab-first', 12, 206, 'sent in public: first part'),
+      txt('lab-second', 12, 230, 'sent in public: second part'),
+      ...clockSize(260, s),
       ...dial(c),
     ];
-    if (s.first0 !== null) els.push(txt('first0', col[0], 232, s.first0, 'public', 'first0', VALUE));
-    if (s.first1 !== null) els.push(txt('first1', col[1], 232, s.first1, 'public', 'first1', VALUE));
-    if (s.second !== null) els.push(txt('second', col[0], 258, s.second, 'public', 'second', VALUE));
+    if (s.first0 !== null) els.push(txt('first0', col[0], 206, s.first0, 'public', 'first0', VALUE));
+    if (s.first1 !== null) els.push(txt('first1', col[1], 206, s.first1, 'public', 'first1', VALUE));
+    if (s.second !== null) els.push(txt('second', col[0], 230, s.second, 'public', 'second', VALUE));
     const which = s.part === 'first' ? `first part, number ${s.col + 1}` : 'second part';
     if (s.kind === 'multiply') {
       // First part: a column of the grid. Second part: the public key.
-      const [gx, gy] = s.part === 'first' ? [col[s.col], [30, 56][s.term]] : [col[s.term], 86];
-      els.push(focus('focus-a', gx, gy, String(s.grid).length), focus('focus-b', col[s.term], 120, String(s.mine).length));
-      els.push(txt('which', 12, 668, which));
-      els.push(...line('did', 12, 698, BIG, [[s.grid!, 'public', 'grid'], ['times'], [s.mine!, 'secret', 'mine'], ['is'], [s.product!, 'plain', 'product']]));
+      const [gx, gy] = s.part === 'first' ? [col[s.col], [28, 52][s.term]] : [col[s.term], 78];
+      els.push(focus('focus-a', gx, gy, String(s.grid).length), focus('focus-b', col[s.term], 106, String(s.mine).length));
+      els.push(txt('which', 12, 720, which));
+      els.push(...line('did', 12, 750, BIG, [[s.grid!, 'public', 'grid'], ['times'], [s.mine!, 'secret', 'mine'], ['is'], [s.product!, 'plain', 'product']]));
     } else if (s.kind === 'error') {
-      const [ex, ey] = s.part === 'first' ? [col[s.col], 146] : [col[0], 172];
+      const [ex, ey] = s.part === 'first' ? [col[s.col], 130] : [col[0], 154];
       els.push(focus('focus-b', ex, ey, String(s.mine).length));
-      els.push(txt('which', 12, 668, which));
-      els.push(...line('did', 12, 698, BIG, [['add error'], [s.mine!, 'noise', 'mine']]));
+      els.push(txt('which', 12, 720, which));
+      els.push(...line('did', 12, 750, BIG, [['add error'], [s.mine!, 'noise', 'mine']]));
     } else {
-      els.push(focus('focus-b', col[0], 198, s.word.length));
-      els.push(txt('which', 12, 668, `second part, the choice is ${s.word}`));
-      els.push(...line('did', 12, 698, BIG, [['add'], [s.halfTurn, 'message', 'halfTurn']]));
-      els.push(txt('did-note', 12 + 7 * BIG * MONO, 698, 'positions in half a turn, rounded'));
+      els.push(focus('focus-b', col[0], 178, s.word.length));
+      els.push(txt('which', 12, 720, `second part, the choice is ${s.word}`));
+      els.push(...line('did', 12, 750, BIG, [['add'], [s.halfTurn, 'message', 'halfTurn']]));
+      els.push(txt('did-note', 12 + 7 * BIG * MONO, 750, 'positions in half a turn, rounded'));
     }
-    els.push(...moveLine(730, s.by, s.total));
+    els.push(...moveLine(782, s.by, s.total));
     const roleOf = (t: SendStep): Role => (t.kind === 'message' ? 'message' : t.kind === 'error' ? 'noise' : 'public');
     els.push(...trail(c, all.slice(0, i).filter((t) => t.part === s.part && t.col === s.col), roleOf));
     els.push(...move(c, s.from, s.by, roleOf(s), s.kind === 'message' ? 20 : 10), ...hand(c, s.total, roleOf(s)));
@@ -395,6 +399,8 @@ export const mlkemSend: Scene<SendStep> = {
 interface OpenStep {
   kind: 'start' | 'subtract' | 'leftover' | 'read';
   q: number;
+  /** The position at the top of the clock. */
+  top: number;
   term: number;
   first0: number;
   first1: number;
@@ -423,9 +429,9 @@ export const mlkemOpen: Scene<OpenStep> = {
   title: "Taking away the secret's share",
   intro: ['mlkem.open.half'],
   notes: ['mlkem.open.fail', 'mlkem.open.rate', 'mlkem.open.key'],
-  view: [W, 580],
+  view: [W, 650],
   trace() {
-    const fixed = { q: R.q, first0: C.u[0][0], first1: C.u[1][0], second: C.v[0], s0: small(D.s[0]), s1: small(D.s[1]), quarter: Q4 };
+    const fixed = { q: R.q, top: 0, first0: C.u[0][0], first1: C.u[1][0], second: C.v[0], s0: small(D.s[0]), s1: small(D.s[1]), quarter: Q4 };
     const none = { grid: null, mine: null, product: null, bottom: null, leftover: null, answer: null, sent: null };
     let total = C.v[0];
     const steps: OpenStep[] = [{ ...fixed, ...none, kind: 'start', term: 0, ...moved(total, total) }];
@@ -446,7 +452,7 @@ export const mlkemOpen: Scene<OpenStep> = {
     return steps;
   },
   draw(s) {
-    const c: Clock = { cx: W / 2, cy: 312, r: 130 };
+    const c: Clock = { cx: W / 2, cy: 350, r: 170 };
     const col = [320, 380];
     const edges = [R.q / 4, (3 * R.q) / 4];
     const els: El[] = [
@@ -458,7 +464,7 @@ export const mlkemOpen: Scene<OpenStep> = {
       txt('lab-secret', 12, 86, 'secret numbers, kept'),
       txt('s0', col[0], 86, s.s0, 'secret', 's0', VALUE),
       txt('s1', col[1], 86, s.s1, 'secret', 's1', VALUE),
-      ...clockSize(122, s.q),
+      ...clockSize(122, s),
       ...dial(c),
       // The two zones, just outside the rim, split a quarter turn either side of the top.
       { key: 'zone-off', tag: 'path', role: 'plain', a: { d: arc(c, edges[1], R.q / 2, 16), ...THICK } },
@@ -474,12 +480,12 @@ export const mlkemOpen: Scene<OpenStep> = {
     ];
     if (s.kind === 'start') {
       els.push(focus('focus-a', col[0], 56, String(s.second).length));
-      els.push(...line('did', 12, 530, BIG, [['start from'], [s.total, 'public', 'total']]));
+      els.push(...line('did', 12, 604, BIG, [['start from'], [s.total, 'public', 'total']]));
     }
     if (s.kind === 'subtract') {
       els.push(focus('focus-a', col[s.term], 30, String(s.grid).length), focus('focus-b', col[s.term], 86, String(s.mine).length));
-      els.push(...line('did', 12, 530, BIG, [['take away'], [s.grid!, 'public', 'grid'], ['times'], [s.mine!, 'secret', 'mine']]));
-      els.push(...moveLine(562, s.by, s.total));
+      els.push(...line('did', 12, 604, BIG, [['take away'], [s.grid!, 'public', 'grid'], ['times'], [s.mine!, 'secret', 'mine']]));
+      els.push(...moveLine(636, s.by, s.total));
     }
     if (s.kind === 'leftover' || s.kind === 'read') {
       // A long tick at the exact half turn (or the top), where the hand would be with no errors.
@@ -491,15 +497,15 @@ export const mlkemOpen: Scene<OpenStep> = {
       els.push(txt('leftover-word', lx + 16, ly - 20, 'leftover', 'plain', undefined, LABEL, 'middle'), txt('leftover-mark', lx + 16, ly, s.leftover!, 'noise', 'leftover', VALUE, 'middle'));
     }
     if (s.kind === 'leftover') {
-      els.push(...line('did', 12, 530, BIG, [['leftover error'], [s.leftover!, 'noise', 'leftover'], ['positions']]));
-      els.push(...line('went', 12, 562, BIG, [['a quarter turn is'], [s.quarter, 'plain', 'quarter']]));
+      els.push(...line('did', 12, 604, BIG, [['leftover error'], [s.leftover!, 'noise', 'leftover'], ['positions']]));
+      els.push(...line('went', 12, 636, BIG, [['a quarter turn is'], [s.quarter, 'plain', 'quarter']]));
     }
     if (s.kind === 'read') {
-      els.push(...line('did', 12, 530, BIG, [['in the'], [s.answer!, 'ok', 'answer'], ['zone, so read'], [s.answer!, 'ok', 'answer']]));
-      els.push(...line('went', 12, 562, BIG, [['the sender chose'], [s.sent!, 'message', 'sent']]));
+      els.push(...line('did', 12, 604, BIG, [['in the'], [s.answer!, 'ok', 'answer'], ['zone, so read'], [s.answer!, 'ok', 'answer']]));
+      els.push(...line('went', 12, 636, BIG, [['the sender chose'], [s.sent!, 'message', 'sent']]));
     }
-    const role: Role = s.kind === 'start' ? 'public' : s.kind === 'read' ? 'ok' : s.kind === 'leftover' ? 'noise' : 'secret';
-    if (s.kind === 'subtract') els.push(...move(c, s.from, s.by, 'secret', -14));
+    const role: Role = s.kind === 'read' ? 'ok' : s.kind === 'leftover' ? 'noise' : 'public';
+    if (s.kind === 'subtract') els.push(...move(c, s.from, s.by, 'public', -14));
     els.push(...hand(c, s.total, role, false));
     return els;
   },
@@ -527,7 +533,7 @@ export const mlkemOpen: Scene<OpenStep> = {
       const L = leftoverNoise(R, D.s, D.e, D.r, D.e1, e2)[0];
       const verdict = read === Number(bit) ? 'right' : 'wrong';
       const size = Math.abs(L);
-      const against = size < Q4 ? 'under' : size > Q4 ? 'over' : 'right at';
+      const against = size < Q4 ? 'under' : size > Q4 ? 'over' : 'exactly';
       return `Leftover error ${size} positions, ${against} a quarter turn of ${Q4}. ` + `Read ${onOff(read)}, sent ${onOff(Number(bit))}: ${verdict}.`;
     },
   },
