@@ -637,12 +637,12 @@
   pointer: tests/randomness.test.ts
 
 - id: rand.drbg.seed
-  text: So everything rests on the seed. Whoever learns or guesses it can run the same recipe and get every byte the generator will ever give.
+  text: So everything rests on the seed. Whoever learns or guesses it can run the same recipe and get the same bytes. The test checks this. The same 32-byte seed gives the same 1000 bytes.
   evidence: test
   pointer: tests/randomness.test.ts
 
 - id: rand.drbg.standard
-  text: Nothing in this scene is reduced. Our code reproduces published test values for this generator, and the RFC 6979 examples, which are built on the same steps.
+  text: The generator runs at full size, with 32-byte K and V and SHA-256. The page leaves out two optional inputs, a nonce and a personal label. Our code reproduces the published NIST test values for this generator.
   evidence: test
   pointer: tests/randomness.test.ts
 
@@ -661,6 +661,11 @@
   evidence: test
   pointer: tests/randomness.test.ts
 
+- id: rand.repeat.size
+  text: The P-256 curve has a number of points 78 digits long, and the full-size test runs the same algebra on it. This page uses 101 positions. On a clock this small, two different messages can share a fingerprint, and then the method gives no answer.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
 - id: rand.repeat.fix
   text: A later standard, RFC 6979, removes the random number from ECDSA signing. The count is computed from the private key and the message instead, so two different messages almost certainly get different counts.
   evidence: citation
@@ -674,7 +679,7 @@
 - id: rand.clock.search
   text: A listener who knows the day tries each second from midnight, runs the generator and compares with the bytes sent. A program started at one in the afternoon was found after {bench:rand.clock.tries} tries. The whole day is {bench:rand.clock.dayAll} tries.
   evidence: measurement
-  pointer: scripts/bench.ts
+  pointer: scripts/bench/randomness.ts
 
 - id: rand.clock.key
   text: Once the second is found, the listener reruns the generator and gets the same private key the program made. The generator was sound. The seed was guessable.
@@ -682,7 +687,7 @@
   pointer: tests/randomness.test.ts
 
 - id: rand.clock.seed
-  text: A seed of 32 unpredictable bytes has a number of possible values 78 digits long. No search like this one can cover it.
+  text: A seed of 32 unpredictable bytes has a number of possible values 78 digits long. A day has {bench:rand.clock.dayAll} seconds.
   evidence: test
   pointer: tests/randomness.test.ts
 
