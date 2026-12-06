@@ -23,3 +23,7 @@ Calls made without asking, newest last.
 - SLH-DSA-SHAKE-128s signing with our code takes about two minutes, so that test runs only with `SLOW=1 npm test`; it is byte-identical to `@noble/post-quantum` (last run 2026-12-06). The default run checks our verifier on the library's 128s signatures and our signer at 128f.
 - Claims dropped for lack of a readable primary source: PS3 repeated-number story, "guidance prefers memory-hard hashing", "SHA-3 resists length extension".
 - HMAC-SHA256 exists once (`src/crypto/fingerprints.ts`); three reference tasks each wrote one and two were removed at merge.
+
+## The maths tab is a chapter, not a new kind of page
+
+The school-level lessons use the same scene engine, claims registry and tests as the stops, as one more chapter flagged `aside`. A separate page type would have needed its own rendering and its own checks for no gain. Each lesson reuses the numbers of the scene it supports where it can (7, 11, 60 and 43 from RSA; 3329 from ML-KEM).
