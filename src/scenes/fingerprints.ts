@@ -22,10 +22,18 @@ function grid(name: string, on: number[], x: number, y: number, cols: number, ce
 
 // ---------------------------------------------------------------- fp-what
 
+/** The input grid: where its cells sit, and the one switch the second input changes. */
+const IN_X = 16;
+const IN_Y = 40;
+const IN_COLS = 16;
+const IN_CELL = 8;
+const FLIP_AT = 7;
+
 interface WhatStep {
   kind: 'input' | 'print' | 'flip' | 'printB' | 'differ' | 'again';
   textA: string;
   textB: string;
+  flipAt: number;
   inBytes: number;
   inBits: number;
   inA: number[];
@@ -61,7 +69,7 @@ export const fpWhat: Scene<WhatStep> = {
   trace() {
     const textA = 'crypto in motion';
     const a = utf8(textA);
-    const b = flip(a, 7);
+    const b = flip(a, FLIP_AT);
     const fa = sha256(a);
     const fb = sha256(b);
     // The second run of the same input, for the "again" step.
@@ -82,6 +90,7 @@ export const fpWhat: Scene<WhatStep> = {
     const base = {
       textA,
       textB: new TextDecoder().decode(b),
+      flipAt: FLIP_AT,
       inBytes: a.length,
       inBits: inA.length,
       inA,
@@ -113,13 +122,15 @@ export const fpWhat: Scene<WhatStep> = {
     // The input is changed only from the "flip" step on. The "again" step shows the unchanged input.
     const flipped = s.kind === 'flip' || s.kind === 'printB' || s.kind === 'differ';
     const out: El[] = [
-      ...grid('in', flipped ? s.inB : s.inA, 16, 40, 16, 8, 'message', flipped ? 'inOnB' : 'inOnA'),
+      ...grid('in', flipped ? s.inB : s.inA, IN_X, IN_Y, IN_COLS, IN_CELL, 'message', flipped ? 'inOnB' : 'inOnA'),
       txt('text-in', 16, 32, flipped ? s.textB : s.textA, 'message', flipped ? 'textB' : 'textA'),
       txt('in-label', 160, 72, `input, ${s.inBytes} bytes`),
     ];
     if (flipped) {
-      // Switch 7 is column 7 of row 0 in the input grid (cell 8).
-      out.push({ key: 'flip-ring', tag: 'rect', role: 'plain', x: 69, y: 37, a: { width: 13, height: 13 } });
+      // The changed switch's cell, as grid() places it; the 13-wide ring is centred on the 7-wide switch.
+      const cellX = IN_X + (s.flipAt % IN_COLS) * IN_CELL;
+      const cellY = IN_Y + Math.floor(s.flipAt / IN_COLS) * IN_CELL;
+      out.push({ key: 'flip-ring', tag: 'rect', role: 'plain', x: cellX - 3, y: cellY - 3, a: { width: 13, height: 13 } });
       out.push(txt('flip-label', 160, 92, 'one switch changed'));
     }
     if (s.kind !== 'input') {
@@ -200,6 +211,7 @@ interface ShaStep {
   padOn: number;
   padExtraOn: number;
   lengthBits: number;
+  lengthSwitches: number;
   blocks: number;
   rounds: number;
   round: number;
@@ -258,6 +270,9 @@ export const fpSha2: Scene<ShaStep> = {
     const msgBits = bits(msg);
     const msgOn = ones(msgBits);
     const padOn = ones(blockBits);
+    // The length field is the last LEN_BITS switches of the padded input; it must hold the message length in bits.
+    const lengthStart = padded.length - LEN_BITS / 8;
+    if (padded.slice(lengthStart).reduce((n, b) => n * 256 + b, 0) !== msg.length * 8) throw new Error('the length field must hold the message length in bits');
     const meta = {
       msg: 'abc',
       msgBytes: msg.length,
@@ -267,6 +282,7 @@ export const fpSha2: Scene<ShaStep> = {
       padOn,
       padExtraOn: padOn - msgOn,
       lengthBits: msg.length * 8,
+      lengthSwitches: (padded.length - lengthStart) * 8,
       blocks: padded.length / BLOCK,
       rounds,
       blockBits: [] as number[],
@@ -370,7 +386,7 @@ export const fpSha2: Scene<ShaStep> = {
       case 'input':
         return `Input: ${s.msg}, ${s.msgBitCount} switches, ${s.msgOn} of them on.`;
       case 'pad':
-        return `Padded to ${s.blocks} block: one switch, zeros, then the ${s.lengthBits}-bit length.`;
+        return `Padded to ${s.blocks} block: one switch, zeros, the length, ${s.lengthBits}, in the last ${s.lengthSwitches} switches.`;
       case 'start':
         return 'Start: eight fixed words, one per letter a to h.';
       case 'round':
@@ -434,6 +450,8 @@ export const fpSha3: Scene<SpongeStep> = {
       states.push(state);
     });
     if (phases.join() !== 'absorb,stir,squeeze') throw new Error('one block, one stir, one squeeze');
+    // The message goes into the rate only: the capacity part must be all off until the stir.
+    if (countIn(stateBits(states[0]), RATE_BITS, STATE_BITS) !== 0) throw new Error('the absorbed input must stay inside the rate');
     // The first bytes read from the squeezed state, least significant switch first in each byte, must be the fingerprint.
     const read = stateBits(states[states.length - 1]).slice(0, digest.length * 8);
     const got = Uint8Array.from({ length: digest.length }, (_, j) => read.slice(8 * j, 8 * j + 8).reduce((n, b, z) => n | (b << z), 0));
@@ -496,7 +514,7 @@ export const fpSha3: Scene<SpongeStep> = {
       case 'absorb':
         return `Absorb: the padded input turns on ${s.onAll} switches, all inside the rate.`;
       case 'stir':
-        return `Stir: one Keccak run mixes all ${s.stateBits}. Now ${s.capOn} capacity switches are on.`;
+        return `Stir: one stirring run mixes all ${s.stateBits}. Now ${s.capOn} capacity switches are on.`;
       case 'squeeze':
         return `Squeeze: the first ${s.outBits} switches are read out as the fingerprint.`;
     }
@@ -762,8 +780,8 @@ export const fpExtend: Scene<ExtendStep> = {
         txt('equal', 16, 280, s.equal, 'plain', 'equal'),
         txt('equal-label', 44, 280, `of ${s.outBits} switches are equal`, 'plain', undefined, 12),
         txt('outsider-ok', 16, 304, "outsider's value matches the key holder's", 'attacker', undefined, 12),
-        { key: 'accept-mark', tag: 'circle', role: 'ok', x: 22, y: 330, a: { r: 5 } },
-        txt('accept-label', 34, 334, 'server accepted a message nobody with the key wrote', 'ok', undefined, 12),
+        { key: 'accept-mark', tag: 'circle', role: 'attacker', x: 22, y: 330, a: { r: 5 } },
+        txt('accept-label', 34, 334, 'server accepted a message nobody with the key wrote', 'attacker', undefined, 12),
       );
     }
     return out;
@@ -795,7 +813,7 @@ export const fpExtend: Scene<ExtendStep> = {
       const suffix = utf8(v.suffix);
       const tag = keyThenMessage(EXT_KEY, EXT_MSG);
       const { glue } = extend(tag, EXT_KEY.length + EXT_MSG.length, suffix);
-      const guessed = extend(tag, g + 16, suffix).forged;
+      const guessed = extend(tag, g + EXT_MSG.length, suffix).forged;
       const server = keyThenMessage(EXT_KEY, concat(EXT_MSG, glue, suffix));
       return hex(guessed) === hex(server)
         ? `Key length ${g}: the key holder computes the same value, so it is accepted.`
@@ -832,6 +850,7 @@ interface HmacStep {
   calls: number;
   innerPattern: string;
   outerPattern: string;
+  rowHex: string;
   extendedHex: string;
   realHex: string;
   rejected: boolean;
@@ -846,7 +865,8 @@ export const fpHmac: Scene<HmacStep> = {
   trace() {
     const p = hmacParts(HM_KEY, HM_MSG);
     if (hex(p.tag) !== hex(hmacSha256(HM_KEY, HM_MSG))) throw new Error('the parts must give the HMAC tag');
-    const ext = extend(p.tag, HM_KEY.length + HM_MSG.length, HM_SUFFIX);
+    // The published tag is the outer fingerprint's output, so the outsider starts from the outer key and the inner fingerprint.
+    const ext = extend(p.tag, p.outerKey.length + p.inner.length, HM_SUFFIX);
     const real = hmacSha256(HM_KEY, concat(HM_MSG, ext.glue, HM_SUFFIX));
     const realHex = hex(real);
     const extendedHex = hex(ext.forged);
@@ -882,12 +902,12 @@ export const fpHmac: Scene<HmacStep> = {
     const innerPrefix = `${hex(p.innerKey).slice(0, 8)}...`;
     const outerPrefix = `${hex(p.outerKey).slice(0, 8)}...`;
     return [
-      { ...base, kind: 'key', rowBytes: zeros, rowLabel: `key, then zeros to ${p.k0.length} bytes`, prefix: '' },
-      { ...base, kind: 'inner', rowBytes: inner, rowLabel: `key mixed with pattern ${base.innerPattern}`, prefix: innerPrefix },
-      { ...base, kind: 'innerPrint', rowBytes: inner, rowLabel: `key mixed with pattern ${base.innerPattern}`, prefix: innerPrefix },
-      { ...base, kind: 'outer', rowBytes: outer, rowLabel: `key mixed with pattern ${base.outerPattern}`, prefix: outerPrefix },
-      { ...base, kind: 'tag', rowBytes: outer, rowLabel: `key mixed with pattern ${base.outerPattern}`, prefix: outerPrefix },
-      { ...base, kind: 'try', rowBytes: outer, rowLabel: `key mixed with pattern ${base.outerPattern}`, prefix: outerPrefix },
+      { ...base, kind: 'key', rowBytes: zeros, rowLabel: `key, then zeros to ${p.k0.length} bytes`, rowHex: '', prefix: '' },
+      { ...base, kind: 'inner', rowBytes: inner, rowLabel: 'key mixed with a fixed pattern', rowHex: base.innerPattern, prefix: innerPrefix },
+      { ...base, kind: 'innerPrint', rowBytes: inner, rowLabel: 'key mixed with a fixed pattern', rowHex: base.innerPattern, prefix: innerPrefix },
+      { ...base, kind: 'outer', rowBytes: outer, rowLabel: 'key mixed with a second pattern', rowHex: base.outerPattern, prefix: outerPrefix },
+      { ...base, kind: 'tag', rowBytes: outer, rowLabel: 'key mixed with a second pattern', rowHex: base.outerPattern, prefix: outerPrefix },
+      { ...base, kind: 'try', rowBytes: outer, rowLabel: 'key mixed with a second pattern', rowHex: base.outerPattern, prefix: outerPrefix },
     ];
   },
   draw(s) {
@@ -897,7 +917,8 @@ export const fpHmac: Scene<HmacStep> = {
       out.push({ key: `row-${i}`, tag: 'rect', role: secret ? 'secret' : 'plain', x: 16 + i * 6, y: 56, a: { width: 5, height: 16 }, n: secret ? 'keyBytes' : 'zeroBytes' });
     });
     out.push(txt('row-label', 16, 48, s.rowLabel));
-    if (s.prefix) out.push(realTxt(txt('prefix', 16, 92, s.prefix, 'plain', undefined, 12)));
+    if (s.rowHex) out.push(realTxt(txt('row-hex', 300, 48, `hex ${s.rowHex}`, 'plain', undefined, 11)));
+    if (s.prefix) out.push(realTxt(txt('prefix', 16, 92, s.prefix, 'secret', undefined, 12)));
     if (s.kind === 'inner' || s.kind === 'innerPrint') {
       for (let i = 0; i < s.msgBytes; i++) {
         out.push({ key: `msg-${i}`, tag: 'rect', role: 'message', x: 16 + i * 6, y: 104, a: { width: 5, height: 16 }, n: 'msgBytes' });
@@ -920,8 +941,8 @@ export const fpHmac: Scene<HmacStep> = {
         txt('differ-label', 46, 300, `of ${s.outBits} switches differ`, 'plain', undefined, 12),
         realTxt(txt('extended', 16, 324, s.extendedHex, 'attacker', 'extendedHex', 11)),
         realTxt(txt('real', 16, 340, s.realHex, 'public', 'realHex', 11)),
-        { key: 'ok-mark', tag: 'circle', role: 'ok', x: 22, y: 366, a: { r: 5 } },
-        txt('ok-label', 34, 370, "server's check: rejected, values differ", 'ok', undefined, 12),
+        { key: 'ok-mark', tag: 'circle', role: s.rejected ? 'ok' : 'fail', x: 22, y: 366, a: { r: 5 } },
+        txt('ok-label', 34, 370, s.rejected ? "server's check: rejected, values differ" : "server's check: accepted, values match", s.rejected ? 'ok' : 'fail', undefined, 12),
       );
     }
     return out;
@@ -1076,7 +1097,7 @@ export const fpPassword: Scene<PwStep> = {
       out.push(txt('calls-label', 176, 172, 'SHA-256 runs:'), txt('calls', 290, 172, s.calls, 'plain', 'calls'));
     }
     if (s.kind === 'stored' || s.kind === 'guess' || s.kind === 'otherSalt') {
-      out.push(...grid('val', s.shownBits, 16, 130, 16, 9, 'public', 'storedOn'));
+      out.push(...grid('val', s.shownBits, 16, 130, 16, 9, 'plain', 'storedOn'));
       out.push(txt('val-label', 16, 122, 'stored on the server', 'public', undefined, 12));
     }
     if (s.kind === 'guess') {
@@ -1127,7 +1148,7 @@ export const fpPassword: Scene<PwStep> = {
     label: 'Compute the stored value',
     fields: [
       { name: 'password', label: 'Password', value: 'hunter2' },
-      { name: 'salt', label: 'Salt', value: 'salt for ann' },
+      { name: 'salt', label: 'Salt (made from this text)', value: 'salt for ann' },
       { name: 'count', label: 'Iteration count', value: '3' },
     ],
     run(v) {

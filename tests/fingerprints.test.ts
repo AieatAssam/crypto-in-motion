@@ -291,9 +291,11 @@ test('length extension: the outsider must know the key length; a wrong guess fai
 test('length extension fails against HMAC: the same trick does not give the HMAC of the longer message', () => {
   const key = randomBytes(16);
   const msg = utf8('amount=10&to=bob');
-  const tag = hmacSha256(key, msg);
+  const p = hmacParts(key, msg);
+  const tag = p.tag;
   const suffix = utf8('&to=eve');
-  for (const known of [msg.length, key.length + msg.length, 64 + msg.length]) {
+  // The published tag is the outer fingerprint's output: the outsider starts from the outer key and the inner fingerprint.
+  for (const known of [msg.length, key.length + msg.length, 64 + msg.length, p.outerKey.length + p.inner.length]) {
     const { glue, forged } = extend(tag, known, suffix);
     expect(hex(forged)).not.toBe(createHmac('sha256', key).update(concat(msg, glue, suffix)).digest('hex'));
   }

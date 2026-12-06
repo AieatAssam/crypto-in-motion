@@ -486,7 +486,7 @@
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.pw.slow
-  text: PBKDF2 repeats HMAC over and over, feeding each result into the next. Each repeat is two runs of SHA-256, and the site chooses the number of repeats, called the iteration count.
+  text: PBKDF2 repeats HMAC over and over, feeding each result into the next and flipping every result into one running value. Each repeat is two runs of SHA-256, and the site chooses the number of repeats, called the iteration count.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.pw.cost
@@ -619,7 +619,7 @@
   pointer: tests/modes.test.ts
 
 - id: modes.tag.ghash
-  text: The tag of AES-GCM is called GHASH. It is built and tested here against official values but not drawn.
+  text: AES-GCM makes its tag with a function called GHASH, then scrambles the result with AES. It is built and tested here against official values but not drawn.
   evidence: test
   pointer: tests/modes.test.ts
 
