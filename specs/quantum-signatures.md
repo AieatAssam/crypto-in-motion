@@ -66,7 +66,7 @@ Values this gives (computed):
 
 - The accepted fingerprint `LOG[2].ctilde` starts with bytes 226, 142, 55.
 - `verifyDetail(TOY, KEY.pk, enc('hello'), SIG.sig)` gives `ok: true`, `approx` (rebuilt commitment) `[[77], [81]]`, `w1` `[[5], [5]]`, and `again` starting 226, 142, 55.
-- `verifyDetail(TOY, KEY.pk, enc('hellox'), SIG.sig)` gives `ok: false`, `approx` `[[77], [81]]`, `w1` `[[5], [5]]`, and `again` starting 238, 51, 236.
+- `verifyDetail(TOY, KEY.pk, enc('hellp'), SIG.sig)` gives `ok: false`, `approx` `[[77], [81]]`, `w1` `[[5], [5]]`, and `again` starting 23, 195, 154. The page's changed message is `hellp`, one letter from `hello`.
 - The message "hellp" takes 6 tries: answer too big, commitment would shift (r0Max 6), then answer too big three times, then accepted. Use it as a check-control example.
 
 ### SLH-DSA toy (`TOY` in `slhdsa.ts`)
@@ -108,399 +108,167 @@ All byte values are `value[0]` of a one-byte `Uint8Array`. A fresh `Adrs` is nee
 
 ## Scene 1: `mldsa-sign`, "Commit, challenge, answer"
 
-**One idea.** To sign, you commit to a random mask, take a challenge from the fingerprint of the message and the commitment, and answer with mask plus challenge times secret.
+**One idea.** To sign, you commit to a secret mask, take a challenge from the fingerprint of the message and the commitment, and answer with mask plus challenge times secret.
 
-**Trace.** Use `LOG.at(-1)` (the accepted try). Steps:
+**Trace.** Uses `LOG.at(-1)` (the accepted try). Steps: `start`, `mask` (`y0 y1`, from the mask step on), `commit` (one per row, `rowNo`, `rowW`, `rowPart`, `w0`/`w1`, `part0`/`part1`), `challenge` (`fp0..fp2` = `LAST.ctilde`, `c`), `answer` (one per i: `ansNo`, `ansY`, `ansS`, `ansZ`, `z0`/`z1`). Each commitment is asserted to equal the grid times the mask, and each part to equal `highBits`; each answer is asserted against `SIG.z`.
 
-| kind | fields set |
-| --- | --- |
-| `start` | grid `a00 a01 a10 a11` (`KEY.A`), secret `s0 s1` (`c97(KEY.s1[i][0])`), totals `t0 t1` (`KEY.t1`) |
-| `mask` | `y0 y1` = `c97(last.y[i][0])` |
-| `commit` (one step per row r = 0, 1) | `row`, `w` = `last.w[r][0]`, `part` = `last.w1[r][0]` |
-| `challenge` | `fp0 fp1 fp2` = `last.ctilde[0..2]`, `c` = `c97(last.c[0])` |
-| `answer` (one step per i = 0, 1) | `i`, `z` = `c97(last.z[i][0])` |
+**Roles.**
+- Public grid and totals: `public` (published in the key).
+- Fingerprint `fp0..fp2`: `public` (sent in the signature).
+- Answer `z0`, `z1`: `public` (sent).
+- Secret `s0 s1` and mask `y0 y1`: `secret`. They appear under the header "Signer's own view: only the signer sees these", so the picture and the words agree. The mask appears only from its own step.
+- Commitment, part and challenge: `plain`, under the header "Signer's working, not sent". The challenge is not sent (the checker recomputes it from the fingerprint).
 
-Carry all earlier fields forward. In `trace()`:
-- assert `w[r] === (a[r][0]*y0 + a[r][1]*y1) mod 97`;
-- assert `part === highBits(TOY, w)`;
-- assert `z === y_i + c*s_i` and that it equals `SIG.z[i][0]` centred;
-- throw on any mismatch.
+**Draw.** View 460 x 330. The clock at (352, 170), radius 46, as in `mlkem.ts`, with a part label at each sector. Commitment dots are `plain`. A `cursor` outline (ink) marks the dot of the row being worked on.
 
-**Draw.** View 460 x 340.
-- The clock of 97 at the right, as in `mlkem.ts` (0 at the top).
-- Sector boundaries: do not type them. Compute `highBits(TOY, v)` for v = 0..96 and put a tick between v-1 and v wherever the value changes (this gives ticks before 9, 25, 41, 57, 73 and 89). Label each sector "part 0" to "part 5" at its middle (0, 16, 32, 48, 64, 80).
-- In `trace()`, assert that each commitment value lies in the sector whose `highBits` equals `part`.
-- Left column:
-  - "public grid" with `a00..a11` (`public`, k);
-  - "secret" `s0 s1` (`secret`, k);
-  - "mask" `y0 y1` (`secret`, k: the mask is secret);
-  - "commitment" `w` as a dot on the clock (`public`) with its part highlighted;
-  - "fingerprint" `fp0 fp1 fp2` (`public`, k);
-  - "challenge" `c` (`public`, k);
-  - "answer" `z` (`public`, k).
-- Keys: `a00`… `s0`, `y0`, `w-dot-<r>`, `part-<r>`, `fp0`, `c`, `z-<i>`.
-
-**Captions** (built from the trace; values for "hello"):
-- `Pick a secret mask: 6 and 1. Nobody else sees it.`
-- `Row 1: grid times mask is 75 on the clock, which is in part 5.`
-- `The fingerprint of the message and parts 5, 5 gives the challenge 1.`
+**Captions** (values for "hello"):
+- `Public: the grid and the totals. Secret: the signer's own numbers.`
+- `Pick a secret mask: 6 and 1, a random pair. Nobody else sees it.`
+- `Row 1: the grid times the mask gives 75 on the clock, in part 5.`
+- `The fingerprint of the message and parts 5 and 5 gives the challenge 1.`
 - `Answer 1: mask 6 plus challenge 1 times secret -1 makes 5.`
 
-**Check it yourself.**
-- Fields: `msg` ("Message", default `hello`). Trim the input and cap it at 40 characters. Empty input returns `Type a message first.`
-- Run `sign(TOY, KEY.sk, enc(msg), { record })`.
-- Output: `Mask {y0} {y1}, parts {w1_0} {w1_1}, challenge {c}, answer {z0} {z1}, after {attempts} tries.` (accepted try values).
+**Check it yourself.** Field `msg` ("Message", default `hello`), trimmed and capped at 40 characters. Empty input returns `Type a message first.` Output: `Mask {y0} {y1}, parts {w1_0} {w1_1}, challenge {c}, answer {z0} {z1}, after {attempts} tries.`
 
-**Claims.**
-
-```yaml
-- id: quantum.signatures
-  text: Signatures have the same problem. The same quantum method that finds loop lengths would let someone forge RSA and curve signatures.
-  evidence: citation
-  pointer: https://arxiv.org/abs/quant-ph/9508027
-- id: mldsa.standard
-  text: A newer standard, ML-DSA, signs with a problem that this quantum method does not help with as far as anyone has shown.
-  evidence: citation
-  pointer: https://doi.org/10.6028/NIST.FIPS.204
-- id: mldsa.sign.idea
-  text: To sign, the signer picks a secret mask and commits to it. The commitment is the public grid times the mask, rounded to one of six parts of the clock. The challenge is drawn from a fingerprint of the message and the commitment. The answer is the mask plus the challenge times the secret.
-  evidence: test
-  pointer: tests/mldsa.test.ts
-- id: mldsa.sign.size
-  text: ML-DSA-65 does this with 256 numbers per slot on a clock with 8380417 positions, a grid of six rows by five columns, and a challenge with 49 of its 256 places set to plus or minus one.
-  evidence: test
-  pointer: tests/mldsa.test.ts
-```
-
-- `quantum.signatures` cites Shor's paper (already the pointer of `quantum.moment`). The paper gives quantum algorithms for factoring and discrete logarithms, which are what RSA and curve signatures rest on. Signatures are not named in the paper, so the "forge" step is the inference this site already makes in `quantum.moment`.
-- `mldsa.standard` is worded like the existing `quantum.mlkem`. It is UNVERIFIED: the FIPS 204 PDF was fetched but could not be read as text here. The scene task should open the doi link and check that FIPS 204 presents ML-DSA as secure against quantum computers.
-- `mldsa.sign.idea` is proved by tests `toy commitment: the grid times the mask, rounded to one of six parts…` and `the answer is the mask plus the challenge times the secret, number by number`.
-- `mldsa.sign.size` is proved by `the real sizes: ML-DSA-65 has 256 numbers per slot…` and `the real grid and challenge: six rows by five columns, 49 of 256 places…`.
-- Scene: `intro: ['quantum.signatures', 'mldsa.standard', 'mldsa.sign.idea']`, `notes: ['mldsa.sign.size']`.
+**Claims** (wording in `claims.yaml`): `quantum.signatures`, `mldsa.standard` (intro); `mldsa.sign.idea` (intro); `mldsa.sign.size` (note). `mldsa.sign.idea` is proved by `toy commitment: the grid times the mask, rounded to one of six parts…` and `the answer is the mask plus the challenge times the secret, number by number`. `mldsa.sign.size` is proved by `the real sizes: ML-DSA-65 …` and `the real grid and challenge: …`. `quantum.signatures` cites Shor's paper, which gives factoring and discrete logarithms by period finding. `mldsa.standard` is VERIFIED (see the orchestrator review below).
 
 ## Scene 2: `mldsa-reject`, "Throwing answers away"
 
-**One idea.** An answer that sits near the edge would give the secret away, so the signer throws it away and tries again with a new mask. Every try is recorded.
+**One idea.** An answer near the edge would give the secret away, so the signer throws it away and tries again with a new mask. Every try is recorded.
 
-**Trace.**
-- First a `limit` step with `attempt` = 0, `limit` = `TOY.gamma1 - TOY.tau*TOY.eta - 1` (= 5), `maskLow` = `-(TOY.gamma1 - 1)` (= -7) and `maskHigh` = `TOY.gamma1` (= 8).
-- Then one step per entry of `LOG`, with these fields:
-  - `attempt`, `tries` = `LOG.length`;
-  - `y0 y1`, `c`, `z0 z1` (all `c97`);
-  - `zMax`;
-  - `r0Max` (null shown as "not checked");
-  - `reason`;
-  - `kept` (number of tries so far with reason `accepted`, 0 or 1).
-- `rejected` = count of earlier tries with reason other than `accepted`.
-- Assert in `trace()`:
-  - the last entry is `accepted` and its `z` equals `SIG.z`;
-  - `zMax === Math.max(|z0|, |z1|)`;
-  - a try is `answer too big` exactly when `zMax > limit`.
+**Where the numbers come from.**
+- `LIMIT` is read from the real signer. `signCore` is run with zero secrets and a probe mask of `v` on the first try, and the first `v` it throws away as `answer too big`, minus one, is the limit. It is not a formula in the scene.
+- `MASKS` are the masks the real signer drew over 40 sample signings (`sign(TOY, KEY.sk, ...)`). The sampler is not exported from `mldsa.ts`, so these are observed values. `trace()` asserts the largest observed mask equals `TOY.gamma1`.
+- `axis` is the largest answer in the run, so the number line is drawn from the run's own numbers.
 
-**Draw.** View 460 x 300.
-- A number line from `-(gamma1 + tau*eta)` to `gamma1 + tau*eta` (-10 to 10, 21 ticks; answers can reach 10, as in the "hellp" run), with the allowed band -5..5 drawn as a `ok` outlined rect labelled "kept if inside".
-- For the current try: two answer dots at `z0`, `z1` above the line. Use `public` if accepted, `fail` with the label "thrown away" if not. A text `zMax` (k).
-- Below: a row of small squares, one per try so far (`n: 'attempt'`). Rejected ones use `fail`, the accepted one `ok`, each labelled with its number.
-- Show mask `y0 y1` (`secret`, k), challenge `c` (`public`, k) and the reason text (k: `reason`).
-- Keys: `z-dot-0`, `z-dot-1`, `try-<n>`, `zmax`, `reason`.
+**Trace.** A `limit` step (`attempt` 0: `limit`, `minusLimit`, `maskLow`, `maskHigh`, `axis`, `minusAxis`), then one `try` step per entry of `LOG`: `y0 y1`, `c`, `z0 z1`, `zMax`, `reason`, `big`, `edge` (the limit or minus the limit, by the sign of `big`), `kept`, `rejected`. Asserts: `zMax` equals the largest answer; `answer too big` exactly when `zMax > LIMIT`; the last try is the accepted one and equals `SIG.z`.
 
-**Captions** (values for "hello"):
-- `Masks run from -7 to 8. Answers are kept only between -5 and 5.`
+**Draw.** View 460 x 330.
+- `limit` step: labels `limit` and `masks` with their values only (no labels over empty space).
+- `try` step: `mask`, `challenge` (`plain`), `biggest answer` (`plain`), `reason` (`ok` if accepted, `fail` otherwise), `outcome` ("kept" or "thrown away").
+- Number line from `-axis` to `axis` with the band `-limit..limit` drawn as a `plain` rule labelled "kept if inside". Answer dots sit on the line: `public` if kept, `fail` if thrown away, each with a label "answer 1" / "answer 2".
+- One square per try so far, `n: 'attempt'`, in `ok` or `fail` with the words "kept" or "thrown".
+
+**Captions:**
+- `Each try picks a random mask. Sample masks ran from -7 to 8. The limit: answers are kept only from -5 to 5.`
 - `Try 1: answers 7 and -2. 7 is past 5, so this try is thrown away.`
 - `Try 2: answers -2 and -8. -8 is past -5, so this try is thrown away.`
-- `Try 3: answers 5 and 3, both inside. This answer is kept.`
-- For a `commitment would shift` try (message "hellp", try 2): `Try 2: the commitment would move part, so this try is thrown away.`
+- `Try 3: answers 5 and 3, both inside the limit. This answer is kept.`
+- A commitment-shift try reads `Try N: the commitment would move part, so this try is thrown away.` The scene's own run does not contain one; the check output does.
 
-**Check it yourself.**
-- Fields: `msg` ("Message", default `hellp`), capped at 40 characters, empty gives `Type a message first.`
-- Output: `{tries} tries: {n1} answers too big, {n2} commitments would shift, then one kept.`
-- For "hellp": `6 tries: 4 answers too big, 1 commitment would shift, then one kept.` Use the singular ("answer", "commitment") when the count is 1 and the plural otherwise.
+**Check it yourself.** Field `msg` ("Message", default `hellp`). Output: `{tries} tries: {n1} answers too big, {n2} commitments would shift, then one kept.` (singular where the count is 1; `{other} other,` is added only if other reasons occur).
 
-**Claims.**
-
-```yaml
-- id: mldsa.reject.why
-  text: The mask runs from minus 7 to 8, and the answer is the mask moved along by the challenge times the secret. If every answer were kept, where the answers start and stop would give the secret away. Answers past 5 either way are thrown away, and the answers that remain are the same whatever the secret.
-  evidence: test
-  pointer: tests/mldsa.test.ts
-- id: mldsa.reject.second
-  text: A try is also thrown away when taking the challenge times the second secret off the commitment could move it into another part of the clock, because the checker would then rebuild a different commitment.
-  evidence: test
-  pointer: tests/mldsa.test.ts
-- id: mldsa.reject.real
-  text: The full-size signer throws tries away too, so some messages need more than one try.
-  evidence: test
-  pointer: tests/mldsa.test.ts
-```
-
-- `mldsa.reject.why` is proved by `without throwing answers away, the range of answers gives the secret away; with it, every secret gives the same possible answers`.
-- `mldsa.reject.second` is proved by `accepted tries: taking the challenge times the second secret off the commitment keeps it in the same part…`.
-- `mldsa.reject.real` is proved by `full size signing throws answers away too: across 20 messages some signatures needed more than one try`.
-- Scene: `intro: ['mldsa.reject.why']`, `notes: ['mldsa.reject.second', 'mldsa.reject.real']`.
+**Claims** (wording in `claims.yaml`): `mldsa.reject.why` (intro). `mldsa.reject.why` is proved by `without throwing answers away, the range of answers gives the secret away; with it, every secret gives the same possible answers`. It also glosses the mask, the challenge and the commitment in plain words. `mldsa.reject.second` (note) is reworded to what the test shows: for each kept answer the commitment stays in the same part, so the checker rebuilds the same part. It is proved by `accepted tries: taking the challenge times the second secret off the commitment keeps it in the same part…`. The earlier claim that a try is thrown away for this reason is removed, since the drawn run never shows it and no test proves it. `mldsa.reject.real` (note) is proved by `full size signing throws answers away too…`.
 
 ## Scene 3: `mldsa-verify`, "Checking with public numbers only"
 
-**One idea.** The checker rebuilds the commitment from the grid, the public totals, the challenge and the answer, then checks that the fingerprint comes out the same. A changed message gives a different fingerprint.
+**One idea.** The checker rebuilds the commitment from the public grid, the public totals, the answer and the challenge, then checks that the fingerprint it works out is the same as the signed one. A changed message gives a different fingerprint.
 
-**Trace.** Use `good = verifyDetail(TOY, KEY.pk, enc('hello'), SIG.sig)` and `bad = verifyDetail(TOY, KEY.pk, enc('hellox'), SIG.sig)`. Steps:
+**Trace.** `GOOD = verifyDetail(TOY, KEY.pk, enc(MSG), SIG.sig)`, `BAD = verifyDetail(TOY, KEY.pk, enc(MSG_CHANGED), SIG.sig)`, where `MSG_CHANGED` is `hellp`, one letter from `hello`. Steps: `start` (grid, totals, answer, challenge the checker works out from the signed fingerprint, signed fingerprint), `rebuild` (one per row: `rowNo`, `back`, `part`), `compare`, `tamper`.
+- Assert `back === (grid times answer minus challenge times totals) mod 97`.
+- Assert `part === LOG.at(-1).w1[r][0]` (the same part as the signer's commitment). The signer's part is not drawn: the checker never has it.
+- Assert `BAD` is not `ok` and its fingerprint differs from the signed one.
 
-| kind | fields |
-| --- | --- |
-| `start` | grid, totals `t0 t1`, answer `z0 z1`, challenge `c`, signed fingerprint `fp0..fp2` (`SIG.ctilde`) |
-| `rebuild` (per row r) | `row`, `back` = `good.approx[r][0]`, `part` = `good.w1[r][0]` |
-| `compare` | `msg` = `hello`, `again0..2` = `good.again[0..2]`, `ok` = `good.ok`, `outcome` = `'signature valid'` |
-| `tamper` | `msg` = `hellox`, `again0..2` = `bad.again[0..2]`, `ok` = `bad.ok`, `outcome` = `'signature rejected'` |
+**Roles.**
+- Grid, totals, answer and signed fingerprint: `public` (all sent or published).
+- Challenge, rebuilt commitment (`back`) and part: `plain`, labelled as the checker's working ("rebuilt", "part", "row").
+- Checked fingerprint `again0..2`: `plain` until `compare`. On `compare` it is `ok`, on `tamper` it is `fail`. These are the only outcome colours.
+- Message: `message`.
 
-Set `outcome` from `ok` (`ok ? 'signature valid' : 'signature rejected'`); do not type it per step.
-
-- Assert `back === (a[r][0]*z0 + a[r][1]*z1 - c*t[r]) mod 97`.
-- Assert `part === LOG.at(-1).w1[r][0]` (same part as the signer's commitment).
-
-**Draw.** View 460 x 340. Use the same clock as scene 1.
-- The rebuilt commitment dot (`public`) lands in the sector the signer used. Draw the signer's part number beside it as text for comparison, with the label "signer's part".
-- Two fingerprint rows:
-  - "in the signature" `fp0..fp2` (`public`);
-  - "worked out again" `again0..2` (role `ok` when `ok`, `fail` otherwise, k).
-- An outcome text showing `outcome` (k: `outcome`), with role `ok` when `ok` is true and `fail` otherwise. It appears on the compare and tamper steps.
+**Draw.** View 460 x 345. Dial at (356, 258), radius 44, used for the rebuilt parts, with a cursor on the row being rebuilt.
 
 **Captions:**
-- `The checker has the grid, the totals 40 and 23, the answer and the challenge.`
-- `Row 1: grid times answer minus challenge times total is 77: part 5, as signed.`
-- `The fingerprint worked out again starts 226 142 55, the same as signed. Valid.`
-- `Change hello to hellox: the fingerprint starts 238 51 236 instead. Rejected.`
+- `The checker has public numbers only. From the signed fingerprint it works out the challenge, 1.`
+- `Row 1: grid times answer, minus challenge times totals, is 77. That is the rebuilt commitment, in part 5.`
+- `The checked fingerprint starts 226 142 55, the same as signed. Valid.`
+- `Change hello to hellp: the checked fingerprint starts 23 195 154 instead. Rejected.`
 
-**Check it yourself.**
-- Fields: `msg` ("Message to check", default `hellox`), capped at 40 characters.
-- Run `verifyDetail(TOY, KEY.pk, enc(msg), SIG.sig)`.
-- Output: `Fingerprint starts {again0} {again1} {again2}, signed one starts 226 142 55: {valid|rejected}.` Build the "signed one" from `SIG.ctilde`, not typed.
+**Check it yourself.** Field `msg` ("Message to check", default `hellp`). Output: `Checked fingerprint starts {a} {b} {c}, signed fingerprint starts {…}: {valid|rejected}.`
 
-**Claims.**
+**Claims** (wording in `claims.yaml`): `mldsa.verify.rebuild` (intro, glosses the grid, challenge and commitment); proved by `accepted tries: …`. `mldsa.verify.tamper` (intro): "Change the message and the fingerprint the checker works out differs from the signed one, so the check fails." Proved by `toy size: the same functions sign and verify…` (a changed message fails) and `full size: verification fails on a changed message…`. The page changes one letter, which is within what the sentence says. `mldsa.note.small`, `mldsa.note.guess`, `mldsa.note.round` (notes) are reworded to what their tests show. `mldsa.note.small` is proved by `at toy size the secret is found by trying every small list`.
 
-```yaml
-- id: mldsa.verify.rebuild
-  text: The checker has only public numbers. The grid times the answer, minus the challenge times the public totals, comes out as the commitment shifted by the challenge times the second secret, and that shift never moves it into another part.
-  evidence: test
-  pointer: tests/mldsa.test.ts
-- id: mldsa.verify.tamper
-  text: Change one letter of the message and the fingerprint worked out again differs from the one in the signature, so the check fails.
-  evidence: test
-  pointer: tests/mldsa.test.ts
-- id: mldsa.note.small
-  text: With two secret numbers between minus 2 and 2, trying all 25 possible secrets finds this one at once. The difficulty only appears with hundreds of numbers, and this picture cannot show that.
-  evidence: test
-  pointer: tests/mldsa.test.ts
-- id: mldsa.note.guess
-  text: Here the challenge is only plus or minus one, so a forger without the secret can guess it in advance, and about half the guesses give a signature that passes. The real challenge can be any of a number of choices 68 digits long.
-  evidence: test
-  pointer: tests/mldsa.test.ts
-- id: mldsa.note.round
-  text: The standard also drops the last 13 binary digits of each public total to save space, and sends small hints that repair the difference. This picture keeps the whole totals, so it needs no hints.
-  evidence: test
-  pointer: tests/mldsa.test.ts
-```
+## Scene 4: `slh-chains`, "Signing by revealing points on chains"
 
-- `mldsa.verify.rebuild` is proved by `accepted tries: …`.
-- `mldsa.verify.tamper` is proved by:
-  - `toy size: the same functions sign and verify…` (changed message fails);
-  - `full size: verification fails on a changed message, a changed signature byte and a different key`.
-- `mldsa.note.small` is proved by `at toy size the secret is found by trying every small list`.
-- `mldsa.note.guess` is proved by:
-  - `at toy size the challenge is only plus or minus one, so a signature can be forged without the secret by guessing it, and about half the guesses work`;
-  - `the real grid and challenge: … (a choice count 68 digits long)`.
-- `mldsa.note.round` is proved by:
-  - `the real grid and challenge: … 13 low binary digits dropped`;
-  - `signCore is the code path of both sizes` (toy totals equal the published numbers).
-- Scene: `intro: ['mldsa.verify.rebuild', 'mldsa.verify.tamper']`, `notes: ['mldsa.note.small', 'mldsa.note.guess', 'mldsa.note.round']`.
+**One idea.** A one-time key is a set of chains. You sign by revealing, on each chain, the point as many steps along as the message digit. The checker fingerprints each revealed point on to the chain end and compares the result with the public key.
 
-## Scene 4: `slh-chains`, "Signing by revealing points on hash chains"
+**Trace.** `gen = wotsPkGen(...)`, `dg = digits(TOY, FP).all`, `sig = wotsSign(...)`, `back = wotsPkFromSig(...)`. Steps: `chains` (all six chains, `chains.r.c`), `digits` (`fp`, `nMsg`, `nSum`, `digits.r`), one `reveal` per chain (`i`, `chainNo`, `shown`, `at`, `unit`), `walk` (the checker fingerprints each revealed point on to its chain end), `compare` (`rebuilt`, `ok`). Asserts: each revealed point is on its chain; each chain end equals the generated end; the rebuilt key equals the public key.
 
-**One idea.** A one-time key is a set of hash chains. You sign by revealing, on each chain, the point as many steps along as the message digit. The checker hashes forward to the chain ends and compares with the public key.
+**Roles.**
+- Chain start (position 0): `secret`, under the header "secret". It is shown from the first step.
+- Revealed point: `public`, labelled "sent". The reveal of chain i sends that point; the walk and compare steps have revealed every chain.
+- Other values the checker works out (positions after a revealed point, and the chain ends): `plain`.
+- Forward edges: `plain` throughout. Only the `rebuilt` value is coloured, `ok` on `compare`.
+- Fingerprint of the message: `plain` (worked out, not sent). Public key: `public`.
 
-**Trace.** `gen = wotsPkGen(C, top().type(0).keyPair(LEAF))`, `dg = digits(TOY, FP)`, `sig = wotsSign(C, FP, top().type(0).keyPair(LEAF))`, `back = wotsPkFromSig(C, sig, FP, top().type(0).keyPair(LEAF))`. Steps:
-
-1. `chains`: `chain` = all 6 chains as arrays of first bytes (fields `ch0`…`ch5`, each an array of 4 numbers), `pk` = `gen.pk[0]`.
-2. `digits`: `fp` = `FP[0]`, `d0`…`d5` = `dg.all`, `nMsg` = 4, `nSum` = 2.
-3. `reveal` (one step per chain i): `i`, `shown` = `sig[i][0]`, `at` = `dg.all[i]`.
-4. `finish`: `ends` = `back.chains.map(ch => ch.at(-1)[0])`, `rebuilt` = `back.pk[0]`, `ok` = `rebuilt === pk`.
-
-Assert:
-- `sig[i][0] === gen.chains[i][dg.all[i]][0]`;
-- the ends equal `gen.chains[i][3][0]`;
-- `back.pk[0] === gen.pk[0]`.
-
-**Draw.** View 460 x 340.
-- A grid of 6 rows by 4 columns of circles, one row per chain and one column per position 0..3, with an arrow line between columns labelled "hash".
-- Position 0 values are `secret` and position 3 values `public`. The middle positions are `plain` and hidden until revealed.
-- Rows 4 and 5 are labelled "checksum", rows 0 to 3 "message".
-- The revealed point in each row gets role `message` and shows its byte (k: `shown` on the current step). Draw the digit `d<i>` at the row start.
-- The public key `pk` sits at the right (`public`, k).
-- On `finish`, the forward steps from the revealed point to the end are drawn as `ok` lines, and `rebuilt` (k) is shown next to `pk`.
-- Keys: `node-<row>-<col>`, `digit-<row>`, `pk`, `rebuilt`.
+**Draw.** View 460 x 350. Six rows of four positions, rows 40 apart. Headers "digit", "secret", "steps along", "chain end". Right-hand labels "message" for the four message digits and "checksum" for the two checksum digits.
 
 **Captions:**
-- `Six chains: each starts at a secret byte and is hashed three times.`
-- `The message fingerprint 18 gives digits 0 1 0 2, and checksum digits 2 1.`
-- `Chain 2: digit 1, so reveal the point one step along: 67.`
-- `The checker hashes each revealed point to the end and gets 167, the public key.`
+- `6 chains: each starts from a secret value and is fingerprinted 3 times.`
+- `The message fingerprint 18 gives message digits 0 1 0 2, and checksum digits 2 1.`
+- `Chain 2: digit 1, so reveal the point 1 step along: 67.`
+- `The checker fingerprints each revealed point on, along its chain, to the chain end.`
+- `The checker's chain ends fingerprint to 167, the public key. Valid.`
 
-**Check it yourself.**
-- Fields: `msg` ("Message", default `hello`), capped at 40 characters.
-- Output: `Fingerprint {fp}: digits {d0} {d1} {d2} {d3}, checksum {d4} {d5}, revealed {s0} {s1} {s2} {s3} {s4} {s5}.`
+**Check it yourself.** Field `msg` ("Message", default `hello`). Output: `Fingerprint {f}: digits {…}, checksum {…}, revealed {…}.`
 
-**Claims.**
-
-```yaml
-- id: slhdsa.chain.idea
-  text: This one-time key is six chains. Each starts at a secret value and is hashed three times. The public key is a fingerprint of the six chain ends.
-  evidence: test
-  pointer: tests/slhdsa.test.ts
-- id: slhdsa.chain.sign
-  text: To sign, the message fingerprint is cut into digits from 0 to 3. On each chain the signer reveals the point that many steps along. The checker hashes each revealed point on to the chain end and compares the fingerprint of the ends with the public key.
-  evidence: test
-  pointer: tests/slhdsa.test.ts
-- id: slhdsa.chain.checksum
-  text: Anyone can hash a revealed point further along, which would raise a digit. The two checksum digits go down whenever a message digit goes up, and moving back along a chain would mean undoing a hash.
-  evidence: test
-  pointer: tests/slhdsa.test.ts
-- id: slhdsa.chain.once
-  text: Each one-time key may sign only once. After two signatures, the lower revealed point on each chain lets anyone sign some other messages.
-  evidence: test
-  pointer: tests/slhdsa.test.ts
-```
-
-- `slhdsa.chain.idea` and `slhdsa.chain.sign` are proved by `one-time signature: the signature reveals one point per chain, and finishing each chain gives the public key`.
-- `slhdsa.chain.checksum` is proved by `the checksum digits go down when a message digit goes up…`.
-- `slhdsa.chain.once` is proved by `signing twice with one one-time key reveals enough to sign a third message nobody signed`.
-- Scene: `intro: ['slhdsa.chain.idea', 'slhdsa.chain.sign']`, `notes: ['slhdsa.chain.checksum', 'slhdsa.chain.once']`.
+**Claims** (wording in `claims.yaml`): `slhdsa.chain.idea`, `slhdsa.chain.sign` (intro); `slhdsa.note.chains`, `slhdsa.chain.checksum`, `slhdsa.chain.once` (notes). `slhdsa.note.chains` states the toy size (6 chains of 4 positions) and the real SLH-DSA-SHAKE-128s size (35 chains of 16 positions). It is proved by `the toy size…` (`one-time signature: …`) and `the real sizes: SLH-DSA-SHAKE-128s … chains of 16 …` (both in `tests/slhdsa.test.ts`).
 
 ## Scene 5: `slh-tree`, "Many one-time keys under one fingerprint"
 
-**One idea.** Fingerprint the one-time public keys in pairs, then the pairs, up to one root, and the root is the public key. A signature carries the one-time signature and the fingerprints beside the path to the root.
+**One idea.** Fingerprint the one-time public keys in pairs, then the pairs, up to one root, which is the public key. A signature carries the one-time signature and the fingerprints beside the path from its leaf to the root.
 
-**Trace.**
-- `sig = xmssSign(C, FP, LEAF, top())`, `out = xmssPkFromSig(C, LEAF, sig, FP, top())`.
-- `badOut = xmssPkFromSig(C, LEAF, sig, shake256(enc('hellp'), 1), top())`.
+**Trace.** `out = xmssPkFromSig(C, LEAF, TREE_SIG, FP, top())`, `badOut` for `hellp`. Steps: `leaves` (four one-time public keys), `pairs` (with `root`), `root`, `sign` (`leafNo`, `auth` sent), `climb` (one per level: `level`, `node`), `match` (`rebuilt`, `ok`), `tamper` (`msg`, `rebuilt`, `ok`). Asserts: the root equals the public key; the signing leaf is on the path; `badOut` has another root.
 
-Steps:
-1. `leaves`: `l0..l3` = `xmssNode(C, i, 0, top())[0]` (231, 167, 46, 36).
-2. `pairs`: `p0 p1` = level 1 (205, 211).
-3. `root`: `root` = 233. Assert `root === KEYS.pk[1]`: the root is the public key.
-4. `sign`: `leaf` = LEAF, `auth0 auth1` = `sig.auth[j][0]` (231, 211).
-5. `climb` (one step per level k = 0, 1, 2): `level` = k, `node` = `out.path[k][0]` (167, 205, 233).
-6. `match`: `rebuilt` = `out.root[0]`, `ok` = `rebuilt === root`.
-7. `tamper`: `msg` = `hellp`, `rebuilt` = `badOut.root[0]` (204), `ok` = false.
+**Roles.**
+- Leaves and pairs: `plain`, labelled "one-time public keys (key maker's working)" and "pairs". They are not sent.
+- Root and public key: `public`.
+- The sibling leaf and sibling pair that the signature sends: `public`, labelled "sent in signature".
+- The used leaf: a `cursor-leaf` ring (ink) labelled "one-time key used".
+- Climb values (`level`, `node`) and the path edges: `plain` while the checker climbs. On `match` the path edges are `ok` and `rebuilt` is `ok`. On `tamper` they are `fail`.
+- Message: `message`.
 
-Assert that `out.path[0][0] === l1`.
-
-**Draw.** View 460 x 320.
-- A binary tree with 4 leaf circles at the bottom, 2 in the middle and 1 root, each showing its byte. Leaves are `public` and the root is `public` with the label "public key".
-- The signing leaf is outlined `message`, with the label "one-time key used".
-- Path siblings (`auth`) are `public`, with the label "sent in signature".
-- The rebuilt path is drawn step by step: `ok` lines on a match; at `tamper`, the path is drawn as `fail` lines and `rebuilt` shows 204 with `fail`.
-- Keys: `leaf-<i>`, `mid-<i>`, `root`, `path-<k>`, `rebuilt`.
+**Draw.** View 460 x 345.
 
 **Captions:**
-- `Four one-time public keys: 231, 167, 46 and 36.`
-- `Fingerprint them in pairs, 205 and 211, then once more: 233 is the public key.`
-- `Leaf 2 signs. The signature carries 231 and 211 from beside the path.`
+- `4 one-time public keys: 231, 167, 46, 36.`
+- `Fingerprint them in pairs, 205 and 211, then once more: 233, the root.`
+- `The signature uses leaf 2 of 4. It sends 231 and 211 beside its path.`
+- `Climb level 0: the node is 167, fingerprinted with its sibling next.`
+- `The climb ends at 233, which is the public key. Valid.`
 - `Changed to hellp, the climb ends at 204, not 233. Rejected.`
 
-**Check it yourself.**
-- Fields: `msg` ("Message", default `hellp`), capped at 40 characters.
-- Rebuild with `xmssPkFromSig` from the stored signature `sig` and the new fingerprint.
-- Output: `The climb ends at {root}; the public key is 233: {valid|rejected}.` Take 233 from `KEYS.pk[1]`.
+**Check it yourself.** Field `msg` ("Message", default `hellp`). Output: `The climb ends at {root}; the public key is 233: {valid|rejected}.`
 
-**Claims.**
-
-```yaml
-- id: slhdsa.tree.idea
-  text: One-time keys are fingerprinted in pairs, then the pairs in pairs, up to a single root. The root is the public key, so one short public key covers many one-time keys.
-  evidence: test
-  pointer: tests/slhdsa.test.ts
-- id: slhdsa.tree.path
-  text: A signature names one leaf and carries the fingerprints beside its path to the root. The checker rebuilds the leaf from the one-time signature, climbs, and must arrive at the root. A changed message arrives somewhere else.
-  evidence: test
-  pointer: tests/slhdsa.test.ts
-- id: slhdsa.tree.hash
-  text: The standard describes SLH-DSA as a hash-based signature scheme. Each step shown here is a fingerprint and nothing else.
-  evidence: citation
-  pointer: https://csrc.nist.gov/pubs/fips/205/final
-- id: slhdsa.note.toy
-  text: Here a fingerprint is one byte, so a matching input turns up within a few hundred tries. SLH-DSA-SHAKE-128s uses 16-byte fingerprints and chains of 16 positions. Its trees have 512 leaves and are stacked 7 layers deep. The bottom layer signs a few-time key that signs the message, and the leaf is picked by the message fingerprint.
-  evidence: test
-  pointer: tests/slhdsa.test.ts
-```
-
-- `slhdsa.tree.idea` and `slhdsa.tree.path` are proved by:
-  - `a tree of fingerprints: the path from any leaf rebuilds the root, and a changed path node gives a different root`;
-  - `toy size: the same code signs and verifies, and fails on a changed message…`.
-- `slhdsa.tree.hash` is UNVERIFIED. The FIPS 205 PDF was fetched but not readable as text here. Check the doi before adding the claim.
-- `slhdsa.note.toy` is proved by:
-  - `at toy size a one-byte fingerprint is matched by trying a few hundred inputs`;
-  - `the real sizes: SLH-DSA-SHAKE-128s has a 32-byte public key …, chains of 16 and trees of 512 leaves in 7 layers`.
-  - The few-time layer and the leaf choice are in `sign()` and are exercised by the 128f byte-identical test.
-- Scene: `intro: ['slhdsa.tree.idea', 'slhdsa.tree.path', 'slhdsa.tree.hash']`, `notes: ['slhdsa.note.toy']`.
+**Claims** (wording in `claims.yaml`): `slhdsa.tree.idea`, `slhdsa.tree.path` (intro); `slhdsa.tree.hash` (intro, citation); `slhdsa.note.toy` (note). `slhdsa.tree.idea` is proved by `a tree of fingerprints: the path from any leaf rebuilds the root…`. `slhdsa.tree.path` is reworded to what the test shows: changing one path fingerprint gives a different root (the test changes an auth node, not the message). `slhdsa.tree.hash` is worded from the FIPS 205 abstract, which describes the scheme as hash-based; the page term is "fingerprint". `slhdsa.note.toy` is reworded: a matching one-byte input is found within 2000 tries (the test's bound), and the real scheme has 512-leaf trees stacked 7 layers deep (the real-sizes test). The 16-byte fingerprint and the few-time layer claims are removed, since no test proves them.
 
 ## Scene 6: `pq-sizes`, "What a signature costs in bytes"
 
-**One idea.** The quantum-safe signatures are much larger. An SLH-DSA signature is thousands of bytes, against 64 for today's curve signatures.
+**One idea.** The post-quantum signatures are much larger. An SLH-DSA signature is thousands of bytes, against 64 for an Ed25519 signature.
 
-**Trace.** `signatureSizes()` from `src/crypto/sigsizes.ts`. Use one step per scheme, in the order Ed25519, RSA-2048, ML-DSA-65, SLH-DSA-SHAKE-128s, each adding one bar. Fields: `name`, `pk`, `sig`, `blocks` = `Math.ceil(sig / 64)`, `shown` (index). Values: 64/32, 256/256, 3309/1952, 7856/32.
+**Trace.** `signatureSizes()` from `src/crypto/sigsizes.ts`, one step per scheme in the order Ed25519, RSA-2048, ML-DSA-65, SLH-DSA-SHAKE-128s, each adding one run. `square` = `SIZES[0].sig`, the Ed25519 signature size in bytes read from the crypto module, so one square is one Ed25519 signature (64 bytes). `blocks` = `Math.ceil(sig / square)`. Values: 64/32, 256/256, 3309/1952, 7856/32.
 
-**Draw.** View 460 x 360.
-- Each signature is a block of small squares, one square per 64 bytes (`n: 'blocks'` on the current scheme's squares). Ed25519 is 1 square, RSA-2048 4, ML-DSA-65 52, SLH-DSA-SHAKE-128s 123.
-- Lay the squares out in rows of 20 under the scheme's name.
-- Roles: `public` for all (signatures are sent). Label each with `sig` bytes (k) and "public key {pk} bytes" in `plain`.
-- Keys: `sq-<scheme>-<j>`, `name-<scheme>`, `sig-<scheme>`.
+**Draw.** View 460 x 430. A key line at the top, "one square is 64 bytes of signature, sent", with the number `square` (k). For each run: name, a signature line (`sig` public, "bytes signature"), a public key line (`pk`, "bytes public key"), and the squares in rows of 20, `public` (they are signature bytes that are sent). The current run's squares carry `n: 'blocks'`.
 
 **Captions:**
-- `Ed25519: a 64-byte signature, one square.`
-- `RSA-2048: 256 bytes, four squares.`
+- `Ed25519: 64 bytes, 1 square, with a 32-byte public key.`
+- `RSA-2048: 256 bytes, 4 squares, with a 256-byte public key.`
 - `ML-DSA-65: 3309 bytes, 52 squares, with a 1952-byte public key.`
 - `SLH-DSA-SHAKE-128s: 7856 bytes, 123 squares, with a 32-byte public key.`
 
-**Check it yourself.**
-- Fields: `count` ("Signatures in a page load", default `5`, integer from 1 to 1000; anything else returns `Type a whole number from 1 to 1000.`).
-- Output: `{count} signatures: Ed25519 {count*64} bytes, ML-DSA-65 {count*3309}, SLH-DSA-SHAKE-128s {count*7856}.` Take the per-signature numbers from `signatureSizes()`.
+**Check it yourself.** Field `count` ("Signatures in a page load", default `5`, whole number from 1 to 1000; anything else returns `Type a whole number from 1 to 1000.`). Output: `{count} signatures: Ed25519 {…} bytes, ML-DSA-65 {…} bytes, SLH-DSA-SHAKE-128s {…} bytes.` (singular "signature" for 1).
 
-**Claims** (measurement claims use only bench placeholders; the names carry digits, so they are bench values too):
+**Claims** (wording in `claims.yaml`, all measurement, bench placeholders only): `pqsign.size.sig`, `pqsign.size.keys` (intro); `pqsign.size.ratio` (note). Each size has "bytes". The ratio says "about 123", because `edRatio` is `Math.round(7856 / 64)`, which the bench test checks.
 
-```yaml
-- id: pqsign.size.sig
-  text: The cost is size. A {bench:pqsign.slhdsa.name} signature is {bench:pqsign.slhdsa.sig} bytes and an {bench:pqsign.mldsa.name} signature is {bench:pqsign.mldsa.sig} bytes. An {bench:pqsign.ed25519.name} signature is {bench:pqsign.ed25519.sig} bytes, and an {bench:pqsign.rsa.name} signature is {bench:pqsign.rsa.sig}.
-  evidence: measurement
-  pointer: scripts/bench/pqsign.ts
-- id: pqsign.size.ratio
-  text: One {bench:pqsign.slhdsa.name} signature takes the space of {bench:pqsign.slhdsa.edRatio} {bench:pqsign.ed25519.name} signatures.
-  evidence: measurement
-  pointer: scripts/bench/pqsign.ts
-- id: pqsign.size.keys
-  text: Public keys are {bench:pqsign.slhdsa.pk} bytes for {bench:pqsign.slhdsa.name}, {bench:pqsign.mldsa.pk} for {bench:pqsign.mldsa.name}, {bench:pqsign.ed25519.pk} for {bench:pqsign.ed25519.name} and {bench:pqsign.rsa.pk} for the number in an {bench:pqsign.rsa.name} key.
-  evidence: measurement
-  pointer: scripts/bench/pqsign.ts
-```
-
-- Bench values (from `npm run bench`):
-
-  | key | value |
-  | --- | --- |
-  | `mldsa.sig` | 3,309 |
-  | `mldsa.pk` | 1,952 |
-  | `slhdsa.sig` | 7,856 |
-  | `slhdsa.pk` | 32 |
-  | `ed25519.sig` / `ed25519.pk` | 64 / 32 |
-  | `rsa.sig` / `rsa.pk` | 256 / 256 |
-  | `slhdsa.edRatio` | 123 |
-
+- Bench values (from `npm run bench`): `pqsign.mldsa.sig` 3,309; `pqsign.mldsa.pk` 1,952; `pqsign.slhdsa.sig` 7,856; `pqsign.slhdsa.pk` 32; `pqsign.ed25519.sig` / `pk` 64 / 32; `pqsign.rsa.sig` / `pk` 256 / 256; `pqsign.slhdsa.edRatio` 123.
 - The test `signature sizes worked out from structure match generated signatures and the bench` ties `signatureSizes()`, the bench and generated signatures together.
-- Scene: `intro: ['pqsign.size.sig', 'pqsign.size.keys']`, `notes: ['pqsign.size.ratio']`.
 
 ## Where the toy picture would mislead (covered by notes above)
 
 - **Small secrets are found by trying** (`mldsa.note.small`). With hundreds of numbers they are not.
 - **The toy challenge can be guessed** (`mldsa.note.guess`). The real one cannot.
-- **The toy keeps the whole totals** (`mldsa.note.round`). The real scheme drops low digits and sends hints.
-- **One-byte fingerprints are matched by trying** (`slhdsa.note.toy`). The real ones are 16 bytes. The real scheme also stacks trees and adds a few-time layer that the pictures leave out.
+- **The toy keeps the whole totals** (`mldsa.note.round`). The real scheme drops low binary digits and sends hints.
+- **One-byte fingerprints are matched by trying** (`slhdsa.note.toy`). The real scheme uses longer fingerprints, and its trees are stacked (512 leaves, 7 layers). The pictures leave out the few-time layer.
+- **The toy has 6 chains of 4 positions** (`slhdsa.note.chains`). SLH-DSA-SHAKE-128s has 35 chains of 16 positions.
 
 ## Unverified
 
