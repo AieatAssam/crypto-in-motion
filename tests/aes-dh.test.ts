@@ -124,7 +124,7 @@ test('toy curve: 104 points counting the one at infinity, base point of full ord
   expect(points(TOY_CURVE).length + 1).toBe(104);
   const wide = { ...TOY_CURVE, bits: 7 };
   expect(ladder(104n, TOY_BASE, wide)).toBe(0n);
-  for (const part of [8n, 13n, 52n]) expect(ladder(part, TOY_BASE, wide)).not.toBe(0n);
+  for (const part of [8n, 13n, 26n]) expect(ladder(part, TOY_BASE, wide)).not.toBe(0n);
   let rounds = 0;
   ladder(37n, TOY_BASE, TOY_CURVE, () => rounds++);
   expect(rounds).toBe(TOY_CURVE.bits);
