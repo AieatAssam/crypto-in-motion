@@ -1,7 +1,7 @@
 import { falcon512 } from '@noble/post-quantum/falcon.js';
 import { expect, test } from 'vitest';
 import { babai, decodePublicKey, det, FALCON512, falcon512Verify, gridPoints, hashToPoint, reduce2, toyBound, toyKeygen, toySign, verify, type Basis } from '../src/crypto/falcon';
-import type { Ring } from '../src/crypto/mlkem';
+import { centred, type Ring } from '../src/crypto/mlkem';
 
 // Full size: keys and signatures come from @noble/post-quantum (which states it passes the NIST round 3 answer files).
 // Checking them goes only through our code. Seeds are fixed so every run is the same.
@@ -104,7 +104,9 @@ test('toy: with the public rows, rounding finds a point on the line s2 = 0, so t
 test('toy: changing the published s2 by one moves s1 by h and the signature fails', () => {
   for (let c = 0; c < Q; c++) {
     const { s } = toySign(K.secret, Q, c);
-    expect(verify(R1, [K.h], [c], [s[1] + 1], BOUND).ok).toBe(false);
+    const moved = verify(R1, [K.h], [c], [s[1] + 1], BOUND);
+    expect(moved.s1).toEqual([centred(s[0] - K.h, Q)]);
+    expect(moved.ok).toBe(false);
   }
 });
 

@@ -17,6 +17,10 @@ test("n follows HQC's rule: 17669, 35851 and 57637 for the three published code 
   expect(primitivePrimeAbove(56 * 640)).toBe(35851);
   expect(primitivePrimeAbove(90 * 640)).toBe(57637);
   expect(codeLength(P)).toBe(32);
+  // The pattern for four choices is 8 switches, written 4 times over.
+  const cw = rmEncode(P, [1, 0, 1, 1]);
+  expect(cw.length).toBe(32);
+  for (let c = 1; c < 4; c++) expect(cw.slice(8 * c, 8 * c + 8)).toEqual(cw.slice(0, 8));
   expect(primitivePrimeAbove(codeLength(P))).toBe(P.n);
 });
 
@@ -70,12 +74,21 @@ test('toy: with the stated weights some runs fail, and every failure had more th
 });
 
 test('the code corrects any 7 flipped switches', () => {
-  for (let m = 0; m < 16; m++)
-    for (let t = 0; t < 100; t++) {
-      const flips = sampleToy({ ...P, n: 32, w: 7 }, `flips ${m} ${t}`).x;
-      expect(weight(flips)).toBe(7);
-      expect(rmDecode(P, xor(rmEncode(P, msgOf(m)), flips)).msg).toEqual(msgOf(m));
+  // The decoder reads only how many copies of each column are on, so it is enough to try every way of
+  // spreading 7 or fewer flips over the 8 columns (at most 4 per column): that covers every pattern.
+  const spreads: number[][] = [[]];
+  for (let col = 0; col < 8; col++) spreads.splice(0, spreads.length, ...spreads.flatMap((d) => [0, 1, 2, 3, 4].map((k) => [...d, k]).filter((x) => x.reduce((a, b) => a + b, 0) <= 7)));
+  expect(spreads.length).toBeGreaterThan(5000);
+  for (let m = 0; m < 16; m++) {
+    const cw = rmEncode(P, msgOf(m));
+    for (const d of spreads) {
+      const word = [...cw];
+      d.forEach((k, col) => {
+        for (let c = 0; c < k; c++) word[c * 8 + col] ^= 1;
+      });
+      expect(rmDecode(P, word).msg).toEqual(msgOf(m));
     }
+  }
 });
 
 test('too many errors: flipping 9 of the 16 switches where two codewords differ decodes to the wrong message', () => {

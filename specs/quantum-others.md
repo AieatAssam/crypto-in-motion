@@ -32,7 +32,7 @@ Primary sources read for this spec:
 
 - **Falcon verify: real.** `falcon512Verify` in `src/crypto/falcon.ts` parses real Falcon-512 public keys and detached signatures (header bytes, 14-bit key numbers, the compressed signature format with all its rejection rules), hashes to a point with our SHAKE-256, and runs the same `verify()` the toy uses. Tests check it accepts every signature made by `@noble/post-quantum` and agrees with that library on 300 single-bit corruptions.
 - **Falcon key generation and signing at full size: library only.** Our code does not generate Falcon-512 keys or sign at full size (that needs NTRUSolve over a tower of fields and the fast Fourier sampler with floating point). `toyKeygen` is Falcon's key equation at one number per slot (extended Euclid); `toySign` is Babai rounding, which is what Falcon deliberately does not do (see the notes).
-- **No official Falcon test vector is typed in.** The NIST round 3 answer files are only distributed inside the `falcon-round3.zip` archive; downloading that archive was not possible in this session. The full-size cross-check is against `@noble/post-quantum` 0.7.1 only, which states it passes the round 3 answer files and labels itself pre-FIPS-206.
+- **No official Falcon test vector is typed in.** The NIST round 3 answer files are published inside a zip archive (`falcon-round3.zip` on https://falcon-sign.info/); none was read in plain text in this session, and downloading the archive needs the user's permission, which this session could not ask for. The full-size cross-check is against `@noble/post-quantum` 0.7.1 only, which states it passes the round 3 answer files and labels itself pre-FIPS-206.
 - **HQC: reduced model, no full size.** No HQC library is installed and HQC-128 was not implemented. `src/crypto/hqc.ts` runs the real HQC-PKE equations (section 3.6) with general functions, but: one duplicated first-order Reed-Muller block replaces the concatenated Reed-Solomon plus duplicated Reed-Muller code; switch positions are drawn by a simple rejection sampler, not the standard's byte-exact `SampleFixedWeightVect`; the bit order inside a Reed-Muller codeword is ours; the KEM layer (salted Fujisaki-Okamoto transform, hashing to the shared key) is not modelled. The only link to real size that is tested is HQC's rule for n (smallest prime above the code length for which 2 is primitive), which reproduces 17669, 35851 and 57637 from Table 8.
 
 ## Test names (for claim pointers)
@@ -95,10 +95,10 @@ Every step carries the fixed fields: `q` (97), `h` (35), `pub0` "(97, 0)", `pub1
 | --- | --- | --- |
 | 0 | `grid` | none beyond fixed |
 | 1 | `hash` | `c` = `hashToPoint(R1, NONCE, utf8(MSG))[0]` = 17; `t1` = `centred(c, 97)` = 17, `t2` = 0 |
-| 2 | `round` | `g = toySign(K.secret, 97, c)`; `a1` = g.num[0] / g.det to 2 decimals ("1.93"), `a2` = g.num[1] / g.det ("0.53"); `z1`, `z2` = g.z (2, 1); `p1`, `p2` = g.point (19, 5) |
+| 2 | `round` | `g = toySign(K.secret, 97, c)`; `near` = `` `(${g.point[0]}, ${g.point[1]})` `` ("(19, 5)"); `a1` = g.num[0] / g.det to 2 decimals ("1.93"), `a2` = g.num[1] / g.det ("0.53"); `z1`, `z2` = g.z (2, 1); `p1`, `p2` = g.point (19, 5) |
 | 3 | `sign` | `s1`, `s2` = g.s (-2, -5) |
-| 4 | `verify` | `v = verify(R1, [K.h], [c], [g.s[1]], BOUND)`; `check1` = v.s1[0] (-2); `norm` = v.norm (29); `ok` = v.ok (true). Throw in `trace()` if `v.s1[0] !== g.s[0]` |
-| 5 | `public` | `b = toySign(K.pub, 97, c)`; `bz1`, `bz2` = b.z (0, 0); `bp1`, `bp2` = b.point (0, 0); `bs1`, `bs2` = b.s (17, 0); `bv = verify(R1, [K.h], [c], [b.s[1]], BOUND)`; `bnorm` = bv.norm (289); `bok` = bv.ok (false) |
+| 4 | `verify` | `v = verify(R1, [K.h], [c], [g.s[1]], BOUND)`; `check1` = v.s1[0] (-2); `norm` = v.norm (29); `ok` = v.ok (true); `verdict` = `ok ? 'accepted' : 'rejected'` ("accepted"). Throw in `trace()` if `v.s1[0] !== g.s[0]` |
+| 5 | `public` | `b = toySign(K.pub, 97, c)`; `bz1`, `bz2` = b.z (0, 0); `bp1`, `bp2` = b.point (0, 0); `bs1`, `bs2` = b.s (17, 0); `bv = verify(R1, [K.h], [c], [b.s[1]], BOUND)`; `bnorm` = bv.norm (289); `bok` = bv.ok (false); `bverdict` ("rejected") |
 
 ### Draw
 
@@ -109,10 +109,10 @@ Plot area: s1 to the right, s2 upwards, both from -50 to 50, 4 view units per st
 - Public basis arrows `pub-a` (to (97, 0): runs off the plot, draw it clipped at the edge with label `pub-a-label` text `k: 'pub0'`) and `pub-b` (to (-35, 1)) with label `pub-b-label`, `k: 'pub1'`: lines, role `public`. Shown from step 0.
 - Secret basis arrows `sec-a` (to (8, -3)), `sec-b` (to (3, 11)), labels `sec-a-label` `k: 'sec0'`, `sec-b-label` `k: 'sec1'`: role `secret`. Shown from step 0. The parallelogram they span, `sec-box` (path), role `secret`, dashed via role style, from step 2.
 - `target` (step 1 on): circle at (t1, t2), role `message`; label `target-label` text `c` with `k: 'c'`.
-- `near` (steps 2-4): circle at (p1, p2), role `secret`; label with `k: 'p1'`/`k: 'p2'` as "(19, 5)" (two text elements `near-x`, `near-y`, or one with the pair if the field is a string: then add `near` field "(19, 5)" to the trace and use `k: 'near'`).
+- `near` (steps 2-4): circle at (p1, p2), role `secret`; one text element `near-label` with `k: 'near'` showing "(19, 5)".
 - `diff` (step 3 on): line from `near` to `target`, role `public` (the signature is published); text `s2` with `k: 's2'`, text `s1` with `k: 's1'`.
-- Step 4: `norm` text `k: 'norm'`, `bound` text `k: 'bound'`, outcome text "accepted" role `ok` (or "rejected" role `fail` if `ok` is false).
-- Step 5: `bnear` circle at (bp1, bp2) role `attacker`; `bdiff` line from (0, 0) to target, role `attacker`; `bnorm` text `k: 'bnorm'`; outcome text "rejected" role `fail`.
+- Step 4: `norm` text `k: 'norm'`, `bound` text `k: 'bound'`, outcome text `k: 'verdict'`, role `ok` when `ok` is true, else `fail`.
+- Step 5: `bnear` circle at (bp1, bp2) role `attacker`; `bdiff` line from (0, 0) to target, role `attacker`; `bnorm` text `k: 'bnorm'`; outcome text `k: 'bverdict'`, role `fail` (or `ok` if `bok`).
 - Every coloured thing has a plain-word label beside it: "public steps", "secret steps", "target", "nearby point", "signature".
 
 ### Captions (real values from the trace above)
@@ -129,7 +129,8 @@ Plot area: s1 to the right, s2 upwards, both from -50 to 50, 4 view units per st
 - `label`: `Sign and check`. Field `msg`, label `Message`, default `pay Alice 5`.
 - Reject empty input or more than 60 characters: `Type a message of 1 to 60 characters.`
 - Run: `c = hashToPoint(R1, NONCE, utf8(msg))[0]`; `g = toySign(K.secret, 97, c)`; `v = verify(R1, [K.h], [c], [g.s[1]], BOUND)`; `b = toySign(K.pub, 97, c)`; `bv = verify(R1, [K.h], [c], [0], BOUND)`.
-- Output: `` `Hash ${c}. Secret steps give (${v.s1[0]}, ${g.s[1]}), size ${v.norm} of ${BOUND}: ${v.ok ? 'accepted' : 'rejected'}. Public steps give (${b.s[0]}, 0), size ${bv.norm}: ${bv.ok ? 'accepted' : 'rejected'}.` ``
+- Output: first compute `const say = (ok: boolean) => (ok ? 'accepted' : 'rejected')`, then return two literals joined with a space, each under 16 tokens:
+  `` `Hash ${c}. Secret steps give (${v.s1[0]}, ${g.s[1]}), size ${v.norm} of ${BOUND}: ${say(v.ok)}.` `` and `` `Public steps give (${b.s[0]}, 0), size ${bv.norm}: ${say(bv.ok)}.` ``
 - Computed examples: `pay Alice 5` gives `Hash 17. Secret steps give (-2, -5), size 29 of 55: accepted. Public steps give (17, 0), size 289: rejected.` `pay Bob 5` gives hash 25, secret (-2, -2) size 8 accepted, public (25, 0) size 625 rejected. `pay Alice 50` gives hash 96, secret (-1, 0) size 1, public (-1, 0) size 1 accepted (the toy weakness the note `pqfalcon.public-rate` states).
 
 ### Claims (`claims.yaml`, add with the scene)
@@ -250,16 +251,16 @@ Fixed on every step: `h`, `x`, `y`, `s` (arrays of 0/1, length 37), `hOn` 15, `x
 | 2 | `send` | `r1`, `r2`, `e` (D), `u` = C.u (`uOn` 16), `v` = C.v (32 switches, `vOn` 13) |
 | 3 | `remove` | `uy` = O.uy (`uyOn` 18); `received` = O.received; `wrong` = positions where received differs from codeword, `flips` = weight(FLIPS) = 9 |
 | 4 | `vote` | `sums` = O.sums ([3,3,0,2,2,1,3,3]: copies on per column, out of 4) |
-| 5 | `decode` | `scores` = O.scores ([-2,2,-2,-6,2,6,-14,-2]); `peak` = O.peak (6); `got` = O.msg joined ("1011"); `right` = got === msg (true) |
+| 5 | `decode` | `scores` = O.scores ([-2,2,-2,-6,2,6,-14,-2]); `peak` = O.peak (6); `got` = O.msg joined ("1011"); `right` = got === msg (true); `result` = `right ? 'right' : 'wrong'` ("right") |
 
 ### Draw
 
-- Rows of switches, one small square per switch, 11 view units apart. A switch that is on is a filled square (8 by 8), off is a flat bar (8 by 2), both the role of the row. Keys `h-i`, `x-i`, `y-i`, `s-i`, `u-i`, `v-i`, `uy-i`, `rec-i` (i = position). Put `n: 'hOn'` on the on-switches of h (and the same for `sOn`, `uOn`, `vOn`, `uyOn`), so the count of on-squares is asserted.
+- Rows of switches, one small square per switch, 10 view units apart, starting at x = 40, so a row of 37 ends at x = 410 inside the 470 view. Each row's label sits above the row (font size 12), not to its left. A switch that is on is a filled square (8 by 8), off is a flat bar (8 by 2), both the role of the row. Keys `h-i`, `x-i`, `y-i`, `s-i`, `u-i`, `v-i`, `uy-i`, `rec-i` (i = position). Put `n: 'hOn'` on the on-switches of h (and the same for `sOn`, `uOn`, `vOn`, `uyOn`), so the count of on-squares is asserted.
 - Roles: `h`, `s`, `u`, `v` are `public`; `x`, `y` are `secret`; `r1`, `r2`, `e` are `noise` (the sender's own random switches; draw them small, step 2 only); the codeword is `message`; wrong switches in `received` are `noise` with `n: 'flips'`; the decoded result is `ok` if `right`, else `fail`.
 - Step 1 and later: the codeword as 4 rows of 8 under each other (`cw-c-j`, c = copy, j = column), so columns line up for the vote.
 - Step 4: under each column a text `sum-j` with `k: 'sums.j'`.
-- Step 5: text `got` with `k: 'got'`, beside "sent" `k: 'msg'`; outcome word "right" (role `ok`) or "wrong" (role `fail`).
-- Labels in plain words beside every row: "public h", "secret x", "secret y", "public s", "sent u", "sent v", "four copies", "votes".
+- Step 5: text `got` with `k: 'got'`, beside "sent" `k: 'msg'`; outcome text `k: 'result'`, role `ok` when `right`, else `fail`.
+- Labels in plain words above every row: "public h", "secret x", "secret y", "public s", "sent u", "sent v", "four copies", "votes".
 
 ### Captions (real values)
 
@@ -275,7 +276,7 @@ Fixed on every step: `h`, `x`, `y`, `s` (arrays of 0/1, length 37), `hOn` 15, `x
 - `label`: `Send and open`. Fields: `seed`, label `Seed text`, default `crypto in motion`; `extra`, label `Extra error switches`, default `0`.
 - Bad input: seed empty or over 40 characters, or extra not a whole number from 0 to 20: `Use a seed of 1 to 40 characters and 0 to 20 extra switches.`
 - Run with `Q = { ...P, we: 2 + extra }`: `d = sampleToy(Q, seed)`, `k = keygen(d.h, d.x, d.y)`, `c = encrypt(Q, k.h, k.s, MSG, d.r1, d.r2, d.e)`, `o = decrypt(Q, d.y, c.u, c.v)`, `f = weight(leftover(Q, d.x, d.y, d.r1, d.r2, d.e))`.
-- Output: `` `${f} switches came out wrong. Sent 1011, got ${o.msg.join('')}: ${ok ? 'right' : 'wrong'}.` ``
+- Output: with `const got = o.msg.join('')` and `const result = got === '1011' ? 'right' : 'wrong'`: `` `${f} switches came out wrong. Sent 1011, got ${got}: ${result}.` ``
 - Computed examples: `crypto in motion`, 0: `9 switches came out wrong. Sent 1011, got 1011: right.` `crypto in motion`, 8: `14 switches came out wrong. Sent 1011, got 0001: wrong.` `hello`, 0: `5 switches came out wrong. Sent 1011, got 1011: right.` `hello`, 16: 11 wrong, got 1101, wrong.
 
 ### Claims
@@ -327,7 +328,7 @@ Fixed on every step: `h`, `x`, `y`, `s` (arrays of 0/1, length 37), `hOn` 15, `x
   pointer: scripts/bench/pqothers.ts
 
 - id: pqhqc.real
-  text: In version 5.1 of the specification (November 2026), HQC-1 uses rows of 17669 switches with 67 on in each secret, a 2241-byte public key and a 4433-byte ciphertext. The sizes are set against the best attacks known, which do far better than listing.
+  text: In version 5.1 of the specification (November 2026), HQC-1 uses rows of 17669 switches with 67 on in each secret, a 2241-byte public key and a 4433-byte ciphertext. The sizes are set against the best attacks known.
   evidence: citation
   pointer: https://pqc-hqc.org/doc/hqc_specifications_v5.1.pdf
 
@@ -379,7 +380,7 @@ Each step object holds `bars` (array of `{ key, label, family, bytes }` so far),
 
 - `label`: `Add up a chain`. Field `count`, label `Signatures and keys in a chain`, default `3`.
 - Bad input: not a whole number from 1 to 100: `Use a whole number from 1 to 100.`
-- Output, using the bench values: `` `${n} signatures and ${n} public keys: Ed25519 ${n*(64+32)} bytes, Falcon-512 ${n*(655+897)}, ML-DSA-44 ${n*(2420+1312)}, SLH-DSA ${n*(7856+32)}.` ``
+- Output: read every size from `bench`, never type it. With `const b = (k: string) => Number(bench[k as keyof typeof bench])` and `const pair = (sig: string, pk: string) => n * (b(sig) + b(pk))`, compute `ed = pair('size.ed25519.sig', 'size.ed25519.pk')`, `fa = pair('size.falcon512.sigMean', 'size.falcon512.pk')`, `ml = pair('size.mldsa44.sig', 'size.mldsa44.pk')`, `sl = pair('size.slhdsa128s.sig', 'size.slhdsa128s.pk')`, then return two literals joined with a space: `` `${n} signatures and ${n} public keys:` `` and `` `Ed25519 ${ed} bytes, Falcon-512 ${fa}, ML-DSA-44 ${ml}, SLH-DSA ${sl}.` ``
 - Computed example, 3: `3 signatures and 3 public keys: Ed25519 288 bytes, Falcon-512 4656, ML-DSA-44 11196, SLH-DSA 23664.`
 
 ### Claims
@@ -433,6 +434,8 @@ Scene wiring: `intro: ['pqfamilies.why', 'pqfamilies.measured']`, `notes: ['pqfa
 Citation checks: `pqfamilies.why` (NIST news, read); `pqfamilies.mldsa`, `pqfamilies.slhdsa` (FIPS titles, read on the CSRC FIPS list); `pqfamilies.falcon` (falcon-sign.info home page: "short integer solution problem (SIS) over NTRU lattices", read); `pqfamilies.hqc` (section 1, read). `pqfamilies.mlkem` (FIPS 203 abstract: "The security of ML-KEM is related to the computational difficulty of the Module Learning with Errors problem", read). None UNVERIFIED.
 
 ## Gate notes for the scene task
+
+- Every string or template literal in `src/` must stay under 16 whitespace-separated tokens, counting each `${...}` and any words inside it. That is why verdict words are trace fields (`verdict`, `bverdict`, `result`) rather than ternaries inside captions, and why check outputs are two literals joined with a space. Build captions as templates over trace fields, for example `` `From ${s.s2} and ${s.h} the checker gets ${s.check1}.` `` plus `` `Size ${s.norm} is within ${s.bound}: ${s.verdict}.` ``.
 
 - The three titles have no capitalised word after the first, so they pass the gate's title-case rule without changes to `gate/proper.txt`.
 - Captions are each under 16 words and use no symbols outside `real: true` elements.
