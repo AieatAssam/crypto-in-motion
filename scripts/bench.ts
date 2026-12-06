@@ -3,7 +3,7 @@
 import { writeFileSync } from 'node:fs';
 import { encryptBlock } from '../src/crypto/aes.ts';
 import { dhPublic, listenerTries } from '../src/crypto/dh.ts';
-import { nextPrime, semiprime, trialDivide } from '../src/crypto/rsa.ts';
+import { longMultiply, nextPrime, semiprime, trialDivide } from '../src/crypto/rsa.ts';
 
 const out: Record<string, string | number> = {};
 const fmt = (n: number) => n.toLocaleString('en-GB');
@@ -12,6 +12,10 @@ const fmt = (n: number) => n.toLocaleString('en-GB');
 const FACTOR_DIGITS = [2, 4, 6, 8, 10, 12];
 const tried = FACTOR_DIGITS.map((d) => trialDivide(semiprime(d).n, 0).tried);
 FACTOR_DIGITS.forEach((d, i) => (out[`rsa.tried.${d}`] = fmt(tried[i])));
+const twelve = semiprime(12);
+out['rsa.products.12'] = longMultiply(twelve.p, twelve.q).products;
+// Two 309-digit primes: one product per pair of digits.
+out['rsa.products.real'] = fmt(309 * 309);
 out['rsa.tried.growth'] = Math.round(tried.at(-1)! / tried.at(-2)!);
 // Extrapolated from the measured growth rate: a 617-digit number has 2048 bits.
 out['rsa.tried.realDigits'] = 617;

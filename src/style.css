@@ -193,3 +193,12 @@ text.fail {
   gap: var(--s1);
   margin-right: var(--s2);
 }
+
+nav ol {
+  margin: 0 0 var(--s4);
+  padding-left: var(--s4);
+  border-left: var(--stroke) solid var(--ink);
+}
+nav li {
+  padding: var(--s1) 0;
+}

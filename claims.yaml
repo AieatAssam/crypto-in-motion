@@ -18,12 +18,17 @@
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-4.4.3
 
 - id: rsa.multiply.rect
-  text: Take two prime numbers. Lay out dots in a rectangle with one prime as the width and the other as the height. Counting the dots is multiplying, and it takes one step.
+  text: Take two prime numbers. Lay out dots in a rectangle with one prime as the width and the other as the height. The count of dots is the two primes multiplied.
   evidence: test
   pointer: tests/rsa.test.ts
 
 - id: rsa.multiply.public
-  text: The count of dots is published. The two side lengths are kept secret.
+  text: The count of dots is published as part of the public key. The two side lengths are kept secret.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8017#section-3.1
+
+- id: rsa.multiply.rows
+  text: The picture adds one row at a time so the rectangle can be seen forming. A computer does not count dots. It multiplies the two numbers digit by digit, the way long multiplication works on paper.
   evidence: test
   pointer: tests/rsa.test.ts
 
@@ -43,16 +48,16 @@
   pointer: tests/rsa.test.ts
 
 - id: rsa.cost.growth
-  text: Multiplying stays one step however long the numbers get. Trying widths does not. In our runs each two extra digits meant about {bench:rsa.tried.growth} times as many widths to try, reaching {bench:rsa.tried.12} for a twelve-digit number.
+  text: We ran both directions on numbers built from two primes of equal length. Each two extra digits meant about {bench:rsa.tried.growth} times as many widths to try, reaching {bench:rsa.tried.12} for a twelve-digit number. Multiplying that number's sides back took {bench:rsa.products.12} single-digit products.
   evidence: measurement
   pointer: scripts/bench.ts
 
 - id: rsa.cost.real
-  text: At that rate a real {bench:rsa.tried.realDigits}-digit number would need a count of widths with about {bench:rsa.tried.realZeros} zeros.
+  text: Carrying that growth forward by arithmetic, not by measurement, a real {bench:rsa.tried.realDigits}-digit number would need a count of widths with about {bench:rsa.tried.realZeros} zeros. Multiplying its sides back would take {bench:rsa.products.real} single-digit products.
   evidence: measurement
   pointer: scripts/bench.ts
 
 - id: rsa.cost.note
-  text: Real attacks are much faster than trying widths. The best public method, the number field sieve, factored a 240-digit number in 2019. That is still far short of 617 digits.
+  text: Real attacks are much faster than trying widths. The fastest published method for numbers this large, the number field sieve, factored a 240-digit number in 2019. That is still far short of 617 digits.
   evidence: citation
   pointer: https://eprint.iacr.org/2020/697

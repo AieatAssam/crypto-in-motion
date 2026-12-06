@@ -31,6 +31,19 @@ box.onchange = () => document.body.classList.toggle('real', box.checked);
 toggle.append(box, 'Show the real numbers');
 app.append(legend, toggle);
 
+// The spine: the stops of one page load, in order.
+const nav = el('nav');
+nav.setAttribute('aria-label', 'Stops on the way');
+const stops = el('ol');
+for (const ch of chapters) {
+  const a = Object.assign(el('a', ch.title), { href: `#${ch.id}` });
+  const li = el('li');
+  li.append(a);
+  stops.append(li);
+}
+nav.append(stops);
+app.append(nav);
+
 for (const ch of chapters) {
   const sec = el('section');
   sec.id = ch.id;

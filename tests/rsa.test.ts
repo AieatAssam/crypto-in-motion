@@ -1,6 +1,6 @@
 import { constants, generateKeyPairSync, privateDecrypt, publicEncrypt, randomBytes } from 'node:crypto';
 import { expect, test } from 'vitest';
-import { decrypt, encrypt, factorsFromLoop, keygen, loopLength, modpow, semiprime, trialDivide } from '../src/crypto/rsa';
+import { decrypt, encrypt, factorsFromLoop, keygen, loopLength, longMultiply, modpow, semiprime, trialDivide } from '../src/crypto/rsa';
 
 const big = (b: Buffer | string) => BigInt('0x' + (typeof b === 'string' ? Buffer.from(b, 'base64url') : b).toString('hex'));
 const bytes = (n: bigint, len: number) => Buffer.from(n.toString(16).padStart(len * 2, '0'), 'hex');
@@ -45,12 +45,13 @@ test('trial division finds the width with nothing left over, and every earlier w
   const { attempts, width, rows, tried } = trialDivide(77n);
   expect([width, rows]).toEqual([7n, 11n]);
   expect(tried).toBe(6);
+  expect(attempts.map((a) => a.width)).toEqual([2n, 3n, 4n, 5n, 6n, 7n]);
   expect(attempts.slice(0, -1).every((a) => a.leftover > 0n)).toBe(true);
   for (const a of attempts) expect(a.width * a.rows + a.leftover).toBe(77n);
 });
 
-test('multiplying is one step while trial division grows about tenfold for every two more digits', () => {
-  const tried = [4, 6, 8, 10].map((d) => trialDivide(semiprime(d).n, 0).tried);
+test('trial division grows about tenfold for every two more digits, up to the twelve-digit run shown on the page', () => {
+  const tried = [4, 6, 8, 10, 12].map((d) => trialDivide(semiprime(d).n, 0).tried);
   for (let i = 1; i < tried.length; i++) {
     expect(tried[i] / tried[i - 1]).toBeGreaterThan(8);
     expect(tried[i] / tried[i - 1]).toBeLessThan(12);
@@ -61,4 +62,12 @@ test('the loop length gives the factors (the classical half of Shor)', () => {
   const r = loopLength(2n, 77n);
   expect(modpow(2n, r, 77n)).toBe(1n);
   expect(factorsFromLoop(2n, r, 77n)!.sort()).toEqual([11n, 7n]);
+});
+
+test('long multiplication rebuilds the number digit by digit, one product per pair of digits', () => {
+  for (const d of [2, 6, 12]) {
+    const { p, q, n } = semiprime(d);
+    expect(longMultiply(p, q)).toEqual({ product: n, products: (d / 2) ** 2 });
+  }
+  expect(longMultiply(7n, 11n).product).toBe(keygen(7n, 11n, 7n).n);
 });

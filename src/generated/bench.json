@@ -5,6 +5,8 @@
   "rsa.tried.8": "4,000",
   "rsa.tried.10": "40,008",
   "rsa.tried.12": "400,008",
+  "rsa.products.12": 36,
+  "rsa.products.real": "95,481",
   "rsa.tried.growth": 10,
   "rsa.tried.realDigits": 617,
   "rsa.tried.realZeros": 308,

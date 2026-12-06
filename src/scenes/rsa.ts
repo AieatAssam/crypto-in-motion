@@ -1,5 +1,5 @@
-import { isPrime, keygen, semiprime, trialDivide } from '../crypto/rsa';
-import { lite, type El, type Scene } from '../engine/scene';
+import { isPrime, keygen, longMultiply, semiprime, trialDivide } from '../crypto/rsa';
+import { type El, type Scene } from '../engine/scene';
 
 interface MultiplyStep {
   p: bigint;
@@ -13,7 +13,7 @@ export const rsaMultiply: Scene<MultiplyStep> = {
   id: 'rsa-multiply',
   title: 'Multiplying two primes',
   intro: ['rsa.multiply.rect', 'rsa.multiply.public'],
-  notes: ['rsa.multiply.size'],
+  notes: ['rsa.multiply.rows', 'rsa.multiply.size'],
   view: [360, 300],
   trace() {
     const k = keygen(7n, 11n, 7n);
@@ -62,13 +62,8 @@ export const rsaMultiply: Scene<MultiplyStep> = {
       const q = BigInt(v.q);
       if (p > 1000000n || q > 1000000n) return 'Use primes up to one million.';
       if (!isPrime(p) || !isPrime(q)) return 'Both numbers must be primes.';
-      let n = p * q;
-      try {
-        n = keygen(p, q, 65537n).n;
-      } catch {
-        // Not a usable key pair, so only the product is reported.
-      }
-      return `${p} wide by ${q} high makes ${n} dots, in one step.`;
+      const { product, products } = longMultiply(p, q);
+      return `${p} wide by ${q} high makes ${product} dots. Long multiplication took ${products} single-digit products.`;
     },
   },
 };
@@ -119,7 +114,7 @@ export const rsaFactor: Scene<FactorStep> = {
       { key: 'width-label', tag: 'text', role: 'plain', x: 155, y: 60, text: 'dots in each row' },
       { key: 'rows', tag: 'text', role: 'attacker', x: 130, y: 110, text: s.rows, k: 'rows' },
       { key: 'rows-label', tag: 'text', role: 'plain', x: 155, y: 110, text: 'full rows' },
-      { key: 'leftover', tag: 'text', role: 'fail', x: 130, y: 160, text: s.leftover, k: 'leftover' },
+      { key: 'leftover', tag: 'text', role: s.found ? 'ok' : 'fail', x: 130, y: 160, text: s.leftover, k: 'leftover' },
       { key: 'leftover-label', tag: 'text', role: 'plain', x: 155, y: 160, text: 'dots left over' },
     ];
   },
@@ -146,14 +141,17 @@ interface Run {
   digits: number;
   n: bigint;
   tried: number;
+  /** The same count with thousands separators, as drawn. */
+  triedText: string;
+  /** Single-digit products long multiplication needs to rebuild n from its sides. */
+  products: number;
 }
 
 interface CostStep extends Run {
-  multiply: number;
   runs: Run[];
 }
 
-const DIGITS = lite ? [2, 4, 6, 8, 10] : [2, 4, 6, 8, 10, 12];
+const DIGITS = [2, 4, 6, 8, 10, 12];
 
 export const rsaCost: Scene<CostStep> = {
   id: 'rsa-cost',
@@ -163,10 +161,13 @@ export const rsaCost: Scene<CostStep> = {
   view: [480, 300],
   trace() {
     const runs: Run[] = DIGITS.map((digits) => {
-      const { n } = semiprime(digits);
-      return { digits, n, tried: trialDivide(n, 0).tried };
+      const { p, q, n } = semiprime(digits);
+      const back = longMultiply(p, q);
+      if (back.product !== n) throw new Error('long multiplication must rebuild n');
+      const tried = trialDivide(n, 0).tried;
+      return { digits, n, tried, triedText: tried.toLocaleString('en-GB'), products: back.products };
     });
-    return runs.map((r, i) => ({ ...r, multiply: 1, runs: runs.slice(0, i + 1) }));
+    return runs.map((r, i) => ({ ...r, runs: runs.slice(0, i + 1) }));
   },
   draw(s) {
     const base = 230;
@@ -177,19 +178,19 @@ export const rsaCost: Scene<CostStep> = {
       const cx = 50 + i * 70;
       return [
         { key: `bar${r.digits}`, tag: 'rect', role: 'attacker', x: cx - 20, y: base - h, a: { width: 40, height: h } },
-        { key: `tried${r.digits}`, tag: 'text', role: 'attacker', x: cx, y: base - h - 8, text: r.tried, k: `runs.${i}.tried`, a: { 'text-anchor': 'middle' } },
+        { key: `tried${r.digits}`, tag: 'text', role: 'attacker', x: cx, y: base - h - 8, text: r.triedText, k: `runs.${i}.triedText`, a: { 'text-anchor': 'middle' } },
         { key: `digits${r.digits}`, tag: 'text', role: 'plain', x: cx, y: base + 18, text: r.digits, k: `runs.${i}.digits`, a: { 'text-anchor': 'middle' } },
       ];
     });
     return [
       ...bars,
       { key: 'mult-line', tag: 'line', role: 'public', x: 30, y: 280, a: { x1: 0, y1: 0, x2: 420, y2: 0 } },
-      { key: 'mult', tag: 'text', role: 'public', x: 30, y: 268, text: s.multiply, k: 'multiply' },
-      { key: 'mult-label', tag: 'text', role: 'plain', x: 60, y: 268, text: 'step to multiply' },
+      { key: 'mult', tag: 'text', role: 'public', x: 30, y: 268, text: s.products, k: 'products' },
+      { key: 'mult-label', tag: 'text', role: 'plain', x: 60, y: 268, text: 'single-digit products to multiply back' },
     ];
   },
   caption(s) {
-    return `A ${s.digits}-digit number: ${s.tried} widths tried. Multiplying its sides back: ${s.multiply} step.`;
+    return `A ${s.digits}-digit number: ${s.triedText} widths tried.` + ` Multiplying its sides back: ${s.products} single-digit products.`;
   },
   check: {
     label: 'Measure it',
@@ -197,11 +198,11 @@ export const rsaCost: Scene<CostStep> = {
     run(v) {
       const d = Number(v.digits);
       if (!Number.isInteger(d) || d < 2 || d > 12 || d % 2) return 'Use an even number of digits from 2 to 12.';
-      const { n } = semiprime(d);
+      const { p, q, n } = semiprime(d);
       const start = performance.now();
       const { tried } = trialDivide(n, 0);
       const ms = (performance.now() - start).toFixed(1);
-      return `${tried} widths tried in ${ms} ms on this device. Multiplying took one step.`;
+      return `${tried} widths tried in ${ms} ms on this device.` + ` Multiplying back took ${longMultiply(p, q).products} single-digit products.`;
     },
   },
 };

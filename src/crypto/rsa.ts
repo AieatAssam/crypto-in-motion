@@ -46,6 +46,20 @@ export function keygen(p: bigint, q: bigint, e: bigint): RsaKey {
 export const encrypt = (m: bigint, k: Pick<RsaKey, 'n' | 'e'>) => modpow(m, k.e, k.n);
 export const decrypt = (c: bigint, k: Pick<RsaKey, 'n' | 'd'>) => modpow(c, k.d, k.n);
 
+/** Long multiplication as done on paper: one single-digit product per pair of digits. Returns the product and how many such products it took. */
+export function longMultiply(a: bigint, b: bigint): { product: bigint; products: number } {
+  const [da, db] = [a, b].map((n) => [...n.toString()].reverse().map(Number));
+  const cells = Array(da.length + db.length).fill(0);
+  let products = 0;
+  for (let i = 0; i < da.length; i++)
+    for (let j = 0; j < db.length; j++) {
+      cells[i + j] += da[i] * db[j];
+      products++;
+    }
+  const product = cells.reduceRight((acc, c, i) => acc + BigInt(c) * 10n ** BigInt(i), 0n);
+  return { product, products };
+}
+
 export interface Attempt {
   width: bigint;
   rows: bigint;
