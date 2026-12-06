@@ -2,6 +2,7 @@ import type { Scene } from './engine/scene';
 import { rsaMultiply, rsaFactor, rsaCost, rsaKeys, rsaLoop } from './scenes/rsa';
 import { aesKey, aesSwap, aesMove, aesRounds } from './scenes/aes';
 import { mlkemKey, mlkemSend, mlkemOpen } from './scenes/mlkem';
+import { dhClock, dhListener, curveLadder } from './scenes/exchange';
 
 export interface Chapter {
   id: string;
@@ -13,6 +14,7 @@ export interface Chapter {
 
 /** The spine: one page load, in order. Each algorithm appears at the moment it is used. */
 export const chapters: Chapter[] = [
+  { id: 'agree', title: 'Agreeing on a secret', moment: 'agree.moment', scenes: [dhClock, dhListener, curveLadder] },
   { id: 'identity', title: 'Proving identity', moment: 'identity.moment', scenes: [rsaMultiply, rsaFactor, rsaCost, rsaKeys, rsaLoop] },
   { id: 'scrambling', title: 'Scrambling the page', moment: 'scrambling.moment', scenes: [aesKey, aesSwap, aesMove, aesRounds] },
   { id: 'quantum', title: 'The quantum problem', moment: 'quantum.moment', scenes: [mlkemKey, mlkemSend, mlkemOpen] },

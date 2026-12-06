@@ -189,3 +189,62 @@
   text: The choices sent this way are not the page. They are 256 random choices that both sides then turn into the shared key.
   evidence: test
   pointer: tests/mlkem.test.ts
+- id: agree.moment
+  text: Your browser and the server have never met, and everything they send can be read on the way. They still need to end up holding the same secret number. Setting that up is the first thing they do.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#section-2
+
+- id: dh.clock.walk
+  text: Both sides start from the same public number on the same public clock. Each picks a secret count and multiplies the starting number by itself that many times, wrapping round the clock. Each sends where they landed.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: dh.clock.shared
+  text: Each then takes the other's landing point and repeats their own secret count of multiplications from there. Both land on the same number, and that number was never sent.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: dh.clock.size
+  text: This clock is tiny. A real one has a number of positions 617 digits long.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: dh.listener.count
+  text: A listener sees the clock, the starting number and both landing points. To get a secret count they can walk from the starting number and count steps until a landing point appears.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: dh.listener.growth
+  text: In our runs that walk took {bench:dh.tries.2} steps on a two-digit clock, {bench:dh.tries.4} on a four-digit clock and {bench:dh.tries.6} on a six-digit clock. Each extra digit multiplies the work by about ten.
+  evidence: measurement
+  pointer: scripts/bench.ts
+
+- id: dh.listener.note
+  text: Real attacks are faster than walking, and clocks of 512 bits have been broken that way. No public method comes close for a well-chosen 2048-bit clock.
+  evidence: citation
+  pointer: https://weakdh.org/imperfect-forward-secrecy-ccs15.pdf
+
+- id: curve.points
+  text: Most browsers now use positions of another type. Each dot here is a point on a curve whose two coordinates live on a small clock. The step is a rule that combines two points into a third.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: curve.ladder
+  text: The secret count is not walked one step at a time. For each on-off choice in the secret the computer doubles where it is, and moves one further if the choice is on. The real curve uses 255 choices, so 255 rounds.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: curve.same
+  text: As before, each side sends its landing point, repeats its own count from the other's, and both arrive at the same place.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: curve.size
+  text: This curve has 104 points, one of which has no place on the picture. The real one, Curve25519, lives on a clock whose size is a 77-digit number.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: curve.picture
+  text: Drawn with ordinary numbers this curve would be a smooth line. On a clock its points scatter as shown, and the scatter is what the computer works with. Only the left-right position of a point is tracked.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
