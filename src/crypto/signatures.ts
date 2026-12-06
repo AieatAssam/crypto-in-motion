@@ -50,7 +50,8 @@ export function pssSign(msg: Uint8Array, key: Pick<RsaKey, 'n' | 'd'>, salt: Uin
   if (emLen < 32 + salt.length + 2) throw new Error('the key is too short for this salt');
   const H = sha256(cat(new Uint8Array(8), mHash, salt));
   const DB = cat(new Uint8Array(emLen - salt.length - 32 - 2), Uint8Array.of(1), salt);
-  const maskedDB = DB.map((b, i) => b ^ mgf1(H, emLen - 33)[i]);
+  const mask = mgf1(H, emLen - 33);
+  const maskedDB = DB.map((b, i) => b ^ mask[i]);
   maskedDB[0] &= 0xff >> (8 * emLen - emBits);
   const EM = cat(maskedDB, H, Uint8Array.of(0xbc));
   return { mHash, salt, H, EM, sig: rsaSign(toInt(EM), key) };
@@ -69,7 +70,8 @@ export function pssVerify(msg: Uint8Array, sig: bigint, key: Pick<RsaKey, 'n' | 
   const maskedDB = EM.slice(0, emLen - 33);
   const H = EM.slice(emLen - 33, emLen - 1);
   if (maskedDB[0] & ~(0xff >> (8 * emLen - emBits)) & 0xff) return { EM, ok: false };
-  const DB = maskedDB.map((b, i) => b ^ mgf1(H, emLen - 33)[i]);
+  const mask = mgf1(H, emLen - 33);
+  const DB = maskedDB.map((b, i) => b ^ mask[i]);
   DB[0] &= 0xff >> (8 * emLen - emBits);
   const zeros = emLen - 32 - sLen - 2;
   if (DB.slice(0, zeros).some((b) => b !== 0) || DB[zeros] !== 1) return { EM, ok: false };

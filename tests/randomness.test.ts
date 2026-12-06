@@ -6,6 +6,7 @@ import {
   type DrbgCall,
   clockSession,
   drbgGenerate,
+  drbgStart,
   drbgInstantiate,
   recoverFromRepeat,
   scalarFromBytes,
@@ -66,6 +67,7 @@ test('the generator keeps only K and V: instantiate makes 4 HMAC calls, a 64-byt
   const calls: DrbgCall[] = [];
   const s = drbgInstantiate(utf8('seed'), undefined, undefined, (c) => calls.push(c));
   expect(calls.map((c) => c.made)).toEqual(['K', 'V', 'K', 'V']);
+  expect([...drbgStart().K, ...drbgStart().V]).toEqual([...Array(32).fill(0), ...Array(32).fill(1)]);
   calls.length = 0;
   const g = drbgGenerate(s, 64, (c) => calls.push(c));
   expect(calls.map((c) => c.made)).toEqual(['V', 'V', 'K', 'V']);

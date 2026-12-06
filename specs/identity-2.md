@@ -73,9 +73,9 @@ Real values: z 16, d 43, sig 37, e 7, back 16, z2 4.
   pointer: tests/signatures.test.ts
 
 - id: sig.rsa.pss
-  text: Signatures in a TLS 1.3 handshake are not made this plainly. RSA there must use a method called PSS, which mixes the fingerprint with fresh random bytes as long as the fingerprint before signing.
+  text: Real RSA signatures do not sign the fingerprint this plainly. For new uses the RSA standard requires a method called PSS, which mixes in a randomly generated salt and fills the whole length of the key before signing.
   evidence: citation
-  pointer: https://www.rfc-editor.org/rfc/rfc8446#section-4.2.3
+  pointer: https://www.rfc-editor.org/rfc/rfc8017#section-8
 
 - id: sig.rsa.pssTest
   text: Our PSS code, run with 2048-bit keys, makes signatures that OpenSSL accepts, and accepts the signatures OpenSSL makes.
@@ -83,7 +83,7 @@ Real values: z 16, d 43, sig 37, e 7, back 16, z2 4.
   pointer: tests/signatures.test.ts
 ```
 
-Tests proving them: `toy RSA signing on the 77-position clock ...` (reverse), `toy RSA failure case ...` (fingerprint), `toy RSA misleads ...` (toy), `RSASSA-PSS full size ...` and `RSASSA-PSS failure cases ...` (pssTest). Citation checked: RFC 8446 section 4.2.3, "RSASSA-PSS RSAE algorithms": salt length MUST equal the digest output length; RSASSA-PKCS1-v1_5 values "are not defined for use in signed TLS handshake messages".
+Tests proving them: `toy RSA signing on the 77-position clock ...` (reverse; also asserts a SHA-256 fingerprint has 256 switches, for `sig.rsa.toy`), `toy RSA failure case ...` (fingerprint), `toy RSA misleads ...` (toy), `RSASSA-PSS full size ...` and `RSASSA-PSS failure cases ...` (pssTest). Citation checked: RFC 8017 section 8, "RSASSA-PSS is REQUIRED in new applications"; section 8.1 speaks of a "randomly generated salt value"; section 9.1.1 step 4, "Generate a random octet string salt of length sLen", and step 10 sets the encoded message to the key length less one bit. (Also true, not cited: RFC 8446 section 4.2.3 allows only PSS for RSA signatures in TLS 1.3 handshake messages, with a salt as long as the hash; our tests use that salt length, 32.)
 
 ---
 
@@ -91,7 +91,7 @@ Tests proving them: `toy RSA signing on the 77-position clock ...` (reverse), `t
 
 **One idea.** On a curve, a signature is a fresh secret count walked from the starting point, plus a second number that ties that count to the fingerprint and the private count; the checker reaches the same point using only public values.
 
-**Toy parameters.** `TOY` from `src/crypto/signatures.ts` = curve `TOY_W` (y² = x³ − 3x + 5 on a clock of 107, 101 points, a prime) and base `TOY_P` = (1, 18). Same shape as P-256 (a = −3, prime number of points). Private count `d = 23n`, public point `times(TOY.C, 23n, TOY.G)` = (21, 1). The per-signature count comes from `ecdsaSign`, which derives it by RFC 6979 at toy size (38 for `Pay Bob 50` with d = 23). Say in no caption that it was drawn at random; the note `sig.ecdsa.fresh` covers what the original design does. Fingerprint: `ecdsaFingerprint(TOY.C, msg)` keeps the leftmost 7 bits of SHA-256, the standard rule for a 7-bit group size. Same functions run P-256 in the tests (RFC 6979 A.2.5 vectors, OpenSSL both ways).
+**Toy parameters.** `TOY` from `src/crypto/signatures.ts` = curve `TOY_W` (y² = x³ − 3x + 5 on a clock of 107, 101 points, a prime) and base `TOY_P` = (1, 18). Same shape as P-256 (a = −3, prime number of points). Private count `d = 23n`, public point `times(TOY.C, 23n, TOY.G)` = (21, 1). The per-signature count comes from `ecdsaSign`, which derives it by RFC 6979 at toy size (38 for `Pay Bob 50` with d = 23). Say in no caption that it was drawn at random or that it is fresh: the note `sig.ecdsa.replay` says how it was made, and `sig.ecdsa.fresh` says what the original design does. Fingerprint: `ecdsaFingerprint(TOY.C, msg)` keeps the leftmost 7 bits of SHA-256, the standard rule for a 7-bit group size. Same functions run P-256 in the tests (RFC 6979 A.2.5 vectors, OpenSSL both ways).
 
 **Trace:**
 
@@ -117,7 +117,7 @@ Assert `v.ok`, `v.X` deep-equals `sig.R`, and `ok2 === false`.
 - `real: true`: `s = k⁻¹(z + r·d) mod 101` with numbers, key `real-s`; `X = u1·G + u2·Q`, key `real-x`.
 
 **Captions:**
-- Step 2: `A fresh secret count, ${k}. Walking ${k} steps from the start lands at ${R[0]}, ${R[1]}.`
+- Step 2: `A secret count for this signature alone, ${k}. Walking it lands at ${R[0]}, ${R[1]}.`
 - Step 4: `The second half, ${s}, ties the fingerprint ${z} to both secret counts.`
 - Step 6: `The checker walks ${u1} from the start and ${u2} from the public key. Same point.`
 (Real values above. Write coordinates with a comma and space as shown.)
@@ -125,7 +125,7 @@ Assert `v.ok`, `v.X` deep-equals `sig.R`, and `ok2 === false`.
 **Check it yourself.** Label `Sign and check`. Fields `d` "Private count" default `23` (integer 1 to 100, else `Use a private count from 1 to 100.`), `msg` "Message" default `Pay Bob 50` (up to 200 characters). Output:
 `First half ${r}, second half ${s}. Checked with the public key: ${ok ? 'good' : 'not good'}.`
 
-**Claims** (intro: `sig.ecdsa.sign`, `sig.ecdsa.verify`; notes: `sig.ecdsa.size`, `sig.ecdsa.fresh`):
+**Claims** (intro: `sig.ecdsa.sign`, `sig.ecdsa.verify`; notes: `sig.ecdsa.replay`, `sig.ecdsa.size`, `sig.ecdsa.fresh`):
 
 ```yaml
 - id: sig.ecdsa.sign
@@ -139,7 +139,12 @@ Assert `v.ok`, `v.X` deep-equals `sig.R`, and `ok2 === false`.
   pointer: tests/signatures.test.ts
 
 - id: sig.ecdsa.size
-  text: This curve has 101 points, one of which has no place on the picture. P-256, a curve widely used on the web, has a number of points 78 digits long. Our code reproduces the published P-256 test values and agrees with OpenSSL in both directions.
+  text: This curve has 101 points, one of which has no place on the picture. The standard curve P-256 has a number of points 78 digits long. Our code reproduces the published P-256 test values and agrees with OpenSSL in both directions.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ecdsa.replay
+  text: The secret count in this picture was computed from the private key and the message, so the picture comes out the same every time. The next scene shows that way of making it.
   evidence: test
   pointer: tests/signatures.test.ts
 
@@ -149,7 +154,7 @@ Assert `v.ok`, `v.X` deep-equals `sig.R`, and `ok2 === false`.
   pointer: https://www.rfc-editor.org/rfc/rfc6979#section-1
 ```
 
-Tests: `toy ECDSA on the 101-point curve ...` (sign, verify: asserts the checker lands on R), `toy ECDSA failure cases ...`, `P-256 constants ...` (101 and 78 digits), `ECDSA P-256 matches RFC 6979 A.2.5 ...`, `ECDSA P-256 against OpenSSL ...`. Citation checked: RFC 6979 section 1 says k must be fresh, random and uniform, and "Even slight biases in that process may be turned into attacks".
+Tests: `toy ECDSA on the 101-point curve ...` (sign, verify: asserts the checker lands on R), `toy ECDSA fingerprint keeps the leftmost 7 bits ...` (replay: signing twice gives the same signature), `toy ECDSA failure cases ...`, `P-256 constants ...` (101 and 78 digits), `ECDSA P-256 matches RFC 6979 A.2.5 ...`, `ECDSA P-256 against OpenSSL ...`. Citation checked: RFC 6979 section 1 says k must be fresh, random and uniform, and "Even slight biases in that process may be turned into attacks".
 
 ---
 

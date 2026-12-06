@@ -67,6 +67,8 @@ test('toy RSA signing on the 77-position clock: private number first, public num
   const z = rsaToyFingerprint(utf8('Pay Bob 5'), k.n);
   expect(z).toBeLessThan(64n);
   expect(z).toBe(BigInt(createHash('sha256').update('Pay Bob 5').digest()[0] >> 2));
+  // Stated on the page: a real SHA-256 fingerprint has 256 switches.
+  expect(createHash('sha256').update('Pay Bob 5').digest().length * 8).toBe(256);
 });
 
 test('toy RSA failure case: a changed message gives a different fingerprint and the old signature no longer checks', () => {

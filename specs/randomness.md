@@ -44,7 +44,7 @@ Checked: RFC 8446 appendix C.1, "TLS requires a cryptographically secure pseudor
 
 | step | fields | from |
 | --- | --- | --- |
-| 0 `start` | `K` all zeros, `V` all ones (hex), `seed` text | initial values per the standard (32 bytes of 00 and of 01); show them, then call `drbgInstantiate` |
+| 0 `start` | `K`, `V` (hex), `seed` text | `drbgStart()` (K is 32 zero bytes, V 32 bytes of 01, as the standard fixes them) |
 | 1 to 4 `mix` | `made` (`K` or `V`), `value` hex, `K`, `V` | the four `DrbgCall`s from `drbgInstantiate(utf8('seed 42'), undefined, undefined, record)` |
 | 5 `out` | `made: 'V'`, `out` hex | first call of `drbgGenerate(state, 32, record)`; this V is the output |
 | 6 to 7 `forget` | `K`, `V` | the two update calls after output (the old K and V are overwritten) |
@@ -89,12 +89,12 @@ Real values (hex, first 8 characters shown in captions, full hex in `real: true`
   pointer: tests/randomness.test.ts
 
 - id: rand.drbg.standard
-  text: Nothing in this scene is reduced. Our code gives the same bytes as NIST's published test values for this generator.
+  text: Nothing in this scene is reduced. Our code reproduces published test values for this generator, and the RFC 6979 examples, which are built on the same steps.
   evidence: test
   pointer: tests/randomness.test.ts
 ```
 
-Tests: `HMAC_DRBG with SHA-256 matches the NIST CAVP vectors ...` (standard), `same seed, same output ...` (same), `failure case: a seed that differs in one switch ...` (same, second sentence), `the generator keeps only K and V ...` (stretch), `clock-seeded generator: ...` (seed: the listener regenerates the key from the seed). Provenance of the CAVP values: NIST's file is inside `drbgtestvectors.zip` linked from https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/random-number-generators; the two counts in the test were transcribed from a third-party copy (indutny/hmac-drbg on GitHub), named in the test. Our independent implementation reproducing them is the evidence that the copy is faithful. The SP 800-90A PDF (https://doi.org/10.6028/NIST.SP.800-90Ar1) resolves but its text could not be machine-read here: UNVERIFIED as a citation, so no claim cites it.
+Tests: `HMAC_DRBG with SHA-256 matches the NIST CAVP vectors ...` and `ECDSA P-256 matches RFC 6979 A.2.5 ...` in `tests/signatures.test.ts` (standard; the RFC 6979 check is an official source exercising the same update and generate steps), `same seed, same output ...` (same), `failure case: a seed that differs in one switch ...` (same, second sentence), `the generator keeps only K and V ...` (stretch), `clock-seeded generator: ...` (seed: the listener regenerates the key from the seed). Provenance of the CAVP values: NIST's file is inside `drbgtestvectors.zip` linked from https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program/random-number-generators; the two counts in the test were transcribed from a third-party copy (indutny/hmac-drbg on GitHub), named in the test. Our independent implementation reproducing them is the evidence that the copy is faithful. The SP 800-90A PDF (https://doi.org/10.6028/NIST.SP.800-90Ar1) resolves but its text could not be machine-read here: UNVERIFIED as a citation, so no claim cites it.
 
 ---
 
@@ -151,22 +151,14 @@ Assert `rec.k === 37n` and `rec.d === 23n`.
   pointer: tests/randomness.test.ts
 
 - id: rand.repeat.fix
-  text: Deriving the count from the private key and the message, as Ed25519 and RFC 6979 do, means two different messages get different counts, without needing a random number at signing time.
+  text: A later standard, RFC 6979, removes the random number from ECDSA signing. The count is computed from the private key and the message instead, so two different messages almost certainly get different counts.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc6979#section-3
 ```
 
-Tests: `toy curve: two signatures with the same k give the private number back ...` (same, algebra), `full size P-256: two signatures that OpenSSL accepts ...` (full), `failure cases: different k values give a wrong answer, and equal fingerprints give no equation to solve`. Citation `rand.repeat.fix`: RFC 6979 section 3 defines k as a function of the private key and the message hash (section 3.2 steps a to h); opened and read here. The "different messages get different counts" part is by design of a hash and not a guarantee; if a reviewer objects, change "means" to "makes it overwhelmingly likely that".
+Tests: `toy curve: two signatures with the same k give the private number back ...` (same, algebra), `full size P-256: two signatures that OpenSSL accepts ...` (full), `failure cases: different k values give a wrong answer, and equal fingerprints give no equation to solve`. Citation `rand.repeat.fix`: RFC 6979 section 3, "the value k, instead of being randomly generated, is obtained through the process described in this section"; section 3.2 computes it with HMAC from the private key x and the message hash h1. "Almost certainly" because two messages could in principle share a hash. Our implementation of that process reproduces the RFC's A.2.5 values (test `ECDSA P-256 matches RFC 6979 A.2.5 ...`).
 
-**Incident: UNVERIFIED, not included.** The widely reported case is Sony's PlayStation 3 code-signing key, presented by fail0verflow at the 27th Chaos Communication Congress in December 2010 (slides: https://fahrplan.events.ccc.de/congress/2010/Fahrplan/attachments/1780_27c3_console_hacking_2010.pdf). The PDF downloaded but its text could not be read in this session, and the talk page (https://media.ccc.de/v/27c3-4087-en-console_hacking_2010) does not mention ECDSA. No claim is written for it. A scene task that can open the slides may add, after reading them:
-
-```yaml
-# ONLY after confirming the slide text says the same count was used for every signature.
-- id: rand.repeat.ps3
-  text: In December 2010 the fail0verflow group presented that Sony had signed PlayStation 3 software with ECDSA using the same count every time, and showed the private key it gave away. The recovery above is the method; the account of Sony's code is theirs.
-  evidence: citation
-  pointer: https://fahrplan.events.ccc.de/congress/2010/Fahrplan/attachments/1780_27c3_console_hacking_2010.pdf
-```
+**Incident: UNVERIFIED, not included.** The widely reported case is Sony's PlayStation 3 signing key, presented by fail0verflow at the 27th Chaos Communication Congress in December 2010. The slides (https://fahrplan.events.ccc.de/congress/2010/Fahrplan/attachments/1780_27c3_console_hacking_2010.pdf) downloaded but their text could not be read in this session, and the talk page does not mention ECDSA. Do not write a claim for it.
 
 The bitcoin.org Android alert of August 2013 was opened, but it says only that Android's random number component had "critical weaknesses"; it does not say counts repeated, so it must not be used for this scene.
 

@@ -30,9 +30,12 @@ function update(s: DrbgState, provided: Uint8Array, record: Rec): DrbgState {
   return { K, V };
 }
 
-/** Start from K = all zeros, V = all ones, and mix in entropy, nonce and personalisation, in that order. */
+/** The fixed starting values the standard gives: K all zeros, V all ones. */
+export const drbgStart = (): DrbgState => ({ K: new Uint8Array(32), V: new Uint8Array(32).fill(1) });
+
+/** Start from drbgStart() and mix in entropy, nonce and personalisation, in that order. */
 export function drbgInstantiate(entropy: Uint8Array, nonce = new Uint8Array(), pers = new Uint8Array(), record: Rec = () => {}): DrbgState {
-  return update({ K: new Uint8Array(32), V: new Uint8Array(32).fill(1) }, cat(entropy, nonce, pers), record);
+  return update(drbgStart(), cat(entropy, nonce, pers), record);
 }
 
 /** Produce `bytes` bytes: V = HMAC(K, V) repeatedly, each V is output. Then update K and V so the past cannot be recomputed. */
