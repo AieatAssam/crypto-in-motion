@@ -3,8 +3,9 @@ import { nextPrime } from '../crypto/rsa';
 import { type El, type Role, type Scene } from '../engine/scene';
 
 // Shared clock geometry: position 0 at the top, ticks run clockwise.
-const CX = 115;
-const CY = 165;
+// The clock sits high and to the right of centre, so the words beside its markers fit inside the view.
+const CX = 200;
+const CY = 130;
 const RIM = 95;
 const OUTSIDE = RIM + 16;
 const INSIDE = RIM - 16;
@@ -26,9 +27,16 @@ function clockFace(p: bigint, tiedTo?: string): El[] {
   return [{ key: 'rim', tag: 'circle', role: 'plain', x: CX, y: CY, a: { r: RIM } }, ...ticks];
 }
 
-/** A text element for the panel beside a clock. */
+/** A text element for the list under a clock. */
 function txt(key: string, x: number, y: number, text: string | number | bigint, role: Role = 'plain', k?: string): El {
-  return { key, tag: 'text', role, x, y, text, k, a: { 'font-size': 13 } };
+  return { key, tag: 'text', role, x, y, text, k, a: { 'font-size': 14 } };
+}
+
+/** A word beside a marker on the clock rim, on the side away from the centre. */
+function markerLabel(key: string, value: bigint, p: bigint, text: string): El {
+  const { x, y } = clockPoint(value, p, OUTSIDE + 14);
+  const right = x >= CX;
+  return { key, tag: 'text', role: 'plain', x: x + (right ? 4 : -4), y: y + 5, text, a: { 'font-size': 14, 'text-anchor': right ? 'start' : 'end' } };
 }
 
 /** `n` values: first, then the previous one times mult, on the clock of size P. */
@@ -66,7 +74,7 @@ export const dhClock: Scene<ClockStep> = {
   title: 'Meeting on a clock',
   intro: ['dh.clock.walk', 'dh.clock.shared'],
   notes: ['dh.clock.size'],
-  view: [480, 290],
+  view: [480, 380],
   trace() {
     const walkA = chain(G, Number(BROWSER_SECRET), G);
     const sentA = walkA.at(-1)!;
@@ -98,17 +106,18 @@ export const dhClock: Scene<ClockStep> = {
     const total = s.who === 'server' ? Number(s.b) : Number(s.a);
     const role: Role = s.phase === 'walk' ? (s.count === total ? 'public' : 'plain') : 'secret';
     const who = s.who === 'server' ? 'server' : 'browser';
+    const countLabel = s.phase === 'walk' ? `${who}'s secret count so far` : 'multiplications done, of the secret count';
     return [
       ...clockFace(s.p, 'p'),
       { key: 'hand', tag: 'circle', role, ...clockPoint(s.value, s.p, RIM), a: { r: 7 } },
-      ...(s.sentA !== null ? [{ key: 'sentA', tag: 'circle' as const, role: 'public' as const, ...clockPoint(s.sentA, s.p, OUTSIDE), a: { r: 5 } }] : []),
-      ...(s.sentB !== null ? [{ key: 'sentB', tag: 'circle' as const, role: 'public' as const, ...clockPoint(s.sentB, s.p, OUTSIDE), a: { r: 5 } }] : []),
-      ...(s.count !== null ? [txt('count', 240, 60, s.count, 'secret', 'count'), txt('count-label', 240, 76, `${who}'s secret count so far`)] : []),
-      txt('value', 240, 110, s.value, role, 'value'),
-      txt('value-label', 240, 126, 'clock position now'),
-      ...(s.shared !== null ? [txt('shared', 240, 160, s.shared, 'secret', 'shared'), txt('shared-label', 240, 176, 'both hold this, never sent')] : []),
-      ...(s.sentA !== null ? [txt('sentA-value', 240, 200, s.sentA, 'public', 'sentA'), txt('sentA-label', 240, 216, 'browser sent')] : []),
-      ...(s.sentB !== null ? [txt('sentB-value', 240, 240, s.sentB, 'public', 'sentB'), txt('sentB-label', 240, 256, 'server sent')] : []),
+      ...(s.sentA !== null ? [{ key: 'sentA', tag: 'circle' as const, role: 'public' as const, ...clockPoint(s.sentA, s.p, OUTSIDE), a: { r: 5 } }, markerLabel('sentA-tag', s.sentA, s.p, 'browser')] : []),
+      ...(s.sentB !== null ? [{ key: 'sentB', tag: 'circle' as const, role: 'public' as const, ...clockPoint(s.sentB, s.p, OUTSIDE), a: { r: 5 } }, markerLabel('sentB-tag', s.sentB, s.p, 'server')] : []),
+      ...(s.count !== null ? [txt('count', 20, 268, s.count, 'secret', 'count'), txt('count-label', 52, 268, countLabel)] : []),
+      txt('value', 20, 292, s.value, role, 'value'),
+      txt('value-label', 52, 292, 'clock position now'),
+      ...(s.shared !== null ? [txt('shared', 20, 316, s.shared, 'secret', 'shared'), txt('shared-label', 52, 316, 'both hold this, never sent')] : []),
+      ...(s.sentA !== null ? [txt('sentA-value', 20, 340, s.sentA, 'public', 'sentA'), txt('sentA-label', 52, 340, 'browser sent')] : []),
+      ...(s.sentB !== null ? [txt('sentB-value', 20, 364, s.sentB, 'public', 'sentB'), txt('sentB-label', 52, 364, 'server sent')] : []),
     ];
   },
   caption(s) {
@@ -156,7 +165,7 @@ export const dhListener: Scene<ListenStep> = {
   title: 'What a listener has to do',
   intro: ['dh.listener.count', 'dh.listener.growth'],
   notes: ['dh.listener.note'],
-  view: [480, 290],
+  view: [480, 380],
   trace() {
     const target = dhPublic(G, BROWSER_SECRET, P);
     const n = listenerTries(G, target, P);
@@ -169,13 +178,15 @@ export const dhListener: Scene<ListenStep> = {
     return [
       ...clockFace(P),
       { key: 'target', tag: 'circle', role: 'public', ...clockPoint(s.target, P, OUTSIDE), a: { r: 5 } },
-      ...all.slice(0, i + 1).map((t): El => ({ key: `v${t.count}`, tag: 'circle', role: 'attacker', ...clockPoint(t.value, P, INSIDE), a: { r: 3.5 }, n: 'count' })),
+      markerLabel('target-tag', s.target, P, 'seen on the wire'),
+      // Trail dots are larger than the rim ticks, so the walk reads as marks, not as the clock face.
+      ...all.slice(0, i + 1).map((t): El => ({ key: `v${t.count}`, tag: 'circle', role: 'attacker', ...clockPoint(t.value, P, INSIDE), a: { r: 5 }, n: 'count' })),
       { key: 'hand', tag: 'circle', role: 'attacker', ...clockPoint(s.value, P, RIM), a: { r: 7 } },
-      txt('count', 240, 60, s.count, 'attacker', 'count'),
-      txt('count-label', 240, 76, 'steps walked'),
-      txt('target', 240, 110, s.target, 'public', 'target'),
-      txt('target-label', 240, 126, 'seen on the wire'),
-      ...(s.found ? [txt('secret', 240, 160, s.count, 'attacker'), txt('secret-label', 240, 176, "the browser's secret count")] : []),
+      txt('count', 20, 268, s.count, 'attacker', 'count'),
+      txt('count-label', 52, 268, 'steps walked'),
+      txt('target', 20, 292, s.target, 'public', 'target'),
+      txt('target-label', 52, 292, 'seen on the wire'),
+      ...(s.found ? [txt('secret', 20, 316, s.count, 'attacker'), txt('secret-label', 52, 316, "the browser's secret count")] : []),
     ];
   },
   caption(s) {
@@ -216,12 +227,18 @@ interface LadderRow {
 const POINTS = points(TOY_CURVE);
 const SCALE = 280 / Number(TOY_CURVE.p);
 const sx = (u: bigint) => 20 + Number(u) * SCALE;
-const sy = (v: bigint) => 290 - Number(v) * SCALE;
+const sy = (v: bigint) => 330 - Number(v) * SCALE;
 
-/** Circles on every point whose left-right position is `u`, with the given keys. */
-function marks(u: bigint | null | undefined, keys: string[], role: Role, r: number): El[] {
-  if (u === null || u === undefined) return [];
-  return POINTS.filter(([pu]) => pu === u).map(([pu, pv], i): El => ({ key: keys[i], tag: 'circle', role, x: sx(pu), y: sy(pv), a: { r } }));
+/**
+ * Sent-point marks: two slots, always drawn from the first step, so they sit below the current-position marks
+ * in the picture. A slot has zero size until its point is sent.
+ */
+function sentSlots(name: string, u: bigint | null): El[] {
+  const pts = u === null ? [] : POINTS.filter(([pu]) => pu === u);
+  return [0, 1].map((i): El => {
+    const pt = pts[i];
+    return { key: `${name}${i}`, tag: 'circle', role: 'public', x: pt ? sx(pt[0]) : 0, y: pt ? sy(pt[1]) : 0, a: { r: pt ? 9 : 0 } };
+  });
 }
 
 /** Run one ladder and check it against the plain function, so the trace cannot drift from the crypto. */
@@ -241,7 +258,7 @@ export const curveLadder: Scene<LadderRow> = {
   title: 'The same meeting on a curve',
   intro: ['curve.points', 'curve.ladder', 'curve.same'],
   notes: ['curve.size', 'curve.picture'],
-  view: [480, 450],
+  view: [480, 512],
   trace() {
     const a1 = runLadder(37n, TOY_BASE);
     const sentA = a1.out;
@@ -278,31 +295,36 @@ export const curveLadder: Scene<LadderRow> = {
     return rows;
   },
   draw(s) {
-    const role: Role = s.phase === 'send' ? (s.round === TOY_CURVE.bits ? 'public' : 'plain') : 'secret';
-    const curMarks = POINTS.filter(([u]) => String(u) === s.at).map(([u, v], i): El => ({ key: `cur${i}`, tag: 'circle', role, x: sx(u), y: sy(v), a: { r: 5 } }));
-    const bitText = s.bit === null ? [] : [txt('bit', 20, 352, s.bit === 1 ? 'on' : 'off', 'secret')];
+    // The current-position marks come last, so the sent marks never hide them.
+    // On the sent point itself the current mark takes the secret colour, so it still shows inside the blue sent mark.
+    const curRole: Role = s.phase === 'send' && s.round !== TOY_CURVE.bits ? 'plain' : 'secret';
+    const curMarks = POINTS.filter(([u]) => String(u) === s.at).map(([u, v], i): El => ({ key: `cur${i}`, tag: 'circle', role: curRole, x: sx(u), y: sy(v), a: { r: 5 } }));
+    const bitText = s.bit === null ? [] : [txt('bit', 20, 400, s.bit === 1 ? 'on' : 'off', 'secret')];
     return [
       ...POINTS.map(([u, v]): El => ({ key: `pt-${u}-${v}`, tag: 'circle', role: 'plain', x: sx(u), y: sy(v), a: { r: 2.5 }, n: 'pointCount' })),
+      ...sentSlots('sentA', s.sentA),
+      ...sentSlots('sentB', s.sentB),
       ...curMarks,
-      ...marks(s.sentA, ['sentA', 'sentA-mirror'], 'public', 9),
-      ...marks(s.sentB, ['sentB', 'sentB-mirror'], 'public', 9),
-      ...(s.round !== null ? [txt('round', 20, 330, s.round, 'plain', 'round'), txt('round-label', 52, 330, `round of ${TOY_CURVE.bits}`)] : []),
+      ...(s.round !== null ? [txt('round', 20, 376, s.round, 'plain', 'round'), txt('round-label', 52, 376, `round of ${TOY_CURVE.bits}`)] : []),
       ...bitText,
-      ...(s.round !== null ? [txt('choice-label', 52, 352, 'choice in the secret')] : []),
-      ...(s.times !== null ? [txt('times', 20, 374, s.times, 'plain', 'times'), txt('times-label', 52, 374, 'times the starting point')] : []),
-      ...(s.sentA !== null ? [txt('sentA-value', 20, 396, s.sentA, 'public', 'sentA'), txt('sentA-label', 52, 396, 'browser sent')] : []),
-      ...(s.sentB !== null ? [txt('sentB-value', 20, 418, s.sentB, 'public', 'sentB'), txt('sentB-label', 52, 418, 'server sent')] : []),
-      ...(s.shared !== null ? [txt('shared', 20, 440, s.shared, 'secret', 'shared'), txt('shared-label', 52, 440, 'both hold this left-right position')] : []),
+      ...(s.round !== null ? [txt('choice-label', 52, 400, 'choice in the secret')] : []),
+      ...(s.times !== null ? [txt('times-label', 20, 424, 'multiple of the starting point:', 'plain'), txt('times', 290, 424, s.times, 'secret', 'times')] : []),
+      ...(s.sentA !== null ? [txt('sentA-value', 20, 448, s.sentA, 'public', 'sentA'), txt('sentA-label', 52, 448, 'browser sent')] : []),
+      ...(s.sentB !== null ? [txt('sentB-value', 20, 472, s.sentB, 'public', 'sentB'), txt('sentB-label', 52, 472, 'server sent')] : []),
+      ...(s.shared !== null ? [txt('shared', 20, 496, s.shared, 'secret', 'shared'), txt('shared-label', 52, 496, 'both hold this left-right position')] : []),
+      txt('axis-up-down', 20, 34, 'up-down position'),
+      txt('axis-left-right', 20, 354, 'left-right position'),
     ];
   },
   caption(s) {
     if (s.phase === 'same') return `Both hold ${s.shared}. The left-right position was never sent.`;
     const who = s.who === 'browser' ? 'Browser' : 'Server';
     if (s.phase === 'send' && s.round === TOY_CURVE.bits) return `${who} sends ${s.at}, its left-right position.`;
-    if (s.at === 'none') return `${who}, round ${s.round}: choice is off. Still at the empty point.`;
+    const lead = s.phase === 'finish' ? `${who} starts from ${s.start}, the ${s.who === 'browser' ? "server's" : "browser's"} point. ` : '';
+    if (s.at === 'none') return `${lead}${who}, round ${s.round}: choice is off. Still at the empty point.`;
     const where = s.times === 1n ? 'the start' : `${s.times} times`;
-    if (s.bit === 1) return `${who}, round ${s.round}: choice is on. Double and move one further: at ${where}.`;
-    return `${who}, round ${s.round}: choice is off. Double: at ${where}.`;
+    if (s.bit === 1) return `${lead}${who}, round ${s.round}: choice is on. Double and move one further: at ${where}.`;
+    return `${lead}${who}, round ${s.round}: choice is off. Double: at ${where}.`;
   },
   check: {
     label: 'Try your own secrets',

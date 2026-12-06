@@ -215,6 +215,14 @@ function wholeInput(text: string): bigint | null {
 
 const CLOCK = { cx: 210, cy: 150, r: 110 };
 
+/** The clock's size, from the trace: how many positions it has. */
+function clockSize(n: bigint): El[] {
+  return [
+    { key: 'clock-n', tag: 'text', role: 'public', x: 20, y: 24, text: n, k: 'n' },
+    { key: 'clock-n-label', tag: 'text', role: 'plain', x: 50, y: 24, text: 'positions on the clock' },
+  ];
+}
+
 /** The clock both loop-related scenes draw: one tick per position, position 0 at the top, clockwise. */
 function clock(n: bigint) {
   const { cx, cy, r } = CLOCK;
@@ -248,7 +256,7 @@ export const rsaKeys: Scene<KeyStep> = {
   id: 'rsa-keys',
   title: 'From the rectangle to the two keys',
   intro: ['rsa.keys.rect', 'rsa.keys.pair', 'rsa.keys.clock'],
-  notes: ['rsa.keys.padding', 'rsa.keys.notproven'],
+  notes: ['rsa.multiply.size', 'rsa.keys.padding', 'rsa.keys.notproven'],
   view: [420, 420],
   trace() {
     const k = keygen(7n, 11n, 7n);
@@ -317,7 +325,7 @@ function keysGrid(s: KeyStep): El[] {
     return {
       key: `d${i}`,
       tag: 'circle',
-      role: plain ? 'plain' : 'secret',
+      role: !trimmed ? 'public' : plain ? 'plain' : 'secret',
       x: 24 + (i % p) * 18,
       y: 24 + Math.floor(i / p) * 18,
       a: { r: 6 },
@@ -328,10 +336,11 @@ function keysGrid(s: KeyStep): El[] {
     { key: 'shown', tag: 'text', role: s.phase === 'rectangle' ? 'public' : 'secret', x: 150, y: 50, text: s.shown, k: 'shown' },
     { key: 'shown-label', tag: 'text', role: 'plain', x: 180, y: 50, text: s.phase === 'rectangle' ? 'dots' : 'dots remain' },
   ];
+  if (trimmed) texts.push({ key: 'owner', tag: 'text', role: 'plain', x: 150, y: 72, text: 'kept secret by the owner' });
   if (s.phase === 'pair') {
     texts.push(
-      { key: 'e', tag: 'text', role: 'public', x: 150, y: 90, text: s.e, k: 'e' },
-      { key: 'e-label', tag: 'text', role: 'plain', x: 180, y: 90, text: 'public number' },
+      { key: 'e', tag: 'text', role: 'public', x: 150, y: 102, text: s.e, k: 'e' },
+      { key: 'e-label', tag: 'text', role: 'plain', x: 180, y: 102, text: 'public number' },
       { key: 'd', tag: 'text', role: 'secret', x: 150, y: 130, text: s.d, k: 'd' },
       { key: 'd-label', tag: 'text', role: 'plain', x: 180, y: 130, text: 'private number' },
       { key: 'over', tag: 'text', role: 'plain', x: 24, y: 240, text: s.over, k: 'over' },
@@ -347,6 +356,7 @@ function keysClock(s: KeyStep): El[] {
   const message = s.value === s.m && (isLock ? s.count === 1n : s.count === s.d);
   const role: Role = message ? 'message' : 'public';
   return [
+    ...clockSize(s.n),
     ...c.ticks,
     c.face,
     { key: 'hand', tag: 'circle', role, ...c.at(s.value), a: { r: 7 } },
@@ -377,7 +387,7 @@ export const rsaLoop: Scene<LoopStep> = {
   title: 'The loop a quantum computer finds',
   intro: ['rsa.loop.walk'],
   notes: ['rsa.loop.shor'],
-  view: [420, 420],
+  view: [420, 470],
   trace() {
     const n = keygen(7n, 11n, 7n).n;
     const a = 2n;
@@ -420,11 +430,18 @@ export const rsaLoop: Scene<LoopStep> = {
         { key: 'sideA', tag: 'text', role: 'ok', x: 40, y: 378, text: s.sideA!, k: 'sideA' },
         { key: 'sideB', tag: 'text', role: 'ok', x: 80, y: 378, text: s.sideB!, k: 'sideB' },
         { key: 'sides-label', tag: 'text', role: 'plain', x: 120, y: 378, text: 'the secret sides' },
-        { key: 'half', tag: 'text', role: 'attacker', real: true, x: 40, y: 404, text: s.half!, k: 'half' },
-        { key: 'half-label', tag: 'text', role: 'plain', real: true, x: 70, y: 404, text: 'halfway round the loop' },
+        { key: 'link', tag: 'text', role: 'plain', x: 40, y: 404, text: `from loop length ${s.r!}` },
+        { key: 'half', tag: 'text', role: 'attacker', real: true, x: 40, y: 430, text: s.half!, k: 'half' },
+        { key: 'half-label', tag: 'text', role: 'plain', real: true, x: 70, y: 430, text: 'halfway round the loop' },
       );
     }
-    return [...c.ticks, c.face, ...dots, { key: 'hand', tag: 'circle', role: 'attacker', ...c.at(s.value), a: { r: 7 } }, ...texts];
+    // Sample of a visited position, styled as the visited dots above. It carries no 'visited' count.
+    texts.push(
+      { key: 'visited-sample', tag: 'circle', role: 'attacker', x: 40, y: 456, a: { r: 3.5 } },
+      { key: 'visited-label', tag: 'text', role: 'plain', x: 60, y: 461, text: 'positions already visited' },
+    );
+    // The hand is drawn last so that it sits on top of the visited dots.
+    return [...clockSize(s.n), ...c.ticks, c.face, ...dots, ...texts, { key: 'hand', tag: 'circle', role: 'attacker', ...c.at(s.value), a: { r: 9 } }];
   },
   caption(s) {
     if (s.phase === 'sides') return `The loop length gives the sides: ${s.sideA} and ${s.sideB}.`;
