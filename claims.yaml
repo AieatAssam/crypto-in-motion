@@ -695,3 +695,172 @@
   text: In 2008 Debian announced that the random number generator in its OpenSSL package was predictable, because of a change Debian itself had made. It told users to make all affected keys again from scratch.
   evidence: citation
   pointer: https://lists.debian.org/debian-security-announce/2008/msg00152.html
+- id: pqothers.status
+  text: NIST has chosen two more designs for future standards, Falcon for signatures and HQC for agreeing on a key. Its transition report of October 2026 says the standards for both are still being written.
+  evidence: citation
+  pointer: https://doi.org/10.6028/NIST.IR.8547
+
+- id: pqfalcon.grid
+  text: A Falcon public key is a list of numbers on a clock, called h. The pairs of whole numbers where the first plus the second times h lands on zero form a grid of points. With one number on a clock of 97, as here, the grid is flat and can be drawn.
+  evidence: test
+  pointer: tests/falcon.test.ts
+
+- id: pqfalcon.bases
+  text: Two pairs of steps reach every point of this grid. The public pair, (97, 0) and (-35, 1), is long and slanted. The secret pair, (8, -3) and (3, 11), is short. Both reach the same points.
+  evidence: test
+  pointer: tests/falcon.test.ts
+
+- id: pqfalcon.sign
+  text: To sign, the message is hashed to a position on the clock, which marks a target point. The signer counts how many of each secret step it takes to reach the target, rounds each count to a whole number, and publishes the short difference between the target and the point reached.
+  evidence: test
+  pointer: tests/falcon.test.ts
+
+- id: pqfalcon.verify
+  text: Anyone can check a signature with the public key alone. They work out the first number of the difference from the second and h, then confirm the pair is shorter than the limit. Changing the second number by one moves the first by h, and the check fails.
+  evidence: test
+  pointer: tests/falcon.test.ts
+
+- id: pqfalcon.public
+  text: Rounding with the long public pair only reaches the point at zero, so the difference it gives is the hash itself, too long for most hashes.
+  evidence: test
+  pointer: tests/falcon.test.ts
+
+- id: pqfalcon.public-rate
+  text: On this small clock {bench:falcon.toy.trivialPass} of the {bench:falcon.toy.q} possible hashes are short enough to pass anyway.
+  evidence: measurement
+  pointer: scripts/bench/pqothers.ts
+
+- id: pqfalcon.public-real
+  text: At the real size the hash itself is more than a hundred times over the limit.
+  evidence: test
+  pointer: tests/falcon.test.ts
+
+- id: pqfalcon.flat
+  text: In two dimensions this is easy to break. A few steps of whole-number arithmetic on the public pair give a short pair, and that pair signs every hash.
+  evidence: test
+  pointer: tests/falcon.test.ts
+
+- id: pqfalcon.dims
+  text: Falcon-512 uses 512 numbers in each half of the pair, so its grid has 1024 dimensions. Its security rests on finding short steps in such grids being hard.
+  evidence: citation
+  pointer: https://falcon-sign.info/falcon.pdf
+
+- id: pqfalcon.leak
+  text: Rounding gives the secret away. Signatures made by rounding fill a box shaped by the secret pair, and here the spread of all 97 possible signatures matches that shape to within five percent.
+  evidence: test
+  pointer: tests/falcon.test.ts
+
+- id: pqfalcon.leak-history
+  text: This is not only a problem at small size. In 2006 Nguyen and Regev reported recovering the secret key of NTRUSign, an earlier scheme that signed by rounding, from 400 signatures.
+  evidence: citation
+  pointer: https://courant.nyu.edu/~regev/papers/gghattack.pdf
+
+- id: pqfalcon.random
+  text: Falcon does not round. It picks the nearby point with carefully shaped randomness, a method its designers cite as proven to reveal nothing about the secret pair. The signer in this picture is the unsafe rounding one.
+  evidence: citation
+  pointer: https://falcon-sign.info/falcon.pdf
+
+- id: pqfalcon.collide
+  text: With only 97 positions on the clock, different messages often share a hash and so share a signature. The real hash is 512 numbers on a clock of 12289.
+  evidence: test
+  pointer: tests/falcon.test.ts
+
+- id: pqfalcon.size
+  text: Falcon-512 uses 512 numbers per list on a clock of 12289, with an 897-byte public key. The code on this page checks real Falcon-512 signatures, made by an established library, with the same check step as the picture.
+  evidence: test
+  pointer: tests/falcon.test.ts
+
+- id: pqhqc.why
+  text: NIST chose HQC in March 2025 as a backup to ML-KEM that rests on different mathematics, error-correcting codes instead of grids of points.
+  evidence: citation
+  pointer: https://www.nist.gov/news-events/news/2025/03/nist-selects-hqc-fifth-algorithm-post-quantum-encryption
+
+- id: pqhqc.key
+  text: Everything here is a row of switches, on or off, and adding two switches means on plus on gives off. The public key is a row h of random switches and a row s. To make s, take a secret row with two switches on, and add a copy of h, turned round by the position of each switch on in a second secret row y.
+  evidence: test
+  pointer: tests/hqc.test.ts
+
+- id: pqhqc.send
+  text: To send four on-off choices, the sender writes them as a pattern of 8 switches, 4 times over. They build two rows from the public key and a few random switches of their own, and add the second row to the pattern.
+  evidence: test
+  pointer: tests/hqc.test.ts
+
+- id: pqhqc.open
+  text: The receiver combines the first row with the secret y and adds the result to the second. What remains is the pattern with some switches wrong. Each column has four copies, so the receiver counts them and picks the pattern that agrees best.
+  evidence: test
+  pointer: tests/hqc.test.ts
+
+- id: pqhqc.fail
+  text: The pattern can repair any 7 wrong switches. Past that it may pick the wrong one. 9 wrong switches in the right places are enough to turn one message into another.
+  evidence: test
+  pointer: tests/hqc.test.ts
+
+- id: pqhqc.fail-rate
+  text: With these small rows, {bench:hqc.toy.fails} of {bench:hqc.toy.runs} runs came out wrong.
+  evidence: measurement
+  pointer: scripts/bench/pqothers.ts
+
+- id: pqhqc.fail-real
+  text: For the smallest real size, HQC-1, the specification puts the chance of a wrong answer below one in a number 39 digits long.
+  evidence: citation
+  pointer: https://pqc-hqc.org/doc/hqc_specifications_v5.1.pdf
+
+- id: pqhqc.small
+  text: With 37 switches, trying all 666 ways to place two switches on finds the secret y.
+  evidence: test
+  pointer: tests/hqc.test.ts
+
+- id: pqhqc.choices
+  text: At the real size, listing every way to place a secret's switches would take a count {bench:hqc.real.choicesDigits} digits long.
+  evidence: measurement
+  pointer: scripts/bench/pqothers.ts
+
+- id: pqhqc.real
+  text: In version 5.1 of the specification (November 2026), HQC-1 uses rows of 17669 switches with 67 on in each secret, a 2241-byte public key and a 4433-byte ciphertext. The sizes are set against the best attacks known.
+  evidence: citation
+  pointer: https://pqc-hqc.org/doc/hqc_specifications_v5.1.pdf
+
+- id: pqhqc.reduced
+  text: HQC chains two codes, an outer one over bytes and an inner one written several times. This page uses a small inner one only and leaves out the step that turns the choices into a shared key, so it is a reduced model. No full-size HQC runs here.
+  evidence: citation
+  pointer: https://pqc-hqc.org/doc/hqc_specifications_v5.1.pdf
+
+- id: pqfamilies.why
+  text: NIST wants a backup that rests on different mathematics, so that a weakness found in one family does not leave nothing to switch to.
+  evidence: citation
+  pointer: https://www.nist.gov/news-events/news/2025/03/nist-selects-hqc-fifth-algorithm-post-quantum-encryption
+
+- id: pqfamilies.measured
+  text: Each bar is a size in bytes, measured from keys, ciphertexts and signatures that the code behind this page generates.
+  evidence: measurement
+  pointer: scripts/bench/pqothers.ts
+
+- id: pqfamilies.falcon-vary
+  text: Falcon signatures vary in length. The bar is the average of {bench:size.falcon512.sigRuns} signatures, the longest of which was {bench:size.falcon512.sigMax} bytes.
+  evidence: measurement
+  pointer: scripts/bench/pqothers.ts
+
+- id: pqfamilies.mlkem
+  text: The security of ML-KEM is tied to the Module Learning with Errors problem, a problem about grids of points.
+  evidence: citation
+  pointer: https://doi.org/10.6028/NIST.FIPS.203
+
+- id: pqfamilies.mldsa
+  text: ML-DSA is built on module lattices too, as its full name, Module-Lattice-Based Digital Signature Algorithm, says.
+  evidence: citation
+  pointer: https://doi.org/10.6028/NIST.FIPS.204
+
+- id: pqfamilies.falcon
+  text: Falcon's security rests on finding short steps in NTRU lattices, a different grid of points.
+  evidence: citation
+  pointer: https://falcon-sign.info/
+
+- id: pqfamilies.hqc
+  text: HQC's security rests on decoding a family of random codes, a problem about rows of switches rather than grids.
+  evidence: citation
+  pointer: https://pqc-hqc.org/doc/hqc_specifications_v5.1.pdf
+
+- id: pqfamilies.slhdsa
+  text: SLH-DSA is built from hash functions, a third family.
+  evidence: citation
+  pointer: https://doi.org/10.6028/NIST.FIPS.205
