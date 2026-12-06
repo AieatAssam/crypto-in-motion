@@ -52,13 +52,12 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, 
 
 function reconcile(svg: SVGSVGElement, els: El[]) {
   const old = new Map([...svg.children].map((c) => [c.getAttribute('data-key'), c as SVGElement]));
-  for (const e of els) {
+  els.forEach((e, at) => {
     let n = old.get(e.key);
     if (!n || n.tagName !== e.tag) {
       n?.remove();
       n = document.createElementNS(NS, e.tag);
       n.setAttribute('data-key', e.key);
-      svg.append(n);
     }
     old.delete(e.key);
     n.setAttribute('class', (e.role ?? 'plain') + (e.real ? ' real' : ''));
@@ -67,7 +66,9 @@ function reconcile(svg: SVGSVGElement, els: El[]) {
     for (const [k, v] of Object.entries(e.a ?? {})) SIZED.has(k) ? n.style.setProperty(k, `${v}px`) : n.setAttribute(k, String(v));
     if (e.text !== undefined) n.textContent = String(e.text);
     for (const [attr, v] of [['data-k', e.k], ['data-n', e.n]] as const) v ? n.setAttribute(attr, v) : n.removeAttribute(attr);
-  }
+    // Later in the list means drawn on top. Only move a node when its place changed, so running transitions are kept.
+    if (svg.children[at] !== n) svg.insertBefore(n, svg.children[at] ?? null);
+  });
   old.forEach((n) => n.remove());
 }
 
