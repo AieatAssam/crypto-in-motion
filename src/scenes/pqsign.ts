@@ -1,32 +1,49 @@
 import { shake256 } from '../crypto/keccak';
-import { centred } from '../crypto/mlkem';
-import { highBits, limits, keygen as mlKeygen, sign as mlSign, TOY as ML, verifyDetail, type Attempt } from '../crypto/mldsa';
+import { add, centred, mul, sub } from '../crypto/mlkem';
+import { highBits, limits, keygen as mlKeygen, sampleInBall, sign as mlSign, TOY as ML, verifyDetail, type Attempt } from '../crypto/mldsa';
 import { Adrs, digits as slhDigits, keygen as slhKeygen, TOY as SLH, wots, wotsPkFromSig, wotsPkGen, wotsSign, xmssNode, xmssPkFromSig, xmssSign, type Ctx } from '../crypto/slhdsa';
 import { signatureSizes } from '../crypto/sigsizes';
 import type { El, Role, Scene } from '../engine/scene';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const cc = (x: number) => centred(x, ML.q);
-const modq = (x: number) => ((x % ML.q) + ML.q) % ML.q;
+const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const LABEL = 15;
 const HEAD = 14;
 const VALUE = 18;
+const BIG = 18;
+const REAL = 13;
 const MONO = 0.6;
 const MSG = 'hello';
 const MSG_CHANGED = 'hellp';
 
-// ---------- Shared drawing: the clock of ML.q positions, as in mlkem.ts ----------
+// ---------- Shared drawing for the two ML-DSA clock scenes, in the visual language of mlkem.ts ----------
 
 interface Dial {
   cx: number;
   cy: number;
   r: number;
 }
+const W = 440;
+const CLOCK: Dial = { cx: 220, cy: 530, r: 140 };
+/** Value columns of the table at the top. */
+const COL = [280, 330, 380];
+/** The two lines under the clock that say what this step did, and two for the real numbers. */
+const DID = [736, 764];
+const REAL_Y = [792, 810];
+const THICK = { style: 'stroke-width: 6px' };
 const round1 = (x: number) => Math.round(x * 10) / 10;
 /** A point at clock position v (0 at the top, clockwise), `out` units outside the rim. */
 function at(c: Dial, v: number, out = 0): [number, number] {
   const a = (2 * Math.PI * v) / ML.q;
   return [round1(c.cx + (c.r + out) * Math.sin(a)), round1(c.cy - (c.r + out) * Math.cos(a))];
+}
+/** Path along the rim from position `from`, `by` positions (positive is clockwise), `out` units outside. */
+function arc(c: Dial, from: number, by: number, out: number): string {
+  const [x1, y1] = at(c, from, out);
+  const [x2, y2] = at(c, from + by, out);
+  const radius = c.r + out;
+  return ['M', x1, y1, 'A', radius, radius, 0, Math.abs(by) > ML.q / 2 ? 1 : 0, by > 0 ? 1 : 0, x2, y2].join(' ');
 }
 const txt = (key: string, x: number, y: number, text: string | number, role: Role = 'plain', k?: string, size = LABEL, anchor?: 'middle' | 'end'): El => ({
   key,
@@ -38,40 +55,102 @@ const txt = (key: string, x: number, y: number, text: string | number, role: Rol
   k,
   a: { 'font-size': size, ...(anchor ? { 'text-anchor': anchor } : {}) },
 });
-const dotAt = (key: string, c: Dial, v: number, role: Role): El => {
-  const [x, y] = at(c, v);
-  return { key, tag: 'circle', role, x, y, a: { r: 6 } };
-};
+type Piece = [text: string | number, role?: Role, k?: string];
+/** Words and numbers in a row, left to right, spaced by monospace width. */
+function line(key: string, x: number, y: number, size: number, parts: Piece[]): El[] {
+  let left = x;
+  return parts.map(([t, role = 'plain', k], i) => {
+    const el = txt(`${key}-${i}`, left, y, t, role, k, size);
+    left += (String(t).length + 1) * size * MONO;
+    return el;
+  });
+}
+/** A line of notation, shown only with "show the real numbers" on. */
+const realLine = (key: string, row: number, text: string): El => ({ ...txt(key, 12, REAL_Y[row], text, 'plain', undefined, REAL), real: true });
+/** A box round the number in use at this step. */
+const focus = (key: string, x: number, y: number, chars: number): El => ({ key, tag: 'rect', role: 'plain', x: x - 5, y: y - VALUE, a: { width: chars * VALUE * MONO + 10, height: VALUE + 8 } });
+const width = (v: unknown) => String(v).length;
 
-/** Sectors of the clock: runs of positions that share one high part, found by the real rounding. */
-const SECTORS = (() => {
-  const out: { part: number; from: number; len: number; mid: number }[] = [];
+/** The parts of the clock: runs of positions that share one high part, found by the real rounding. */
+interface Sector {
+  part: number;
+  from: number;
+  to: number;
+  len: number;
+  mid: number;
+}
+const SECTORS: Sector[] = (() => {
+  const out: Sector[] = [];
   for (let v = 0; v < ML.q; v++) {
-    if (highBits(ML, v) === highBits(ML, modq(v - 1))) continue;
+    if (highBits(ML, v) === highBits(ML, (v + ML.q - 1) % ML.q)) continue;
     let len = 0;
-    while (len < ML.q && highBits(ML, v + len) === highBits(ML, v)) len++;
-    out.push({ part: highBits(ML, v), from: v, len, mid: (v + Math.floor((len - 1) / 2)) % ML.q });
+    while (len < ML.q && highBits(ML, (v + len) % ML.q) === highBits(ML, v)) len++;
+    out.push({ part: highBits(ML, v), from: v, to: (v + len - 1) % ML.q, len, mid: (v + Math.floor((len - 1) / 2)) % ML.q });
   }
-  return out;
+  return out.sort((a, b) => a.part - b.part);
 })();
+const sectorOf = (v: number) => SECTORS.find((p) => p.part === highBits(ML, v))!;
+/** What every step of both scenes carries about the clock itself. */
+interface ClockFields {
+  q: number;
+  /** The position at the top of the clock. */
+  top: number;
+  nParts: number;
+  sectors: Sector[];
+}
+const CLOCK_FIELDS: ClockFields = { q: ML.q, top: 0, nParts: SECTORS.length, sectors: SECTORS };
 
-/** The dial: a rim, one tick per position, a mark at each sector edge, and a label for each part. */
-function dial(c: Dial): El[] {
-  const ticks = Array.from({ length: ML.q }, (_, v): El => {
+/** The dial: rim, one tick per position, a thick mark between parts, and each part's number outside. */
+function dial(c: Dial, s: ClockFields): El[] {
+  const ticks = Array.from({ length: s.q }, (_, v): El => {
     const [x1, y1] = at(c, v);
-    const [x2, y2] = at(c, v, -5);
-    return { key: `tick-${v}`, tag: 'line', role: 'plain', a: { x1, y1, x2, y2 } };
+    const [x2, y2] = at(c, v, v === 0 ? -14 : -6);
+    return { key: `tick-${v}`, tag: 'line', role: 'plain', n: 'q', a: { x1, y1, x2, y2 } };
   });
-  const edges = SECTORS.map((s): El => {
-    const [x1, y1] = at(c, s.from, 4);
-    const [x2, y2] = at(c, s.from, -9);
-    return { key: `edge-${s.from}`, tag: 'line', role: 'plain', a: { x1, y1, x2, y2, 'stroke-width': 3 } };
+  const edges = s.sectors.map((p): El => {
+    const [x1, y1] = at(c, p.from - 0.5, 6);
+    const [x2, y2] = at(c, p.from - 0.5, -10);
+    return { key: `edge-${p.part}`, tag: 'line', role: 'plain', n: 'nParts', a: { x1, y1, x2, y2, style: 'stroke-width: 3px' } };
   });
-  const labels = SECTORS.map((s): El => {
-    const [x, y] = at(c, s.mid, 30);
-    return txt(`part-${s.part}`, x, y + 5, `part ${s.part}`, 'plain', undefined, LABEL, 'middle');
+  // Labels sit further out at the sides, where the words run across the rim.
+  const labels = s.sectors.flatMap((p, i): El[] => {
+    const a = (2 * Math.PI * p.mid) / s.q;
+    const d = c.r + 40 + 28 * Math.abs(Math.sin(a));
+    const x = round1(c.cx + d * Math.sin(a));
+    const y = round1(c.cy - d * Math.cos(a) + 5);
+    return [txt(`part-word-${p.part}`, x + 3, y, 'part', 'plain', undefined, LABEL, 'end'), txt(`part-num-${p.part}`, x + 9, y, p.part, 'plain', `sectors.${i}.part`, LABEL)];
   });
-  return [{ key: 'face', tag: 'circle', role: 'plain', x: c.cx, y: c.cy, a: { r: c.r } }, ...ticks, ...edges, ...labels];
+  const [zx, zy] = at(c, 0, -26);
+  return [{ key: 'face', tag: 'circle', role: 'plain', x: c.cx, y: c.cy, a: { r: c.r } }, ...ticks, ...edges, ...labels, txt('zero', zx - 6, zy + 5, s.top, 'plain', 'top', REAL, 'end')];
+}
+/** A part of the clock marked by a thick band just inside the rim. */
+const zone = (c: Dial, key: string, p: Sector): El => ({ key, tag: 'path', role: 'plain', a: { d: arc(c, p.from - 0.5, p.len, -18), ...THICK } });
+/** The hand: a spoke from the centre and a marker on the rim, with a word inside the clock beside it. */
+function hand(c: Dial, v: number, key: string, role: Role, words: Piece[]): El[] {
+  const [x, y] = at(c, v);
+  const [lx, ly] = at(c, v - 18, -76);
+  return [
+    { key: 'spoke', tag: 'line', role: 'plain', a: { x1: c.cx, y1: c.cy, x2: x, y2: y } },
+    { key, tag: 'circle', role, x, y, a: { r: 8 } },
+    ...words.map(([t, r = 'plain', k], j) => txt(`hand-word-${j}`, lx, ly + 5 + (j - (words.length - 1) / 2) * 18, t, r, k, LABEL, 'middle')),
+  ];
+}
+/** The move made by this step along the rim, and earlier moves of the same total drawn thin. */
+/** Each term of a sum runs one lane further out, so a later move never hides an earlier one. */
+const lane = (term: number | null) => 10 + 8 * (term ?? 0);
+const move = (c: Dial, s: { from: number; by: number; term?: number | null }, role: Role): El[] => (s.by === 0 ? [] : [{ key: 'move', tag: 'path', role, a: { d: arc(c, s.from, s.by, lane(s.term ?? 0)), ...THICK } }]);
+const trail = (c: Dial, earlier: { from: number; by: number; term: number | null }[]): El[] =>
+  earlier.filter((t) => t.by !== 0).map((t, j): El => ({ key: `trail-${j}`, tag: 'path', role: 'plain', a: { d: arc(c, t.from, t.by, lane(t.term)) } }));
+/** The hand going from one place to the next, the short way round: `by` positions, `size` without the sign. */
+function moved(from: number, total: number) {
+  const by = cc(total - from);
+  return { from, by, size: Math.abs(by), total };
+}
+const way = (by: number) => (by < 0 ? 'back' : 'forward');
+/** "hand moves 20 forward, to 75", or "hand stays at 75". */
+function moveLine(y: number, s: { by: number; size: number; total: number }, to: Piece = [s.total, 'plain', 'total']): El[] {
+  if (s.by === 0) return line('went', 12, y, BIG, [['hand stays at'], to]);
+  return line('went', 12, y, BIG, [['hand moves'], [s.size, 'plain', 'size'], [way(s.by) + ', to'], to]);
 }
 
 // ---------- Scene 1: commit, challenge, answer (ML-DSA) ----------
@@ -80,36 +159,48 @@ const KEY = mlKeygen(ML, shake256(enc('crypto in motion'), 32));
 const LOG: Attempt[] = [];
 const SIG = mlSign(ML, KEY.sk, enc(MSG), { record: (a) => LOG.push(a) });
 const LAST = LOG.at(-1)!;
-const DIAL: Dial = { cx: 352, cy: 170, r: 46 };
 
-interface SignStep {
-  kind: 'start' | 'mask' | 'commit' | 'challenge' | 'answer';
+interface SignStep extends ClockFields {
+  kind: 'start' | 'mask' | 'multiply' | 'part' | 'challenge' | 'answerStart' | 'answer' | 'sent';
+  msg: string;
   a00: number;
   a01: number;
   a10: number;
   a11: number;
   s0: number;
   s1: number;
-  t0: number;
-  t1: number;
   y0: number | null;
   y1: number | null;
-  rowNo: number | null;
-  rowW: number | null;
-  rowPart: number | null;
   w0: number | null;
   w1: number | null;
   part0: number | null;
   part1: number | null;
-  fp0: number | null;
-  fp1: number | null;
-  fp2: number | null;
   c: number | null;
+  /** The first three bytes of the challenge fingerprint, and all of it in hexadecimal. */
+  fp: number[] | null;
+  fpHex: string | null;
   z0: number | null;
   z1: number | null;
+  /** The row being added up, the term in it, and that term's grid number, mask number and plain product. */
+  rowNo: number | null;
+  term: number | null;
+  grid: number | null;
+  mine: number | null;
+  product: number | null;
+  /** The hand: where it was, how far it moved, where it is. */
+  from: number;
+  by: number;
+  size: number;
+  total: number;
+  /** The part the commitment falls in, and the clock positions of that part. */
+  part: number | null;
+  partFrom: number | null;
+  partTo: number | null;
+  /** Answer number, its mask number, its secret number, challenge times secret, and the answer. */
   ansNo: number | null;
   ansY: number | null;
   ansS: number | null;
+  cs: number | null;
   ansZ: number | null;
 }
 
@@ -117,37 +208,43 @@ export const mldsaSign: Scene<SignStep> = {
   id: 'mldsa-sign',
   title: 'Commit, challenge, answer',
   intro: ['quantum.signatures', 'mldsa.standard', 'mldsa.sign.idea'],
-  notes: ['mldsa.sign.size'],
-  view: [460, 330],
+  notes: ['mldsa.sign.size', 'mldsa.note.round'],
+  view: [W, 822],
   trace() {
     const state: SignStep = {
+      ...CLOCK_FIELDS,
       kind: 'start',
+      msg: MSG,
       a00: KEY.A[0][0][0],
       a01: KEY.A[0][1][0],
       a10: KEY.A[1][0][0],
       a11: KEY.A[1][1][0],
       s0: cc(KEY.s1[0][0]),
       s1: cc(KEY.s1[1][0]),
-      t0: KEY.t1[0][0],
-      t1: KEY.t1[1][0],
       y0: null,
       y1: null,
-      rowNo: null,
-      rowW: null,
-      rowPart: null,
       w0: null,
       w1: null,
       part0: null,
       part1: null,
-      fp0: null,
-      fp1: null,
-      fp2: null,
       c: null,
+      fp: null,
+      fpHex: null,
       z0: null,
       z1: null,
+      rowNo: null,
+      term: null,
+      grid: null,
+      mine: null,
+      product: null,
+      ...moved(0, 0),
+      part: null,
+      partFrom: null,
+      partTo: null,
       ansNo: null,
       ansY: null,
       ansS: null,
+      cs: null,
       ansZ: null,
     };
     const steps: SignStep[] = [];
@@ -155,72 +252,141 @@ export const mldsaSign: Scene<SignStep> = {
       Object.assign(state, patch);
       steps.push({ ...state });
     };
+    const none = { grid: null, mine: null, product: null, term: null, part: null, partFrom: null, partTo: null };
     snap({});
-    const y = LAST.y.map((p) => p[0]);
-    snap({ kind: 'mask', y0: cc(y[0]), y1: cc(y[1]) });
-    const parts: number[] = [];
-    const ws: number[] = [];
+    snap({ kind: 'mask', y0: cc(LAST.y[0][0]), y1: cc(LAST.y[1][0]) });
+    // The commitment, one row at a time: each grid number times its mask number, added round the clock.
     for (let r = 0; r < 2; r++) {
-      const expect = modq(KEY.A[r][0][0] * y[0] + KEY.A[r][1][0] * y[1]);
-      if (LAST.w[r][0] !== expect) throw new Error(`row ${r}: commitment ${LAST.w[r][0]} is not ${expect}`);
-      const part = LAST.w1[r][0];
-      if (part !== highBits(ML, LAST.w[r][0])) throw new Error(`row ${r}: part ${part} is not the high part`);
-      ws.push(LAST.w[r][0]);
-      parts.push(part);
-      snap({ kind: 'commit', rowNo: r + 1, rowW: LAST.w[r][0], rowPart: part, w0: ws[0] ?? null, w1: ws[1] ?? null, part0: parts[0] ?? null, part1: parts[1] ?? null });
+      let total = 0;
+      for (let j = 0; j < 2; j++) {
+        const m = moved(total, add(ML, [total], mul(ML, KEY.A[r][j], LAST.y[j]))[0]);
+        total = m.total;
+        const done = j === 1 ? { [r ? 'w1' : 'w0']: total } : {};
+        snap({ ...none, ...m, ...done, kind: 'multiply', rowNo: r + 1, term: j, grid: KEY.A[r][j][0], mine: cc(LAST.y[j][0]), product: KEY.A[r][j][0] * cc(LAST.y[j][0]) });
+      }
+      if (total !== LAST.w[r][0]) throw new Error(`row ${r + 1}: commitment ${total} is not the signer's ${LAST.w[r][0]}`);
+      const part = highBits(ML, total);
+      if (part !== LAST.w1[r][0]) throw new Error(`row ${r + 1}: part ${part} is not the signer's ${LAST.w1[r][0]}`);
+      const p = sectorOf(total);
+      snap({ ...none, ...moved(total, total), kind: 'part', part, partFrom: p.from, partTo: p.to, [r ? 'part1' : 'part0']: part });
     }
-    snap({ kind: 'challenge', fp0: LAST.ctilde[0], fp1: LAST.ctilde[1], fp2: LAST.ctilde[2], c: cc(LAST.c[0]) });
+    // The challenge: drawn from the fingerprint, which is the first thing in the signature.
+    const c = sampleInBall(ML, LAST.ctilde);
+    if (c.some((x, i) => x !== LAST.c[i])) throw new Error('the challenge is not the one the fingerprint gives');
+    if (LAST.ctilde.some((b, i) => b !== SIG.sig[i])) throw new Error('the signature does not start with the fingerprint');
+    if (SIG.h.flat().some((x) => x !== 0)) throw new Error('a toy hint is set, so the signature holds more than drawn');
+    snap({ ...none, kind: 'challenge', rowNo: null, c: cc(c[0]), fp: Array.from(LAST.ctilde.slice(0, 3)), fpHex: hex(LAST.ctilde) });
+    // The answer: each mask number moved by the challenge times the secret number.
     for (let i = 0; i < 2; i++) {
-      const z = modq(y[i] + LAST.c[0] * KEY.s1[i][0]);
-      if (cc(z) !== cc(SIG.z[i][0])) throw new Error(`answer ${i + 1}: ${cc(z)} is not ${cc(SIG.z[i][0])}`);
-      const zc = cc(LAST.z[i][0]);
-      snap({ kind: 'answer', ansNo: i + 1, ansY: cc(y[i]), ansS: cc(KEY.s1[i][0]), ansZ: zc, ...(i === 0 ? { z0: zc } : { z1: zc }) });
+      const y = LAST.y[i][0];
+      snap({ kind: 'answerStart', ansNo: i + 1, ansY: cc(y), ansS: cc(KEY.s1[i][0]), cs: null, ansZ: null, ...moved(y, y) });
+      const cs = mul(ML, c, KEY.s1[i]);
+      const z = add(ML, LAST.y[i], cs)[0];
+      if (z !== SIG.z[i][0] || z !== LAST.z[i][0]) throw new Error(`answer ${i + 1}: ${cc(z)} is not the signed ${cc(SIG.z[i][0])}`);
+      snap({ kind: 'answer', cs: cc(cs[0]), ansZ: cc(z), ...moved(y, z), [i ? 'z1' : 'z0']: cc(z) });
     }
+    snap({ kind: 'sent', ...moved(state.total, state.total) });
     return steps;
   },
-  draw(s) {
+  draw(s, i, all) {
+    const c = CLOCK;
     const els: El[] = [
-      txt('lab-grid', 12, 22, 'public grid'),
-      txt('a00', 140, 22, s.a00, 'public', 'a00', VALUE),
-      txt('a01', 180, 22, s.a01, 'public', 'a01', VALUE),
-      txt('a10', 140, 42, s.a10, 'public', 'a10', VALUE),
-      txt('a11', 180, 42, s.a11, 'public', 'a11', VALUE),
-      txt('lab-totals', 12, 66, 'totals'),
-      txt('t0', 140, 66, s.t0, 'public', 't0', VALUE),
-      txt('t1', 180, 66, s.t1, 'public', 't1', VALUE),
-      txt('head-own', 12, 96, "Signer's own view:", 'plain', undefined, HEAD),
-      txt('head-own-2', 12, 112, 'only the signer sees these', 'plain', undefined, HEAD),
-      txt('lab-secret', 12, 136, 'secret'),
-      txt('s0', 140, 136, s.s0, 'secret', 's0', VALUE),
-      txt('s1', 180, 136, s.s1, 'secret', 's1', VALUE),
+      txt('lab-msg', 12, 26, 'message to sign'),
+      txt('msg', COL[0], 26, s.msg, 'message', 'msg', VALUE),
+      txt('lab-grid', 12, 54, 'grid: a public table,'),
+      txt('lab-grid2', 12, 76, 'in the public key'),
+      txt('a00', COL[0], 54, s.a00, 'public', 'a00', VALUE),
+      txt('a01', COL[1], 54, s.a01, 'public', 'a01', VALUE),
+      txt('a10', COL[0], 76, s.a10, 'public', 'a10', VALUE),
+      txt('a11', COL[1], 76, s.a11, 'public', 'a11', VALUE),
+      txt('head-own', 12, 108, 'Kept by the signer, not sent:', 'plain', undefined, HEAD),
+      txt('lab-secret', 12, 132, 'secret numbers'),
+      txt('s0', COL[0], 132, s.s0, 'secret', 's0', VALUE),
+      txt('s1', COL[1], 132, s.s1, 'secret', 's1', VALUE),
+      txt('lab-mask', 12, 156, 'mask: new for each try'),
+      txt('lab-w', 12, 180, 'commitment: grid times mask'),
+      ...line('lab-part', 12, 204, LABEL, [['part, one of'], [s.nParts, 'plain', 'nParts']]),
+      txt('lab-c', 12, 228, 'challenge'),
+      txt('head-sent', 12, 260, 'Sent, the signature:', 'plain', undefined, HEAD),
+      txt('lab-fp', 12, 284, 'fingerprint, starts'),
+      txt('lab-z', 12, 308, 'answer'),
+      ...dial(c, s),
     ];
-    if (s.y0 !== null) els.push(txt('lab-mask', 12, 160, 'mask'), txt('y0', 140, 160, s.y0, 'secret', 'y0', VALUE), txt('y1', 180, 160, s.y1!, 'secret', 'y1', VALUE));
-    if (s.rowNo !== null) els.push(txt('head-working', 12, 186, "Signer's working, not sent", 'plain', undefined, HEAD));
-    if (s.w0 !== null) els.push(txt('lab-w', 12, 210, 'commitment'), txt('w0', 140, 210, s.w0, 'plain', 'w0', VALUE));
-    if (s.w1 !== null) els.push(txt('w1', 180, 210, s.w1, 'plain', 'w1', VALUE));
-    if (s.part0 !== null) els.push(txt('lab-part', 12, 234, 'part'), txt('part0', 140, 234, s.part0, 'plain', 'part0', VALUE));
-    if (s.part1 !== null) els.push(txt('part1', 180, 234, s.part1, 'plain', 'part1', VALUE));
-    if (s.c !== null) els.push(txt('lab-c', 12, 258, 'challenge'), txt('c', 140, 258, s.c, 'plain', 'c', VALUE));
-    if (s.fp0 !== null) els.push(txt('lab-fp', 12, 282, 'fingerprint'), txt('fp0', 140, 282, s.fp0, 'public', 'fp0', VALUE));
-    if (s.fp1 !== null) els.push(txt('fp1', 178, 282, s.fp1, 'public', 'fp1', VALUE));
-    if (s.fp2 !== null) els.push(txt('fp2', 216, 282, s.fp2, 'public', 'fp2', VALUE));
-    if (s.z0 !== null) els.push(txt('lab-z', 12, 306, 'answer'), txt('z0', 140, 306, s.z0, 'public', 'z0', VALUE));
-    if (s.z1 !== null) els.push(txt('z1', 180, 306, s.z1, 'public', 'z1', VALUE));
-    els.push(...dial(DIAL));
-    if (s.w0 !== null) els.push(dotAt('w-dot-0', DIAL, s.w0, 'plain'));
-    if (s.w1 !== null) els.push(dotAt('w-dot-1', DIAL, s.w1, 'plain'));
-    if (s.kind === 'commit') {
-      const [x, y] = at(DIAL, s.rowNo === 1 ? s.w0! : s.w1!);
-      els.push({ key: 'cursor', tag: 'circle', role: 'plain', x, y, a: { r: 11, 'fill-opacity': 0 } });
+    if (s.y0 !== null) els.push(txt('y0', COL[0], 156, s.y0, 'secret', 'y0', VALUE), txt('y1', COL[1], 156, s.y1!, 'secret', 'y1', VALUE));
+    if (s.w0 !== null) els.push(txt('w0', COL[0], 180, s.w0, 'plain', 'w0', VALUE));
+    if (s.w1 !== null) els.push(txt('w1', COL[1], 180, s.w1, 'plain', 'w1', VALUE));
+    if (s.part0 !== null) els.push(txt('part0', COL[0], 204, s.part0, 'plain', 'part0', VALUE));
+    if (s.part1 !== null) els.push(txt('part1', COL[1], 204, s.part1, 'plain', 'part1', VALUE));
+    if (s.c !== null) els.push(txt('c', COL[0], 228, s.c, 'plain', 'c', VALUE));
+    if (s.fp !== null) s.fp.forEach((b, j) => els.push(txt(`fp${j}`, COL[j], 284, b, 'public', `fp.${j}`, VALUE)));
+    if (s.z0 !== null) els.push(txt('z0', COL[0], 308, s.z0, 'public', 'z0', VALUE));
+    if (s.z1 !== null) els.push(txt('z1', COL[1], 308, s.z1, 'public', 'z1', VALUE));
+    // The parts found so far, marked on the dial.
+    for (const [j, part] of [s.part0, s.part1].entries()) if (part !== null) els.push(zone(c, `zone-${j}`, s.sectors.find((p) => p.part === part)!));
+
+    if (s.kind === 'start') els.push(...line('did', 12, DID[0], BIG, [['each row starts at'], [s.total, 'plain', 'total']]));
+    if (s.kind === 'mask') {
+      els.push(focus('focus-a', COL[0], 156, width(s.y0)), focus('focus-b', COL[1], 156, width(s.y1)));
+      els.push(...line('did', 12, DID[0], BIG, [['the mask is'], [s.y0!, 'secret', 'y0'], ['and'], [s.y1!, 'secret', 'y1']]));
+    }
+    if (s.kind === 'multiply') {
+      const r = s.rowNo! - 1;
+      els.push(focus('focus-a', COL[s.term!], [54, 76][r], width(s.grid)), focus('focus-b', COL[s.term!], 156, width(s.mine)));
+      els.push(...line('did', 12, DID[0], BIG, [[`row ${s.rowNo}:`], [s.grid!, 'public', 'grid'], ['times mask'], [s.mine!, 'secret', 'mine'], ['is'], [s.product!, 'plain', 'product']]));
+      els.push(...moveLine(DID[1], s));
+      els.push(realLine('real-0', 0, `${s.grid}·${s.mine} = ${s.product}, running total ${s.total} (mod ${s.q})`));
+    }
+    if (s.kind === 'part') {
+      els.push(focus('focus-a', COL[s.rowNo! - 1], 204, width(s.part)));
+      els.push(...line('did', 12, DID[0], BIG, [['commitment'], [s.total, 'plain', 'total'], ['is in part'], [s.part!, 'plain', 'part']]));
+      els.push(...line('went', 12, DID[1], BIG, [['part'], [s.part!, 'plain', 'part'], ['runs from'], [s.partFrom!, 'plain', 'partFrom'], ['to'], [s.partTo!, 'plain', 'partTo']]));
+      els.push(realLine('real-0', 0, `HighBits(${s.total}) = ${s.part}`));
+    }
+    if (s.kind === 'challenge') {
+      els.push(focus('focus-a', COL[0], 228, width(s.c)));
+      els.push(...line('did', 12, DID[0], BIG, [['fingerprint of'], [s.msg, 'message', 'msg'], ['and parts'], [s.part0!, 'plain', 'part0'], [s.part1!, 'plain', 'part1']]));
+      els.push(...line('went', 12, DID[1], BIG, [['starts'], ...s.fp!.map((b, j): Piece => [b, 'public', `fp.${j}`]), ['gives challenge'], [s.c!, 'plain', 'c']]));
+      els.push(realLine('real-0', 0, `c̃ = ${s.fpHex!.slice(0, 32)}`), realLine('real-1', 1, `     ${s.fpHex!.slice(32)}`));
+    }
+    if (s.kind === 'answerStart' || s.kind === 'answer') {
+      const j = s.ansNo! - 1;
+      els.push(focus('focus-a', COL[j], 156, width(s.ansY)), focus('focus-b', COL[j], 132, width(s.ansS)));
+      if (s.kind === 'answerStart') els.push(...line('did', 12, DID[0], BIG, [['answer'], [s.ansNo!, 'plain', 'ansNo'], ['starts at the mask,'], [s.ansY!, 'secret', 'ansY']]));
+      else {
+        els.push(focus('focus-c', COL[0], 228, width(s.c)));
+        els.push(...line('did', 12, DID[0], BIG, [['challenge'], [s.c!, 'plain', 'c'], ['times secret'], [s.ansS!, 'secret', 'ansS'], ['is'], [s.cs!, 'secret', 'cs']]));
+        els.push(...moveLine(DID[1], s, [s.ansZ!, 'public', 'ansZ']));
+        els.push(realLine('real-0', 0, `z = y + c·s₁ = ${s.ansY} + ${s.c}·${s.ansS} = ${s.ansZ}`));
+      }
+    }
+    if (s.kind === 'sent') {
+      els.push({ key: 'focus-a', tag: 'rect', role: 'plain', x: COL[0] - 5, y: 284 - VALUE, a: { width: COL[2] - COL[0] + 3 * VALUE * MONO + 10, height: 2 * 24 + 8 } });
+      els.push(...line('did', 12, DID[0], BIG, [['sent: fingerprint'], ...s.fp!.map((b, j): Piece => [b, 'public', `fp.${j}`])]));
+      els.push(...line('went', 12, DID[1], BIG, [['and answer'], [s.z0!, 'public', 'z0'], [s.z1!, 'public', 'z1']]));
+    }
+
+    // The hand: the commitment's running total (ink), then each answer, from its mask (secret) to where it lands (sent).
+    if (s.kind === 'answerStart') els.push(...hand(c, s.total, 'tip', 'secret', [['mask', 'plain'], [s.ansY!, 'secret', 'ansY']]));
+    else if (s.kind === 'answer' || s.kind === 'sent') {
+      if (s.kind === 'answer') els.push(...move(c, s, 'secret'));
+      els.push(...hand(c, s.total, 'tip', 'public', [[`answer ${s.ansNo}`, 'plain'], [s.ansZ!, 'public', 'ansZ'], ...(s.cs === null ? [] : ([['moved by'], [s.cs, 'secret', 'cs']] as Piece[]))]));
+    } else {
+      const words: Piece[] = s.kind === 'start' || s.kind === 'mask' ? [] : s.kind === 'multiply' ? [[`row ${s.rowNo} so far`, 'plain']] : [['commitment', 'plain']];
+      if (s.kind === 'multiply') els.push(...trail(c, all.slice(0, i).filter((t) => t.kind === 'multiply' && t.rowNo === s.rowNo)), ...move(c, s, 'plain'));
+      if (s.kind === 'part') els.push(...trail(c, all.slice(0, i).filter((t) => t.kind === 'multiply' && t.rowNo === s.rowNo)));
+      els.push(...hand(c, s.total, 'cursor-hand', 'plain', words));
     }
     return els;
   },
   caption(s) {
-    if (s.kind === 'start') return 'Public: the grid and the totals. Secret: the signer\u0027s own numbers.';
-    if (s.kind === 'mask') return `Pick a secret mask: ${s.y0} and ${s.y1}, a random pair. Nobody else sees it.`;
-    if (s.kind === 'commit') return `Row ${s.rowNo}: the grid times the mask gives ${s.rowW} on the clock, in part ${s.rowPart}.`;
-    if (s.kind === 'challenge') return `The fingerprint of the message and parts ${s.part0} and ${s.part1} gives the challenge ${s.c}.`;
-    return `Answer ${s.ansNo}: mask ${s.ansY} plus challenge ${s.c} times secret ${s.ansS} makes ${s.ansZ}.`;
+    if (s.kind === 'start') return `To sign ${s.msg}, the signer uses the public grid and its own secret numbers.`;
+    if (s.kind === 'mask') return `The mask: two numbers, ${s.y0} and ${s.y1}, drawn for this try and kept secret.`;
+    if (s.kind === 'multiply') return `Row ${s.rowNo}: grid ${s.grid} times mask ${s.mine} is ${s.product}, a move of ${s.size} ${way(s.by)}.`;
+    if (s.kind === 'part') return `The commitment ${s.total} falls in part ${s.part}. Only the part is kept.`;
+    if (s.kind === 'challenge') return `A fingerprint of the message and parts ${s.part0} and ${s.part1} gives challenge ${s.c}.`;
+    if (s.kind === 'answerStart') return `Answer ${s.ansNo} starts where the mask is, at ${s.ansY}.`;
+    if (s.kind === 'answer') return `Challenge ${s.c} times secret ${s.ansS} is ${s.cs}, so the mask moves to ${s.ansZ}.`;
+    return 'Sent: the fingerprint and the answer. The secret, mask, commitment and challenge stay.';
   },
   check: {
     label: 'Sign the message',
@@ -231,7 +397,7 @@ export const mldsaSign: Scene<SignStep> = {
       const log: Attempt[] = [];
       const out = mlSign(ML, KEY.sk, enc(m), { record: (a) => log.push(a) });
       const a = log.at(-1)!;
-      return `Mask ${cc(a.y[0][0])} ${cc(a.y[1][0])}, parts ${a.w1[0][0]} ${a.w1[1][0]}, challenge ${cc(a.c[0])}, ` + `answer ${cc(a.z[0][0])} ${cc(a.z[1][0])}, after ${out.attempts} tries.`;
+      return `Mask ${cc(a.y[0][0])} ${cc(a.y[1][0])}, parts ${a.w1[0][0]} ${a.w1[1][0]}, challenge ${cc(a.c[0])}, ` + `answer ${cc(a.z[0][0])} ${cc(a.z[1][0])}, after ${out.attempts} ${out.attempts === 1 ? 'try' : 'tries'}.`;
     },
   },
 };
@@ -325,8 +491,8 @@ export const mldsaReject: Scene<RejectStep> = {
       els.push(txt('lab-reason', 12, 102, 'reason'), txt('reason', 160, 102, s.reason!, ok ? 'ok' : 'fail', 'reason', LABEL));
       els.push(txt('outcome', 330, 102, ok ? 'kept' : 'thrown away', ok ? 'ok' : 'fail', undefined, LABEL));
       const role: Role = ok ? 'public' : 'fail';
-      els.push({ key: 'z-dot-0', tag: 'circle', role, x: X(s.z0!), y: LINE_Y, a: { r: 7 } }, txt('z-label-0', X(s.z0!), LINE_Y - 14, 'answer 1', 'plain', undefined, 13, 'middle'));
-      els.push({ key: 'z-dot-1', tag: 'circle', role, x: X(s.z1!), y: LINE_Y, a: { r: 7 } }, txt('z-label-1', X(s.z1!), LINE_Y - 28, 'answer 2', 'plain', undefined, 13, 'middle'));
+      els.push({ key: 'z-dot-0', tag: 'circle', role, x: X(s.z0!), y: LINE_Y, a: { r: 7 } }, txt('z-label-0', X(s.z0!), LINE_Y - 20, 'answer 1', 'plain', undefined, 13, 'middle'));
+      els.push({ key: 'z-dot-1', tag: 'circle', role, x: X(s.z1!), y: LINE_Y, a: { r: 7 } }, txt('z-label-1', X(s.z1!), LINE_Y - 36, 'answer 2', 'plain', undefined, 13, 'middle'));
     }
     // The line from -axis to axis, the limit band drawn as a rule (plain), and the numbers that mark its ends.
     els.push({ key: 'band', tag: 'rect', role: 'plain', x: X(-s.limit), y: LINE_Y - 14, a: { width: X(s.limit) - X(-s.limit), height: 28, 'fill-opacity': 0.15 } });
@@ -383,10 +549,10 @@ export const mldsaReject: Scene<RejectStep> = {
 
 const GOOD = verifyDetail(ML, KEY.pk, enc(MSG), SIG.sig);
 const BAD = verifyDetail(ML, KEY.pk, enc(MSG_CHANGED), SIG.sig);
-const VDIAL: Dial = { cx: 356, cy: 258, r: 44 };
 
-interface VerifyStep {
-  kind: 'start' | 'rebuild' | 'compare' | 'tamper';
+interface VerifyStep extends ClockFields {
+  kind: 'start' | 'challenge' | 'multiply' | 'subtract' | 'part' | 'fingerprint' | 'compare' | 'tamper' | 'reject';
+  msg: string;
   a00: number;
   a01: number;
   a10: number;
@@ -395,20 +561,30 @@ interface VerifyStep {
   t1: number;
   z0: number;
   z1: number;
-  c: number;
-  fp0: number;
-  fp1: number;
-  fp2: number;
-  rowNo: number | null;
-  back: number | null;
-  part: number | null;
+  /** The first three bytes of the fingerprint in the signature, and all of it in hexadecimal. */
+  fp: number[];
+  fpHex: string;
+  c: number | null;
   back0: number | null;
   back1: number | null;
-  again0: number | null;
-  again1: number | null;
-  again2: number | null;
-  ok: boolean | null;
-  msg: string | null;
+  part0: number | null;
+  part1: number | null;
+  /** The checker's own fingerprint of the message and the parts: first three bytes, and all of it. */
+  again: number[] | null;
+  againHex: string | null;
+  rowNo: number | null;
+  term: number | null;
+  /** This step's public number, the number it is multiplied by, and their plain product. */
+  grid: number | null;
+  mine: number | null;
+  product: number | null;
+  from: number;
+  by: number;
+  size: number;
+  total: number;
+  part: number | null;
+  partFrom: number | null;
+  partTo: number | null;
   outcome: string | null;
 }
 
@@ -417,34 +593,44 @@ export const mldsaVerify: Scene<VerifyStep> = {
   title: 'Checking with public numbers only',
   intro: ['mldsa.verify.rebuild', 'mldsa.verify.tamper'],
   notes: ['mldsa.note.small', 'mldsa.note.guess', 'mldsa.note.round'],
-  view: [460, 345],
+  view: [W, 822],
   trace() {
-    if (!GOOD.ok || !GOOD.approx || !GOOD.w1 || !GOOD.again || BAD.ok || !BAD.again) throw new Error('the good signature must verify and the changed one must not');
-    if (cc(GOOD.c![0]) !== cc(LAST.c[0])) throw new Error('the checker challenge must be the signer challenge');
+    if (!GOOD.ok || !GOOD.approx || !GOOD.w1 || !GOOD.again || !GOOD.c || !GOOD.z) throw new Error('the signature must verify');
+    if (BAD.ok || !BAD.again || !BAD.w1) throw new Error('the changed message must not verify');
+    const z = GOOD.z;
+    if (z.some((p, i) => p[0] !== SIG.z[i][0])) throw new Error('the answer read from the signature is not the signed answer');
+    const c = GOOD.c;
+    if (c.some((x, i) => x !== LAST.c[i])) throw new Error('the checker challenge must be the signer challenge');
     const state: VerifyStep = {
+      ...CLOCK_FIELDS,
       kind: 'start',
+      msg: MSG,
       a00: KEY.A[0][0][0],
       a01: KEY.A[0][1][0],
       a10: KEY.A[1][0][0],
       a11: KEY.A[1][1][0],
       t0: KEY.t1[0][0],
       t1: KEY.t1[1][0],
-      z0: cc(SIG.z[0][0]),
-      z1: cc(SIG.z[1][0]),
-      c: cc(GOOD.c![0]),
-      fp0: SIG.ctilde[0],
-      fp1: SIG.ctilde[1],
-      fp2: SIG.ctilde[2],
-      rowNo: null,
-      back: null,
-      part: null,
+      z0: cc(z[0][0]),
+      z1: cc(z[1][0]),
+      fp: Array.from(SIG.ctilde.slice(0, 3)),
+      fpHex: hex(SIG.ctilde),
+      c: null,
       back0: null,
       back1: null,
-      again0: null,
-      again1: null,
-      again2: null,
-      ok: null,
-      msg: null,
+      part0: null,
+      part1: null,
+      again: null,
+      againHex: null,
+      rowNo: null,
+      term: null,
+      grid: null,
+      mine: null,
+      product: null,
+      ...moved(0, 0),
+      part: null,
+      partFrom: null,
+      partTo: null,
       outcome: null,
     };
     const steps: VerifyStep[] = [];
@@ -452,75 +638,129 @@ export const mldsaVerify: Scene<VerifyStep> = {
       Object.assign(state, patch);
       steps.push({ ...state });
     };
+    const none = { grid: null, mine: null, product: null, term: null, part: null, partFrom: null, partTo: null };
     snap({});
-    const backs: number[] = [];
+    snap({ kind: 'challenge', c: cc(c[0]) });
+    // Rebuild each row: grid times answer, added round the clock, then take away challenge times total.
     for (let r = 0; r < 2; r++) {
-      const back = GOOD.approx[r][0];
-      const expect = modq(KEY.A[r][0][0] * SIG.z[0][0] + KEY.A[r][1][0] * SIG.z[1][0] - SIG.c[0] * KEY.t1[r][0]);
-      if (back !== expect) throw new Error(`row ${r}: rebuilt ${back} is not ${expect}`);
-      const part = GOOD.w1[r][0];
-      if (part !== LAST.w1[r][0]) throw new Error(`row ${r}: part ${part} is not the signer's ${LAST.w1[r][0]}`);
-      backs.push(back);
-      snap({ kind: 'rebuild', rowNo: r + 1, back, part, back0: backs[0] ?? null, back1: backs[1] ?? null });
+      let total = 0;
+      for (let j = 0; j < 2; j++) {
+        const m = moved(total, add(ML, [total], mul(ML, KEY.A[r][j], z[j]))[0]);
+        total = m.total;
+        snap({ ...none, ...m, kind: 'multiply', rowNo: r + 1, term: j, grid: KEY.A[r][j][0], mine: cc(z[j][0]), product: KEY.A[r][j][0] * cc(z[j][0]) });
+      }
+      const m = moved(total, sub(ML, [total], mul(ML, c, KEY.t1[r]))[0]);
+      total = m.total;
+      if (total !== GOOD.approx[r][0]) throw new Error(`row ${r + 1}: rebuilt ${total} is not the checker's ${GOOD.approx[r][0]}`);
+      snap({ ...none, ...m, kind: 'subtract', rowNo: r + 1, term: 2, grid: KEY.t1[r][0], mine: cc(c[0]), product: cc(c[0]) * KEY.t1[r][0], [r ? 'back1' : 'back0']: total });
+      const part = highBits(ML, total);
+      if (part !== GOOD.w1[r][0] || part !== LAST.w1[r][0]) throw new Error(`row ${r + 1}: part ${part} is not the signer's ${LAST.w1[r][0]}`);
+      const p = sectorOf(total);
+      snap({ ...none, ...moved(total, total), kind: 'part', part, partFrom: p.from, partTo: p.to, [r ? 'part1' : 'part0']: part });
     }
-    const again = Array.from(GOOD.again.slice(0, 3));
-    snap({ kind: 'compare', again0: again[0], again1: again[1], again2: again[2], ok: true, msg: MSG, outcome: 'signature valid' });
-    const bagain = Array.from(BAD.again.slice(0, 3));
-    if (bagain.every((x, i) => x === SIG.ctilde[i])) throw new Error('the changed message must give another fingerprint');
-    snap({ kind: 'tamper', again0: bagain[0], again1: bagain[1], again2: bagain[2], ok: false, msg: MSG_CHANGED, outcome: 'signature rejected' });
+    if (GOOD.again.some((b, i) => b !== SIG.ctilde[i])) throw new Error('the checker fingerprint must equal the signed one');
+    snap({ ...none, kind: 'fingerprint', rowNo: null, again: Array.from(GOOD.again.slice(0, 3)), againHex: hex(GOOD.again) });
+    snap({ kind: 'compare', outcome: 'valid' });
+    // A changed message: the same parts go in, but another fingerprint comes out.
+    if (BAD.w1.some((p, r) => p[0] !== GOOD.w1![r][0])) throw new Error('the changed message must give the same parts');
+    if (BAD.again.every((b, i) => b === SIG.ctilde[i])) throw new Error('the changed message must give another fingerprint');
+    snap({ kind: 'tamper', msg: MSG_CHANGED, again: Array.from(BAD.again.slice(0, 3)), againHex: hex(BAD.again), outcome: null });
+    snap({ kind: 'reject', outcome: 'rejected' });
     return steps;
   },
-  draw(s) {
+  draw(s, i, all) {
+    const c = CLOCK;
     const els: El[] = [
-      txt('lab-grid', 12, 22, 'public grid'),
-      txt('a00', 186, 22, s.a00, 'public', 'a00', VALUE),
-      txt('a01', 222, 22, s.a01, 'public', 'a01', VALUE),
-      txt('a10', 186, 46, s.a10, 'public', 'a10', VALUE),
-      txt('a11', 222, 46, s.a11, 'public', 'a11', VALUE),
-      txt('lab-totals', 12, 70, 'totals'),
-      txt('t0', 186, 70, s.t0, 'public', 't0', VALUE),
-      txt('t1', 222, 70, s.t1, 'public', 't1', VALUE),
-      txt('lab-answer', 12, 94, 'answer'),
-      txt('z0', 186, 94, s.z0, 'public', 'z0', VALUE),
-      txt('z1', 222, 94, s.z1, 'public', 'z1', VALUE),
-      txt('lab-challenge', 12, 118, 'challenge'),
-      txt('c', 186, 118, s.c, 'plain', 'c', VALUE),
-      txt('lab-signed', 12, 142, 'signed fingerprint'),
-      txt('fp0', 186, 142, s.fp0, 'public', 'fp0', VALUE),
-      txt('fp1', 222, 142, s.fp1, 'public', 'fp1', VALUE),
-      txt('fp2', 258, 142, s.fp2, 'public', 'fp2', VALUE),
+      txt('lab-msg', 12, 26, 'message'),
+      txt('msg', COL[0], 26, s.msg, 'message', 'msg', VALUE),
+      txt('lab-grid', 12, 54, 'grid: a public table,'),
+      txt('lab-grid2', 12, 76, 'in the public key'),
+      txt('a00', COL[0], 54, s.a00, 'public', 'a00', VALUE),
+      txt('a01', COL[1], 54, s.a01, 'public', 'a01', VALUE),
+      txt('a10', COL[0], 76, s.a10, 'public', 'a10', VALUE),
+      txt('a11', COL[1], 76, s.a11, 'public', 'a11', VALUE),
+      txt('lab-totals', 12, 100, 'totals, in the public key'),
+      txt('t0', COL[0], 100, s.t0, 'public', 't0', VALUE),
+      txt('t1', COL[1], 100, s.t1, 'public', 't1', VALUE),
+      txt('head-sent', 12, 132, 'Received, the signature:', 'plain', undefined, HEAD),
+      txt('lab-fp', 12, 156, 'fingerprint, starts'),
+      ...s.fp.map((b, j) => txt(`fp${j}`, COL[j], 156, b, 'public', `fp.${j}`, VALUE)),
+      txt('lab-z', 12, 180, 'answer'),
+      txt('z0', COL[0], 180, s.z0, 'public', 'z0', VALUE),
+      txt('z1', COL[1], 180, s.z1, 'public', 'z1', VALUE),
+      txt('head-own', 12, 212, "The checker's own working:", 'plain', undefined, HEAD),
+      txt('lab-c', 12, 236, 'challenge'),
+      txt('lab-back', 12, 260, 'rebuilt commitment'),
+      ...line('lab-part', 12, 284, LABEL, [['part, one of'], [s.nParts, 'plain', 'nParts']]),
+      txt('lab-again', 12, 308, 'its fingerprint, starts'),
+      ...dial(c, s),
     ];
-    if (s.again0 !== null) {
-      // The checked fingerprint is the checker's own working until the final comparison.
-      const role: Role = s.kind === 'compare' ? 'ok' : s.kind === 'tamper' ? 'fail' : 'plain';
-      els.push(
-        txt('lab-checked', 12, 166, 'checked fingerprint'),
-        txt('again0', 186, 166, s.again0, role, 'again0', VALUE),
-        txt('again1', 222, 166, s.again1!, role, 'again1', VALUE),
-        txt('again2', 258, 166, s.again2!, role, 'again2', VALUE),
-      );
+    if (s.c !== null) els.push(txt('c', COL[0], 236, s.c, 'plain', 'c', VALUE));
+    if (s.back0 !== null) els.push(txt('back0', COL[0], 260, s.back0, 'plain', 'back0', VALUE));
+    if (s.back1 !== null) els.push(txt('back1', COL[1], 260, s.back1, 'plain', 'back1', VALUE));
+    if (s.part0 !== null) els.push(txt('part0', COL[0], 284, s.part0, 'plain', 'part0', VALUE));
+    if (s.part1 !== null) els.push(txt('part1', COL[1], 284, s.part1, 'plain', 'part1', VALUE));
+    // The checker's fingerprint is its own working until it is compared: only then does it take an outcome colour.
+    const verdict: Role = s.kind === 'compare' ? 'ok' : s.kind === 'reject' ? 'fail' : 'plain';
+    if (s.again !== null) s.again.forEach((b, j) => els.push(txt(`again${j}`, COL[j], 308, b, verdict, `again.${j}`, VALUE)));
+    for (const [j, part] of [s.part0, s.part1].entries()) if (part !== null) els.push(zone(c, `zone-${j}`, s.sectors.find((p) => p.part === part)!));
+    const bytes = (key: 'fp' | 'again', role: Role): Piece[] => s[key]!.map((b, j): Piece => [b, role, `${key}.${j}`]);
+
+    if (s.kind === 'start') els.push(...line('did', 12, DID[0], BIG, [['each row starts at'], [s.total, 'plain', 'total']]));
+    if (s.kind === 'challenge') {
+      els.push(focus('focus-a', COL[0], 236, width(s.c)));
+      els.push(...line('did', 12, DID[0], BIG, [['fingerprint'], ...bytes('fp', 'public')]));
+      els.push(...line('went', 12, DID[1], BIG, [['gives challenge'], [s.c!, 'plain', 'c']]));
     }
-    if (s.outcome !== null) els.push(txt('outcome', 12, 192, s.outcome, s.ok ? 'ok' : 'fail', 'outcome', LABEL));
-    if (s.kind === 'rebuild') {
-      els.push(txt('lab-row', 12, 218, 'row'), txt('rowNo', 120, 218, s.rowNo!, 'plain', 'rowNo', VALUE));
-      els.push(txt('lab-back', 12, 244, 'rebuilt'), txt('back', 120, 244, s.back!, 'plain', 'back', VALUE));
-      els.push(txt('lab-part', 12, 270, 'part'), txt('part', 120, 270, s.part!, 'plain', 'part', VALUE));
+    if (s.kind === 'multiply') {
+      const r = s.rowNo! - 1;
+      els.push(focus('focus-a', COL[s.term!], [54, 76][r], width(s.grid)), focus('focus-b', COL[s.term!], 180, width(s.mine)));
+      els.push(...line('did', 12, DID[0], BIG, [[`row ${s.rowNo}:`], [s.grid!, 'public', 'grid'], ['times answer'], [s.mine!, 'public', 'mine'], ['is'], [s.product!, 'plain', 'product']]));
+      els.push(...moveLine(DID[1], s));
+      els.push(realLine('real-0', 0, `${s.grid}·${s.mine} = ${s.product}, running total ${s.total} (mod ${s.q})`));
     }
-    if (s.msg !== null) els.push(txt('lab-msg', 12, 300, 'message'), txt('msg', 120, 300, s.msg, 'message', 'msg', VALUE));
-    els.push(...dial(VDIAL));
-    if (s.back0 !== null) els.push(dotAt('back-dot-0', VDIAL, s.back0, 'plain'));
-    if (s.back1 !== null) els.push(dotAt('back-dot-1', VDIAL, s.back1, 'plain'));
-    if (s.kind === 'rebuild') {
-      const [x, y] = at(VDIAL, s.back!);
-      els.push({ key: 'cursor', tag: 'circle', role: 'plain', x, y, a: { r: 11, 'fill-opacity': 0 } });
+    if (s.kind === 'subtract') {
+      els.push(focus('focus-a', COL[s.rowNo! - 1], 100, width(s.grid)), focus('focus-b', COL[0], 236, width(s.mine)));
+      els.push(...line('did', 12, DID[0], BIG, [['take away'], [s.mine!, 'plain', 'mine'], ['times total'], [s.grid!, 'public', 'grid']]));
+      els.push(...moveLine(DID[1], s));
+      els.push(realLine('real-0', 0, `w′ = A·z − c·t = ${s.total} (mod ${s.q})`));
     }
+    if (s.kind === 'part') {
+      els.push(focus('focus-a', COL[s.rowNo! - 1], 284, width(s.part)));
+      els.push(...line('did', 12, DID[0], BIG, [['rebuilt'], [s.total, 'plain', 'total'], ['is in part'], [s.part!, 'plain', 'part']]));
+      els.push(...line('went', 12, DID[1], BIG, [['part'], [s.part!, 'plain', 'part'], ['runs from'], [s.partFrom!, 'plain', 'partFrom'], ['to'], [s.partTo!, 'plain', 'partTo']]));
+      els.push(realLine('real-0', 0, `HighBits(${s.total}) = ${s.part}`));
+    }
+    if (s.kind === 'fingerprint' || s.kind === 'tamper') {
+      els.push(...line('did', 12, DID[0], BIG, [['fingerprint of'], [s.msg, 'message', 'msg'], ['and parts'], [s.part0!, 'plain', 'part0'], [s.part1!, 'plain', 'part1']]));
+      els.push(...line('went', 12, DID[1], BIG, [['starts'], ...bytes('again', 'plain')]));
+      els.push(realLine('real-0', 0, `c̃′ = ${s.againHex!.slice(0, 32)}`), realLine('real-1', 1, `      ${s.againHex!.slice(32)}`));
+    }
+    if (s.kind === 'compare' || s.kind === 'reject') {
+      els.push({ key: 'focus-a', tag: 'rect', role: 'plain', x: COL[0] - 5, y: 156 - VALUE, a: { width: COL[2] - COL[0] + 3 * VALUE * MONO + 10, height: VALUE + 8 } });
+      els.push({ key: 'focus-b', tag: 'rect', role: 'plain', x: COL[0] - 5, y: 308 - VALUE, a: { width: COL[2] - COL[0] + 3 * VALUE * MONO + 10, height: VALUE + 8 } });
+      els.push(...line('did', 12, DID[0], BIG, [['signed: '], ...bytes('fp', 'public')]));
+      els.push(...line('went', 12, DID[1], BIG, [['checker:'], ...bytes('again', verdict), [s.kind === 'compare' ? 'match,' : 'no match,'], [s.outcome!, verdict, 'outcome']]));
+      els.push(realLine('real-0', 0, `signed c̃ = ${s.fpHex.slice(0, 32)}`), realLine('real-1', 1, `           ${s.fpHex.slice(32)}`));
+    }
+
+    const words: Piece[] = s.kind === 'start' || s.kind === 'challenge' ? [] : s.kind === 'multiply' ? [[`row ${s.rowNo} so far`, 'plain']] : [['rebuilt', 'plain']];
+    const sameRow = all.slice(0, i).filter((t) => (t.kind === 'multiply' || t.kind === 'subtract') && t.rowNo === s.rowNo);
+    if (s.kind === 'multiply' || s.kind === 'subtract') els.push(...trail(c, sameRow), ...move(c, s, 'plain'));
+    if (s.kind === 'part') els.push(...trail(c, sameRow));
+    els.push(...hand(c, s.total, 'cursor-hand', 'plain', words));
     return els;
   },
   caption(s) {
-    if (s.kind === 'start') return `The checker has public numbers only. From the signed fingerprint it works out` + ` the challenge, ${s.c}.`;
-    if (s.kind === 'rebuild') return `Row ${s.rowNo}: grid times answer, minus challenge times totals, is ${s.back}. ` + `That is the rebuilt commitment, in part ${s.part}.`;
-    if (s.kind === 'compare') return `The checked fingerprint starts ${s.again0} ${s.again1} ${s.again2}, the same as signed. Valid.`;
-    return `Change ${MSG} to ${s.msg}: the checked fingerprint starts ${s.again0} ${s.again1} ${s.again2} instead. Rejected.`;
+    if (s.kind === 'start') return 'The checker has public things only: the key, the message and the signature.';
+    if (s.kind === 'challenge') return `The signed fingerprint gives the challenge, ${s.c}, the same way it did for the signer.`;
+    if (s.kind === 'multiply') return `Row ${s.rowNo}: grid ${s.grid} times answer ${s.mine} is ${s.product}, a move of ${s.size} ${way(s.by)}.`;
+    if (s.kind === 'subtract') return `Take away challenge ${s.mine} times total ${s.grid}: the hand goes to ${s.total}.`;
+    if (s.kind === 'part') return `Rebuilt ${s.total} falls in part ${s.part}, the part the signer's commitment was in.`;
+    if (s.kind === 'fingerprint') return `The checker fingerprints the message and parts ${s.part0} and ${s.part1} itself.`;
+    if (s.kind === 'compare') return 'It is the fingerprint in the signature, so the signature is valid.';
+    if (s.kind === 'tamper') return `Change the message to ${s.msg}: the same parts give another fingerprint.`;
+    return 'It is not the fingerprint in the signature, so the signature is rejected.';
   },
   check: {
     label: 'Check the message',
@@ -627,7 +867,7 @@ export const slhChains: Scene<ChainStep> = {
           const k = s.kind === 'reveal' && r === s.i && isSent ? 'shown' : `chains.${r}.${c}`;
           els.push(txt(`val-${r}-${c}`, COL_X[c], y - 10, row[c], role, k, LABEL, 'middle'));
         }
-        if (isSent) els.push(txt(`sent-${r}-${c}`, COL_X[c], y + 14, 'sent', 'public', undefined, 12, 'middle'));
+        if (isSent) els.push(txt(`sent-${r}-${c}`, COL_X[c], y + 16, 'sent', 'public', undefined, 11, 'middle'));
       });
     });
     if (s.fp !== null) els.push(txt('lab-fp', 14, 314, 'fingerprint'), txt('fp', 150, 314, s.fp, 'plain', 'fp', VALUE));
@@ -745,7 +985,7 @@ export const slhTree: Scene<TreeStep> = {
       els.push(txt(`leaf-val-${i}`, TREE_LEAF_X[i], TREE_LEAF_Y + 26, v, role, `leaves.${i}`, LABEL, 'middle'));
     });
     els.push(txt('lab-leaves', 12, 262, "one-time public keys (key maker's working)", 'plain', undefined, HEAD));
-    if (s.leafNo !== null) els.push({ key: 'cursor-leaf', tag: 'circle', role: 'plain', x: TREE_LEAF_X[LEAF], y: TREE_LEAF_Y, a: { r: 15, 'fill-opacity': 0 } }, txt('lab-used', TREE_LEAF_X[LEAF], TREE_LEAF_Y - 24, 'one-time key used', 'plain', undefined, LABEL, 'middle'));
+    if (s.leafNo !== null) els.push({ key: 'cursor-leaf', tag: 'circle', role: 'plain', x: TREE_LEAF_X[LEAF], y: TREE_LEAF_Y, a: { r: 15, 'fill-opacity': 0 } }, txt('lab-used', TREE_LEAF_X[LEAF] + 20, TREE_LEAF_Y + 5, 'key used', 'plain', undefined, LABEL));
     if (s.pairs) {
       els.push(txt('lab-pairs', 12, 150, 'pairs', 'plain'));
       s.pairs.forEach((v, i) => {
