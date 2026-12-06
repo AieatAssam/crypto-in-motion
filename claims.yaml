@@ -673,7 +673,7 @@
   pointer: tests/randomness.test.ts
 
 - id: rand.repeat.fix
-  text: A later standard, RFC 6979, removes the random number from ECDSA signing. The count is computed from the private key and the message instead, so two different messages almost certainly get different counts.
+  text: A later specification, RFC 6979, removes the random number from ECDSA signing. The count is computed from the private key and the message instead, so two different messages almost certainly get different counts.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc6979#section-3
 
@@ -956,7 +956,7 @@
   pointer: tests/signatures.test.ts
 
 - id: sig.ed.ecdsa
-  text: ECDSA can make its count the same way. A later standard, RFC 6979, derives it from the private key and the message, and our P-256 code reproduces its published examples.
+  text: ECDSA can make its count the same way. A later specification, RFC 6979, derives it from the private key and the message, and our P-256 code reproduces its published examples.
   evidence: test
   pointer: tests/signatures.test.ts
 
