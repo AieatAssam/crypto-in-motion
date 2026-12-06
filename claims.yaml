@@ -56,3 +56,53 @@
   text: Real attacks are much faster than trying widths. The best public method, the number field sieve, factored a 240-digit number in 2019. That is still far short of 617 digits.
   evidence: citation
   pointer: https://eprint.iacr.org/2020/697
+
+- id: scrambling.moment
+  text: Both sides now hold the same secret key. Everything after this point, including the page itself, is scrambled with it. A common choice of scrambler is AES.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#appendix-B.4
+
+- id: aes.block.bits
+  text: AES works on sixteen bytes at a time. Each byte is eight switches that are on or off, drawn here as filled or empty squares. Nothing in this chapter is shrunk. This is the real size.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: aes.key.flip
+  text: Mixing in the key means flipping every switch of the block where the key has a switch on. Doing the same flip again undoes it, so whoever holds the key can reverse this step.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: aes.swap.table
+  text: Each byte is swapped for another using one fixed table of 256 entries. The table is public and the same for everyone. It is built from a rule, not picked by hand.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: aes.swap.why
+  text: Without the swap, the other steps follow a simple pattern. Combine three inputs and the outputs combine the same way. The swap breaks that pattern.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: aes.move.rows
+  text: Each row slides left. The second row moves one place, the third two, the fourth three. The first row stays.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: aes.move.columns
+  text: Then each column is replaced by four new bytes, each computed from all four old ones. After one round a change in one byte has reached a whole column. After two rounds it has reached all sixteen bytes.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: aes.rounds.count
+  text: AES repeats these four steps ten times for a 128-bit key and fourteen times for a 256-bit key, with a different round key each time.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: aes.rounds.avalanche
+  text: Flip one switch of the input and run both blocks side by side. Over {bench:aes.avalanche.runs} runs the outputs differed in {bench:aes.avalanche.mean} of 128 switches on average. That is about half, as if the two outputs had nothing to do with each other.
+  evidence: measurement
+  pointer: scripts/bench.ts
+
+- id: aes.rounds.attack
+  text: The best public attack on the full 128-bit version is about four times faster than trying every key.
+  evidence: citation
+  pointer: https://eprint.iacr.org/2011/449
