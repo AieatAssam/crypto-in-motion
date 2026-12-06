@@ -42,6 +42,7 @@ export interface Scene<S = any> {
 export const lite = typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4;
 
 const NS = 'http://www.w3.org/2000/svg';
+const SIZED = new Set(['width', 'height', 'r']);
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, string> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = Object.assign(document.createElement(tag), props);
@@ -62,7 +63,8 @@ function reconcile(svg: SVGSVGElement, els: El[]) {
     old.delete(e.key);
     n.setAttribute('class', (e.role ?? 'plain') + (e.real ? ' real' : ''));
     n.style.transform = `translate(${e.x ?? 0}px, ${e.y ?? 0}px)`;
-    for (const [k, v] of Object.entries(e.a ?? {})) n.setAttribute(k, String(v));
+    // Sizes go through CSS so that a change of size is a transition, like a change of place.
+    for (const [k, v] of Object.entries(e.a ?? {})) SIZED.has(k) ? n.style.setProperty(k, `${v}px`) : n.setAttribute(k, String(v));
     if (e.text !== undefined) n.textContent = String(e.text);
     for (const [attr, v] of [['data-k', e.k], ['data-n', e.n]] as const) v ? n.setAttribute(attr, v) : n.removeAttribute(attr);
   }

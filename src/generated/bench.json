@@ -7,5 +7,12 @@
   "rsa.tried.12": "400,008",
   "rsa.tried.growth": 10,
   "rsa.tried.realDigits": 617,
-  "rsa.tried.realZeros": 308
+  "rsa.tried.realZeros": 308,
+  "aes.avalanche.runs": "2,000",
+  "aes.avalanche.mean": "63.7",
+  "dh.tries.2": "34",
+  "dh.tries.3": "334",
+  "dh.tries.4": "3,334",
+  "dh.tries.5": "33,346",
+  "dh.tries.6": "333,338"
 }

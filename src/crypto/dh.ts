@@ -63,3 +63,14 @@ export function points(C: Curve): [bigint, bigint][] {
   for (let u = 0n; u < C.p; u++) for (let v = 0n; v < C.p; v++) if ((v * v) % C.p === (u * u * u + C.a * u * u + u) % C.p) out.push([u, v]);
   return out;
 }
+
+/** The small curve drawn on the page. Like Curve25519, its number of points is 8 times a prime (104 = 8 × 13). */
+export const TOY_CURVE: Curve = { p: 101n, a: 6n, bits: 6 };
+export const TOY_BASE = 3n;
+
+/** What a listener must do: count multiplications from g until the landing point appears. */
+export function listenerTries(g: bigint, landing: bigint, p: bigint): number {
+  let tries = 1;
+  for (let x = g % p; x !== landing; x = (x * g) % p) tries++;
+  return tries;
+}

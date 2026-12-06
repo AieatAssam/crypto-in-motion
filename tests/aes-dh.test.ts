@@ -1,7 +1,7 @@
 import { createCipheriv, createPublicKey, diffieHellman, generateKeyPairSync, getDiffieHellman, randomBytes, createPrivateKey } from 'node:crypto';
 import { expect, test } from 'vitest';
-import { type AesStep, SBOX, decryptBlock, encryptBlock } from '../src/crypto/aes';
-import { type Curve, type LadderStep, X25519_BASE, dhPublic, dhShared, ladder, points, x25519 } from '../src/crypto/dh';
+import { type AesStep, SBOX, addRoundKey, decryptBlock, encryptBlock, expandKey, mixColumns, shiftRows, subBytes } from '../src/crypto/aes';
+import { type Curve, type LadderStep, CURVE25519, TOY_BASE, TOY_CURVE, X25519_BASE, dhPublic, dhShared, ladder, listenerTries, points, x25519 } from '../src/crypto/dh';
 
 const hex = (b: ArrayLike<number>) => Buffer.from(Array.from(b)).toString('hex');
 const un = (h: string) => [...Buffer.from(h, 'hex')];
@@ -46,6 +46,7 @@ test('Diffie-Hellman: toy clock and the full-size 2048-bit group agree with Open
   a.generateKeys();
   b.generateKeys();
   const [p, g] = [big(a.getPrime()), big(a.getGenerator())];
+  expect(p.toString().length).toBe(617);
   expect(dhPublic(g, big(a.getPrivateKey()), p)).toBe(big(a.getPublicKey()));
   expect(dhShared(big(b.getPublicKey()), big(a.getPrivateKey()), p)).toBe(big(a.computeSecret(b.getPublicKey())));
 });
@@ -80,4 +81,56 @@ test('toy curve: the same ladder on a small curve gives both sides the same poin
   expect(steps.at(-1)!.low).toBe(out);
   // Each recorded "low" really is that multiple of the base point.
   for (const s of steps) if (s.lowTimes > 0n && s.low !== null) expect(s.low).toBe(ladder(s.lowTimes, base, toy));
+});
+
+const rnd = () => [...randomBytes(16)];
+const xor = (a: number[], b: number[]) => a.map((v, i) => v ^ b[i]);
+
+test('AES steps: the key flip undoes itself, rows slide by 0, 1, 2 and 3, and the first row stays', () => {
+  const [s, k] = [rnd(), rnd()];
+  expect(addRoundKey(addRoundKey(s, k), k)).toEqual(s);
+  const shifted = shiftRows(s);
+  for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) expect(shifted[row + 4 * col]).toBe(s[row + 4 * ((col + row) % 4)]);
+});
+
+test('AES spread: one changed byte reaches a whole column after one round and all sixteen bytes after two', () => {
+  const round = (s: number[]) => mixColumns(shiftRows(subBytes(s)));
+  for (let i = 0; i < 50; i++) {
+    const a = rnd();
+    const b = [...a];
+    b[i % 16] ^= 1 << (i % 8);
+    const one = xor(round(a), round(b));
+    expect(one.filter((x) => x).length).toBe(4);
+    expect(new Set(one.map((x, j) => (x ? j >> 2 : -1)).filter((c) => c >= 0)).size).toBe(1);
+    expect(xor(round(round(a)), round(round(b))).every((x) => x)).toBe(true);
+  }
+});
+
+test('AES without the swap follows a simple pattern: three inputs combined give the three outputs combined', () => {
+  const keys = expandKey(randomBytes(16));
+  const run = (s: number[], swap: boolean) => keys.slice(1).reduce((st, k) => addRoundKey(mixColumns(shiftRows(swap ? subBytes(st) : st)), k), addRoundKey(s, keys[0]));
+  const [a, b, c] = [rnd(), rnd(), rnd()];
+  const combined = xor(xor(a, b), c);
+  expect(run(combined, false)).toEqual(xor(xor(run(a, false), run(b, false)), run(c, false)));
+  expect(run(combined, true)).not.toEqual(xor(xor(run(a, true), run(b, true)), run(c, true)));
+});
+
+test('real sizes: the Curve25519 clock is a 77-digit number and a secret is 255 on-off choices', () => {
+  expect(CURVE25519.p.toString().length).toBe(77);
+  expect(CURVE25519.bits).toBe(255);
+});
+
+test('toy curve: 104 points counting the one at infinity, base point of full order, one ladder round per secret bit', () => {
+  expect(points(TOY_CURVE).length + 1).toBe(104);
+  const wide = { ...TOY_CURVE, bits: 7 };
+  expect(ladder(104n, TOY_BASE, wide)).toBe(0n);
+  for (const part of [8n, 13n, 52n]) expect(ladder(part, TOY_BASE, wide)).not.toBe(0n);
+  let rounds = 0;
+  ladder(37n, TOY_BASE, TOY_CURVE, () => rounds++);
+  expect(rounds).toBe(TOY_CURVE.bits);
+});
+
+test('a listener finds a toy secret by counting, and the count is the secret', () => {
+  expect(listenerTries(5n, dhPublic(5n, 6n, 23n), 23n)).toBe(6);
+  expect(listenerTries(5n, dhPublic(5n, 15n, 23n), 23n)).toBe(15);
 });

@@ -173,3 +173,18 @@ export const mlkem768 = {
     return same ? g.slice(0, 32) : shake256(cat(z, c), 32);
   },
 };
+
+/** Every random draw one toy run needs, taken from SHAKE-256 of a seed the way the standard draws its own. */
+export function sampleToy(R: Ring, k: number, eta: number, seed: string) {
+  const stream = shake256(new TextEncoder().encode(seed), 4096);
+  let at = 0;
+  const uniform = (): number => {
+    const v = stream[at++] | (stream[at++] << 8);
+    return v < Math.floor(65536 / R.q) * R.q ? v % R.q : uniform();
+  };
+  const flips = (n: number) => bits(stream.slice(at, (at += n))).slice(0, n).reduce((a, b) => a + b, 0);
+  const small = (): Poly => Array.from({ length: R.n }, () => mod(flips(eta) - flips(eta), R.q));
+  const poly = (f: () => number): Poly => Array.from({ length: R.n }, f);
+  const vec = () => range(k).map(small);
+  return { A: range(k).map(() => range(k).map(() => poly(uniform))), s: vec(), e: vec(), r: vec(), e1: vec(), e2: small() };
+}

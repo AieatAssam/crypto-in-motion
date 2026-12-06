@@ -1,0 +1,32 @@
+# Rules for writing a scene
+
+Read first: `README.md` ("How to add a scene"), `DECISIONS.md`, `src/engine/scene.ts`, `src/scenes/rsa.ts` (a reviewed example), `src/style.css` (role classes), `scripts/gate.mjs`, `tests/e2e/trace.spec.ts`.
+
+## Hard rules
+
+- A scene is a plain object of type `Scene`. It never touches the DOM. `draw()` returns `El[]`.
+- Every value drawn comes from `trace()`, and the trace comes from calling the functions in `src/crypto/`. Nothing in `draw()` is hand-typed except layout geometry. If the trace walks an operation one step at a time, assert inside `trace()` that the end result equals what the `src/crypto` function returns, and throw if not.
+- Give each `El` a stable `key` across steps so the engine moves it instead of redrawing it.
+- Tie drawn things to the trace: `k: 'field'` on a text `El` whose text is `String(step.field)`; `n: 'field'` on every `El` of a set whose size equals `step.field`. Dotted paths work (`runs.2.tried`). Trace steps are plain objects; bigint is fine.
+- Colour only through `role`: `plain | secret | public | message | noise | attacker | ok | fail`. Secret values are `secret`. Anything sent or published is `public`. The message being protected is `message`. Random error terms are `noise`. A listener's own working is `attacker`. `ok` and `fail` are outcomes only. Every coloured thing also has a plain-word text label beside it.
+- Prose paragraphs come only from `claims.yaml` by ID (`intro`, `notes`, chapter `moment`). Use the wording you were given exactly.
+- Captions: plain words, each string literal under 16 words, built from trace values. No symbols such as `mod`, `^`, `×`, `≡` outside an `El` with `real: true`. No exclamation marks, no emoji. Titles and labels in sentence case. Nothing from `gate/banned.txt` (this includes "just", "very", "simply", "actually", "really", "of course", "clearly").
+- `check.run` must return a readable sentence for bad input, never throw, and never hang: cap input sizes.
+- Keep every label inside the `view` box; nothing may overlap at any step. The page is 420 px wide on a phone, so keep `view` width at or under 480 and text large enough to read.
+- Do not edit `src/engine/`, `src/crypto/`, `src/style.css`, `src/tokens.css`, `src/main.ts`, `scripts/`, `gate/`, `tests/` or `package.json`. If you think one of them needs to change, stop and say so in your report.
+
+## Acceptance (all must pass)
+
+```
+npm install
+npm run gate
+npm test
+npm run build
+npx playwright install chromium
+npm run e2e
+node scripts/shots.mjs <some temp dir> <your scene id prefix>
+```
+
+Open the screenshots that the last command writes and look at them. Fix anything that overlaps, is cut off, or is too small to read.
+
+Commit on your branch. Do not push or merge. Report: branch, commit, the tail of each command's output, and every deviation from the spec.

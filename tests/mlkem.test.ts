@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
 import { expect, test } from 'vitest';
 import { sha3_256, sha3_512, shake128, shake256 } from '../src/crypto/keccak';
-import { leftoverNoise, mlkem768, pkeDecrypt, pkeEncrypt, pkeKeygen, type Ring } from '../src/crypto/mlkem';
+import { leftoverNoise, centred, mlkem768, pkeDecrypt, pkeEncrypt, pkeKeygen, sampleToy, type Ring } from '../src/crypto/mlkem';
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 
@@ -69,4 +69,35 @@ test('decryption is right while leftover noise is under a quarter turn, and fail
     if (noise > toy.q / 4 + 1) expect(right, `noise ${noise}`).toBe(false);
   }
   expect(seen.size).toBe(2);
+});
+
+test('toy size with drawn randomness: every seed round-trips both bit values, and leftover noise stays under a quarter turn', () => {
+  for (let i = 0; i < 200; i++) {
+    const d = sampleToy(toy, 2, 2, `seed ${i}`);
+    const t = pkeKeygen(toy, d.A, d.s, d.e);
+    expect(Math.abs(leftoverNoise(toy, d.s, d.e, d.r, d.e1, d.e2)[0])).toBeLessThan(toy.q / 4 - 1);
+    for (const bit of [0, 1]) {
+      const { u, v } = pkeEncrypt(toy, d.A, t, d.r, d.e1, d.e2, [bit]);
+      expect(pkeDecrypt(toy, d.s, u, v).m).toEqual([bit]);
+    }
+  }
+});
+
+test('at toy size the secret is easy to find by trying every small list', () => {
+  const d = sampleToy(toy, 2, 2, 'seed 1');
+  const t = pkeKeygen(toy, d.A, d.s, d.e);
+  const fits: number[][] = [];
+  for (let a = -2; a <= 2; a++)
+    for (let b = -2; b <= 2; b++) {
+      const guess = pkeKeygen(toy, d.A, [[a], [b]], [[0], [0]]);
+      if (guess.every((g, i) => Math.abs(centred(g[0] - t[i][0], toy.q)) <= 2)) fits.push([a, b]);
+    }
+  expect(fits).toContainEqual(d.s.map((x) => centred(x[0], toy.q)));
+  expect(fits.length).toBeLessThanOrEqual(25);
+});
+
+test('the real sizes: 256 numbers per slot on a clock of 3329, a 32-byte message and a 32-byte key', () => {
+  const k = mlkem768.keygen(randomBytes(32), randomBytes(32));
+  expect(k.ek.length).toBe(3 * 256 * 12 / 8 + 32);
+  expect(mlkem768.encaps(k.ek, randomBytes(32)).key.length).toBe(32);
 });
