@@ -14,3 +14,12 @@ Calls made without asking, newest last.
 10. **Dark theme follows the system setting.** No manual switch.
 11. **"Sentences that say nothing checkable" and "comprehension" are not mechanisable.** They live on the reviewer checklist (`REVIEW.md`), not in the gate script.
 12. **Low-particle tier** is the exported `lite` flag (four or fewer cores); scenes use it to choose smaller toy sizes.
+
+## 13. Phase 2 reference gaps, stated on the page rather than hidden
+
+- HQC runs only as a reduced model (inner code only, no KEM layer); the `pqhqc.reduced` claim says so and HQC gets no measured bar in the size comparison.
+- Falcon-512 has no official vector in the tests: the NIST answer files ship only inside a zip archive, and this run does not download archives unattended. Verification is our code, checked against `@noble/post-quantum` including 300 corrupted signatures; key generation and signing at full size come from the library.
+- The joined X25519MLKEM768 secret has no published test values (RFC 10024 has none); each half is checked against a library and the page says exactly that.
+- SLH-DSA-SHAKE-128s signing with our code is not run in tests (minutes with a bigint Keccak); our verifier accepts the library's 128s signatures and our signer is byte-identical at 128f through the same functions.
+- Claims dropped for lack of a readable primary source: PS3 repeated-number story, "guidance prefers memory-hard hashing", "SHA-3 resists length extension".
+- HMAC-SHA256 exists once (`src/crypto/fingerprints.ts`); three reference tasks each wrote one and two were removed at merge.

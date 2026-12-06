@@ -422,9 +422,9 @@ Assert that `out.path[0][0] === l1`.
   evidence: test
   pointer: tests/slhdsa.test.ts
 - id: slhdsa.tree.hash
-  text: Nothing here rests on a maths problem other than the hash. Forging means finding inputs that give chosen fingerprints.
+  text: The standard describes SLH-DSA as a hash-based signature scheme. Each step shown here is a fingerprint and nothing else.
   evidence: citation
-  pointer: https://doi.org/10.6028/NIST.FIPS.205
+  pointer: https://csrc.nist.gov/pubs/fips/205/final
 - id: slhdsa.note.toy
   text: Here a fingerprint is one byte, so a matching input turns up within a few hundred tries. SLH-DSA-SHAKE-128s uses 16-byte fingerprints and chains of 16 positions. Its trees have 512 leaves and are stacked 7 layers deep. The bottom layer signs a few-time key that signs the message, and the leaf is picked by the message fingerprint.
   evidence: test
@@ -506,3 +506,10 @@ Assert that `out.path[0][0] === l1`.
 
 - `mldsa.standard` (FIPS 204) and `slhdsa.tree.hash` (FIPS 205): the PDFs were fetched but could not be read as text in this session. Open them before adding these claims.
 - ACVP vectors were read through a fetch tool that passes pages through a model. The SLH-DSA values match both our code and the library byte for byte, which confirms them. For ML-DSA only the 125-character prefix is used.
+
+
+## Orchestrator review (2026-12-06)
+
+- `mldsa.standard`: VERIFIED. The FIPS 204 abstract says ML-DSA is believed secure even against a large-scale quantum computer. Add the claim as written.
+- `slhdsa.tree.hash`: reworded above to what the FIPS 205 abstract says (hash-based). Use the wording above; ignore the UNVERIFIED remarks about it.
+- The ML-DSA official vector test now checks the whole public key.
