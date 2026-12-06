@@ -621,3 +621,77 @@
   text: In TLS, a record whose tag does not match ends the connection.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-5.2
+- id: randomness.moment
+  text: Along the way the browser has picked numbers nobody else should be able to guess, some kept secret for making keys and some sent in the open. TLS requires both kinds to come from a secure random number generator.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#appendix-C.1
+
+- id: rand.drbg.stretch
+  text: A computer gathers a few unpredictable bytes, the seed, and stretches them with a fixed recipe. The one shown is HMAC_DRBG from NIST. It keeps two 32-byte values and makes each new output by fingerprinting one with the other as the key.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.drbg.same
+  text: The recipe adds nothing unpredictable of its own. The same seed gives the same bytes every time. A seed one switch different gives bytes that differ in about half their switches.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.drbg.seed
+  text: So everything rests on the seed. Whoever learns or guesses it can run the same recipe and get every byte the generator will ever give.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.drbg.standard
+  text: Nothing in this scene is reduced. Our code reproduces published test values for this generator, and the RFC 6979 examples, which are built on the same steps.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.repeat.same
+  text: Suppose a signer uses the same per-signature secret count for two different messages. Both signatures then begin with the same first half, which anyone can see.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.repeat.algebra
+  text: Each second half depends on the fingerprint, the private key and that count. Take one signature from the other and the private key drops out, leaving the count. With the count known, the private key follows. All of this is division on a clock, school algebra.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.repeat.full
+  text: We ran the same recovery at full size on P-256, with two signatures that OpenSSL accepts as valid. It returned the private key.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.repeat.fix
+  text: A later standard, RFC 6979, removes the random number from ECDSA signing. The count is computed from the private key and the message instead, so two different messages almost certainly get different counts.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc6979#section-3
+
+- id: rand.clock.setup
+  text: Here a program seeds the same sound generator with nothing but the clock time in seconds. It sends the first 32 bytes in the open, as a handshake does, and turns the next 32 into a P-256 private key.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.clock.search
+  text: A listener who knows the day tries each second from midnight, runs the generator and compares with the bytes sent. A program started at one in the afternoon was found after {bench:rand.clock.tries} tries. The whole day is {bench:rand.clock.dayAll} tries.
+  evidence: measurement
+  pointer: scripts/bench.ts
+
+- id: rand.clock.key
+  text: Once the second is found, the listener reruns the generator and gets the same private key the program made. The generator was sound. The seed was guessable.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.clock.seed
+  text: A seed of 32 unpredictable bytes has a number of possible values 78 digits long. No search like this one can cover it.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.clock.netscape
+  text: In January 1996 Ian Goldberg and David Wagner reported that the Netscape browser seeded its generator from the time of day and two process numbers. With the seconds and the process numbers known, about a million seeds remained, and they reported testing all of them in about 25 seconds.
+  evidence: citation
+  pointer: https://people.eecs.berkeley.edu/~daw/papers/ddj-netscape.html
+
+- id: rand.clock.debian
+  text: In 2008 Debian announced that the random number generator in its OpenSSL package was predictable, because of a change Debian itself had made. It told users to make all affected keys again from scratch.
+  evidence: citation
+  pointer: https://lists.debian.org/debian-security-announce/2008/msg00152.html
