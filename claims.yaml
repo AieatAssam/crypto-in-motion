@@ -192,8 +192,8 @@
 
 - id: mlkem.open.compress
   text: The standard also rounds each number it sends to fewer binary digits, 10 or 4 instead of 12, to save space. That adds a little more error. This picture leaves the rounding out.
-  evidence: test
-  pointer: tests/mlkem.test.ts
+  evidence: citation
+  pointer: https://doi.org/10.6028/NIST.FIPS.203
 
 - id: agree.moment
   text: Your browser and the server have never met, and everything they send can be read on the way. They still need to end up holding the same secret number. Setting that up is the first thing they do.
