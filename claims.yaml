@@ -56,3 +56,48 @@
   text: Real attacks are much faster than trying widths. The best public method, the number field sieve, factored a 240-digit number in 2019. That is still far short of 617 digits.
   evidence: citation
   pointer: https://eprint.iacr.org/2020/697
+
+- id: quantum.moment
+  text: A large enough quantum computer would find loop lengths like the one shown earlier, and with them break RSA and both kinds of key agreement above. A newer standard, ML-KEM, agrees on a secret using a different problem.
+  evidence: citation
+  pointer: https://doi.org/10.6028/NIST.FIPS.203
+
+- id: mlkem.key.mix
+  text: The public key starts as a grid of random numbers on a clock, which anyone can see. The secret is a short list of small numbers. Multiply each row of the grid by the secret, add up, then nudge each total by a small error.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.key.hard
+  text: Without the errors, school algebra would give the secret back from the totals. With two numbers, as here, trying every small secret still finds it at once. The difficulty only appears with hundreds of numbers, and this picture cannot show that.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.size
+  text: The standard does this with 256 numbers at a time in each slot, on a clock with 3329 positions.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.send.half
+  text: To send one on-off choice, the sender builds two things from the public key and small errors of their own. To the second they add nothing for off, or half a turn of the clock for on.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.open.half
+  text: The receiver multiplies the first by the secret and takes it away from the second. What remains is the half turn, or nothing, plus a small leftover of errors. Landing near the bottom of the clock means on. Landing near the top means off.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.open.fail
+  text: If the leftover errors added up to more than about a quarter turn, the answer would come out wrong.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.open.rate
+  text: For the real sizes the standard states the chance of a wrong answer as below one in a number 49 digits long.
+  evidence: citation
+  pointer: https://doi.org/10.6028/NIST.FIPS.203
+
+- id: mlkem.open.key
+  text: The choices sent this way are not the page. They are 256 random choices that both sides then turn into the shared key.
+  evidence: test
+  pointer: tests/mlkem.test.ts
