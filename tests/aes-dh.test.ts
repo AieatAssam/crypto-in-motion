@@ -83,6 +83,30 @@ test('toy curve: the same ladder on a small curve gives both sides the same poin
   for (const s of steps) if (s.lowTimes > 0n && s.low !== null) expect(s.low).toBe(ladder(s.lowTimes, base, toy));
 });
 
+test('toy curve ladder: the second point it carries is always one step further than the first, whatever the bit', () => {
+  for (const k of [37n, 22n, 63n, 1n]) {
+    const steps: LadderStep[] = [];
+    ladder(k, TOY_BASE, TOY_CURVE, (s) => steps.push(s));
+    for (const s of steps) {
+      const want = ladder(s.lowTimes + 1n, TOY_BASE, { ...TOY_CURVE, bits: 7 });
+      expect(s.high ?? 0n).toBe(want);
+    }
+  }
+});
+
+test('AES order of steps: one key mix before round one, ten or fourteen rounds, and no column step in the last', () => {
+  for (const [len, rounds] of [[16, 10], [32, 14]]) {
+    const ops: AesStep[] = [];
+    encryptBlock(randomBytes(len), randomBytes(16), (s) => ops.push(s));
+    expect(ops.slice(0, 2).map((s) => s.op)).toEqual(['start', 'addRoundKey']);
+    expect(Math.max(...ops.map((s) => s.round))).toBe(rounds);
+    for (let r = 1; r <= rounds; r++) {
+      const want = r < rounds ? ['subBytes', 'shiftRows', 'mixColumns', 'addRoundKey'] : ['subBytes', 'shiftRows', 'addRoundKey'];
+      expect(ops.filter((s) => s.round === r).map((s) => s.op)).toEqual(want);
+    }
+  }
+});
+
 const rnd = () => [...randomBytes(16)];
 const xor = (a: number[], b: number[]) => a.map((v, i) => v ^ b[i]);
 

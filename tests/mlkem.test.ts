@@ -96,6 +96,27 @@ test('at toy size the secret is easy to find by trying every small list', () => 
   expect(fits).toContainEqual(d.s.map((x) => centred(x[0], toy.q)));
 });
 
+test('for the seed the page draws, trying every small secret finds exactly one fit, the real secret', () => {
+  const d = sampleToy(toy, 2, 2, 'page 287');
+  const t = pkeKeygen(toy, d.A, d.s, d.e);
+  const fits: number[][] = [];
+  for (let a = -2; a <= 2; a++)
+    for (let b = -2; b <= 2; b++) {
+      const guess = pkeKeygen(toy, d.A, [[a], [b]], [[0], [0]]);
+      if (guess.every((g, i) => Math.abs(centred(g[0] - t[i][0], toy.q)) <= 2)) fits.push([a, b]);
+    }
+  expect(fits).toEqual([d.s.map((x) => centred(x[0], toy.q))]);
+});
+
+test('the real ciphertext rounds each number to 10 or 4 binary digits instead of 12, which the page leaves out', () => {
+  const k = mlkem768.keygen(randomBytes(32), randomBytes(32));
+  const { c } = mlkem768.encaps(k.ek, randomBytes(32));
+  // Three slots of 256 numbers at 10 digits, then one slot of 256 at 4 digits.
+  expect(c.length).toBe(1088);
+  expect(c.length).toBe((3 * 256 * 10) / 8 + (256 * 4) / 8);
+  expect(c.length).toBeLessThan((4 * 256 * 12) / 8);
+});
+
 test('the real sizes: 256 numbers per slot on a clock of 3329, a 32-byte message and a 32-byte key', () => {
   const k = mlkem768.keygen(randomBytes(32), randomBytes(32));
   expect(k.ek.length).toBe(3 * 256 * 12 / 8 + 32);
