@@ -1082,3 +1082,167 @@
   text: Public keys are {bench:pqsign.slhdsa.pk} bytes for {bench:pqsign.slhdsa.name}, {bench:pqsign.mldsa.pk} for {bench:pqsign.mldsa.name}, {bench:pqsign.ed25519.pk} for {bench:pqsign.ed25519.name} and {bench:pqsign.rsa.pk} for the number in an {bench:pqsign.rsa.name} key.
   evidence: measurement
   pointer: scripts/bench/pqsign.ts
+- id: together.order.source
+  text: The recording below is the example connection published in RFC 8448 for checking TLS 1.3 code. Its secret keys are published too, which is why we can show every value.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8448#section-3
+
+- id: together.order.sequence
+  text: The browser speaks first with one message. The server answers with five, and the browser ends the handshake with one more. In this recording the page data flows only after that.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.order.scrambled
+  text: Everything after the server's first reply is scrambled with keys from the key agreement, including the certificate. The server's four scrambled messages travel together in one record of 679 bytes.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.order.sizes
+  text: The browser's first message is 196 bytes and the server's first reply 90 bytes. The certificate is 445 bytes, the signature message 136 bytes, and each closing check 36 bytes.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.order.note
+  text: This example sends a key share for X25519 only, 32 bytes long. Its certificate holds a 1024-bit RSA key, signs itself, and expired on 30 July 2026.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.schedule.tree
+  text: The 32-byte shared secret from the key agreement is stretched into 22 different values. Each direction of each stage gets its own key and starting value, and each side gets its own key for the closing check.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.schedule.label
+  text: Each step is a keyed hash of the value above it, with a label such as "c hs traffic" and a hash of the messages so far written in. A different label gives an unrelated result.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.schedule.stages
+  text: Handshake keys scramble the certificate and the signature. The keys for the page are made from a hash that includes the server's closing check, so they only exist once that check has been sent.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#section-7.1
+
+- id: together.schedule.rfc
+  text: Every value drawn here equals the value printed in RFC 8448. We computed each one again from the shared secret and the messages, and opened every scrambled record of the connection with the keys we got.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.schedule.short
+  text: Each value is drawn by its first 4 bytes. The real secrets are 32 bytes, the keys 16 bytes and the starting values 12 bytes.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.finished.mac
+  text: The server hashes every handshake message so far, 907 bytes here, and computes an HMAC of the hash with a key made from the shared secret. That 32-byte value is its closing check.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.finished.tamper
+  text: We changed each of those 907 bytes in turn, and every change gave a different value.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.finished.abort
+  text: A side whose own value differs from the one it received must end the connection.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#section-4.4.4
+
+- id: together.finished.note
+  text: The picture keeps the check key fixed to show the check by itself. In a real connection a changed early message also changes the handshake keys, so the scrambled messages fail to open before the check is reached.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.finished.key
+  text: Someone who changes a message on the way can hash the changed messages, but cannot make the matching value without the key. In our test a guessed key gave a different value.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.finished.order
+  text: The browser's own check also covers the server's check message, and uses a different key.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.chain.context
+  text: The Signal Double Ratchet, used by chat apps, gives every message its own key. Each key can be deleted once its message is sent or opened.
+  evidence: citation
+  pointer: https://signal.org/docs/specifications/doubleratchet/#symmetric-key-ratchet
+
+- id: together.chain.step
+  text: Each step takes two HMACs of the chain key. With the byte 1 written in it gives this message's key, and with the byte 2 the next chain key. The old chain key is then deleted.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.chain.back
+  text: A thief who copies a chain key can run the chain forward, but going back would mean undoing an HMAC. In our test, 2000 steps forward from a copied key gave none of the earlier message keys.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.chain.order
+  text: Each message carries its number. A message that arrives early is still opened, and the keys for the ones it skipped are kept until they arrive. Each key opens one message and is then deleted.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.chain.vectors
+  text: The specification publishes no official test values. Our version follows its recommended choices and is checked against the properties it states, and its HMAC, HKDF and AES against Node's own.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.reply.dh
+  text: Each reply carries a new X25519 public key. The receiver does a fresh key agreement with it, mixes the result into a root key, and starts new chains in both directions.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.reply.heal
+  text: In our test a thief who copied Alice's whole state could open Bob's next reply. Once Alice made her next key pair, none of the new keys could be made from the copy, because her new private key was never in it.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.reply.limit
+  text: This only locks out a thief who copied the state and then watches. Someone who keeps sitting between the two and swapping in their own keys can keep reading.
+  evidence: citation
+  pointer: https://signal.org/docs/specifications/doubleratchet/#recovery-from-compromise
+
+- id: together.hybrid.forward
+  text: ML-KEM is a key agreement designed to withstand attacks by quantum computers. This scene shows how it is used next to X25519. The chapter after this one shows how it works.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc10024#section-1
+
+- id: together.hybrid.std
+  text: Running X25519 and ML-KEM-768 side by side is called X25519MLKEM768. It was published as RFC 10024 in August 2026 and is marked as recommended for TLS.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc10024#section-7.1
+
+- id: together.hybrid.shares
+  text: The browser sends an ML-KEM-768 public key of 1184 bytes followed by an X25519 public key of 32 bytes, 1216 bytes in all. The server answers with a 1088-byte ML-KEM ciphertext and its own 32-byte X25519 key.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.hybrid.join
+  text: Each side ends with two 32-byte results, the ML-KEM one first. Joined, the 64 bytes go into the key schedule where the X25519 result went before. Changing either half changes every key after it.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.hybrid.either
+  text: The aim is a shared secret that stays safe as long as at least one of the two methods is unbroken.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc9954#section-6
+
+- id: together.hybrid.quantum
+  text: X25519 is the method a large enough quantum computer would break. ML-KEM is designed to withstand one.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc10024#section-1
+
+- id: together.hybrid.half
+  text: In our test, knowing the X25519 half exactly, as a quantum computer could, still left a 32-byte unknown and a different handshake secret.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.hybrid.checked
+  text: There are no official test values for the joined secret. Each half is checked byte for byte against established libraries, and the order and sizes against the standard.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.moment
+  text: Key agreement, the certificate, the signature and the scrambler have each been shown on their own. A TLS 1.3 connection runs them in a fixed order and draws all its keys from the one shared secret.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#section-2
