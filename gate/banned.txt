@@ -1,0 +1,74 @@
+# Banned phrases, one per line, matched case-insensitively on word boundaries
+# in claims.yaml, index.html and string literals under src/.
+# Filler and hype
+revolutionary
+game-changing
+game changer
+cutting-edge
+state-of-the-art
+powerful
+seamless
+seamlessly
+robust
+elegant
+magic
+magical
+unlock
+unleash
+supercharge
+dive in
+deep dive
+delve
+journey of discovery
+world of
+realm of
+in today's
+ever-evolving
+landscape
+at its core
+at the heart of
+the beauty of
+military-grade
+unbreakable
+uncrackable
+bank-level
+# Cliches
+needle in a haystack
+tip of the iceberg
+holy grail
+secret sauce
+under the hood
+rabbit hole
+double-edged sword
+cat and mouse
+arms race
+# Hedging padding
+it is worth noting
+it's worth noting
+it should be noted
+it is important to note
+needless to say
+as you can see
+as we all know
+of course
+obviously
+clearly
+simply put
+in other words
+basically
+essentially
+arguably
+kind of
+sort of
+very
+really
+quite
+actually
+just
+# Empty connectives
+let's
+imagine
+think of it as
+think of it like
+is like a
+padlock

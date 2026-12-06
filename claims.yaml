@@ -1,0 +1,13 @@
+# Every factual statement shown on the site. The site can only render prose that has an entry here.
+# evidence: test | measurement | citation. pointer: a file in this repo, or an https URL to a primary source.
+# Numbers from benchmarks are written {bench:key} and filled from src/generated/bench.json.
+
+- id: journey.intro
+  text: This page follows one page load, from typing a web address to the page appearing, and stops at each piece of cryptography the browser uses on the way.
+  evidence: test
+  pointer: tests/e2e/smoke.spec.ts
+
+- id: journey.toy
+  text: Every picture below is a recording of the real algorithm run on small numbers. Only the size is reduced, and each scene states the real size.
+  evidence: test
+  pointer: tests/e2e/trace.spec.ts

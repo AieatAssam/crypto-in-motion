@@ -1,0 +1,16 @@
+# Decisions
+
+Calls made without asking, newest last.
+
+1. **No framework.** Vanilla TypeScript and SVG. A scene is a plain object; the engine is one file (`src/engine/scene.ts`).
+2. **Scenes are data, not DOM code.** A scene returns a trace (`trace()`) and a list of drawn objects per step (`draw()`). The engine owns the DOM, the scrubber, playback, the live check and transitions. The gate rejects scenes that touch the DOM, which is how "duplicated scene logic belongs in the engine" is enforced.
+3. **Scrubber drives time, not scroll.** The spec allows either. A native `<input type="range">` is keyboard accessible for free and works in both directions. Scroll-jacking was skipped.
+4. **Motion is only a CSS transition between two trace steps.** The gate bans `@keyframes` and `animation`, so nothing can move unless the trace changed. Reduced motion sets the transition time token to zero.
+5. **All prose comes from `claims.yaml`.** The engine can only render a paragraph by claim ID, and the build throws on an unknown ID. That makes "on-page claim without an entry" impossible by construction, and the gate checks it statically as well. Captions under a picture are short templates filled with trace values and are covered by the rendering tests instead.
+6. **Measured numbers are `{bench:key}` placeholders** filled from `src/generated/bench.json`, written by `npm run bench`. The gate rejects digits typed into a measurement claim.
+7. **Rendering proof convention.** Drawn elements carry `data-k` (text equals a trace field) or `data-n` (count of such elements equals a trace field). One generic Playwright test walks every step of every scene.
+8. **`claims.yaml` is compiled to JSON at build time** by a five-line Vite plugin, so the page ships no YAML parser.
+9. **Colour roles also carry a second signal** (solid, hollow, dashed, dotted) defined once in `src/style.css`; a legend sits at the top of the page.
+10. **Dark theme follows the system setting.** No manual switch.
+11. **"Sentences that say nothing checkable" and "comprehension" are not mechanisable.** They live on the reviewer checklist (`REVIEW.md`), not in the gate script.
+12. **Low-particle tier** is the exported `lite` flag (four or fewer cores); scenes use it to choose smaller toy sizes.

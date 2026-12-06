@@ -1,0 +1,19 @@
+# Words allowed to be capitalised mid-heading (proper nouns). Acronyms and words with digits are always allowed.
+Diffie-Hellman
+Diffie
+Hellman
+Shor
+Signal
+Curve25519
+Ed25519
+ChaCha20
+Poly1305
+Merkle
+Keccak
+Rijndael
+Montgomery
+Edwards
+Falcon
+Kyber
+Dilithium
+I

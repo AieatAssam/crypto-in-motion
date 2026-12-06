@@ -1,0 +1,57 @@
+/* The only file allowed to contain raw colour, spacing and type values. */
+:root {
+  --bg: #fbfaf7;
+  --ink: #1c1b19;
+  --muted: #66625b;
+  --line: #d6d2c8;
+
+  /* Semantic roles: one colour each, in every scene. */
+  --c-secret: #a3327f;
+  --c-public: #0b63a8;
+  --c-message: #a86400;
+  --c-noise: #0c7f7a;
+  --c-attacker: #4a4f57;
+  --c-ok: #2a7d38;
+  --c-fail: #c2351a;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 16px;
+  --s4: 24px;
+  --s5: 48px;
+  --s6: 96px;
+
+  --t0: 0.8rem;
+  --t1: 1rem;
+  --t2: 1.25rem;
+  --t3: 1.6rem;
+  --t4: 2.4rem;
+
+  --measure: 42rem;
+  --stroke: 2px;
+  --step: 450ms;
+  --font: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171614;
+    --ink: #ecebe6;
+    --muted: #a09c93;
+    --line: #3a3833;
+    --c-secret: #e07fc0;
+    --c-public: #6db3ea;
+    --c-message: #e6a23c;
+    --c-noise: #4cc9c2;
+    --c-attacker: #aab0ba;
+    --c-ok: #6cc77a;
+    --c-fail: #f0806a;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --step: 0ms;
+  }
+}
