@@ -716,12 +716,12 @@
   pointer: tests/falcon.test.ts
 
 - id: pqfalcon.sign
-  text: To sign, the message is hashed to a position on the clock, which marks a target point. The signer counts how many of each secret step it takes to reach the target, rounds each count to a whole number, and publishes the short difference between the target and the point reached.
+  text: To sign, the message is hashed to a position on the clock, which marks a target point. The signer counts how many of each secret step it takes to reach the target, rounds each count to a whole number, and takes the short difference between the target and the point reached. Only the second number of that difference is sent.
   evidence: test
   pointer: tests/falcon.test.ts
 
 - id: pqfalcon.verify
-  text: Anyone can check a signature with the public key alone. They work out the first number of the difference from the second and h, then confirm the pair is shorter than the limit. Changing the second number by one moves the first by h, and the check fails.
+  text: Anyone can check a signature with the public key alone. They work out the first number of the difference from the second and h, then confirm that the pair's size, each number times itself, added, is within the limit. Changing the second number by one moves the first by h, and the check fails.
   evidence: test
   pointer: tests/falcon.test.ts
 
@@ -786,7 +786,7 @@
   pointer: tests/hqc.test.ts
 
 - id: pqhqc.send
-  text: To send four on-off choices, the sender writes them as a pattern of 8 switches, 4 times over. They build two rows from the public key and a few random switches of their own, and add the second row to the pattern.
+  text: To send four on-off choices, the sender writes them as a pattern of 8 switches, 4 times over. With a few random switches of their own, they build a row u from h, and a row v by adding switches made from s to the pattern.
   evidence: test
   pointer: tests/hqc.test.ts
 
@@ -825,10 +825,15 @@
   evidence: citation
   pointer: https://pqc-hqc.org/doc/hqc_specifications_v5.1.pdf
 
-- id: pqhqc.reduced
-  text: HQC chains two codes, an outer one over bytes and an inner one written several times. This page uses a small inner one only and leaves out the step that turns the choices into a shared key, so it is a reduced model. No full-size HQC runs here.
+- id: pqhqc.chain
+  text: Real HQC chains two codes, an outer one over bytes and an inner one written several times.
   evidence: citation
   pointer: https://pqc-hqc.org/doc/hqc_specifications_v5.1.pdf
+
+- id: pqhqc.reduced
+  text: This page uses one small inner code only, a pattern of 8 switches written 4 times, with no outer code. It leaves out the step that turns the choices into a shared key, so it is a reduced model.
+  evidence: test
+  pointer: tests/hqc.test.ts
 
 - id: pqfamilies.why
   text: NIST wants a backup that rests on different mathematics, so that a weakness found in one family does not leave nothing to switch to.
@@ -836,7 +841,7 @@
   pointer: https://www.nist.gov/news-events/news/2025/03/nist-selects-hqc-fifth-algorithm-post-quantum-encryption
 
 - id: pqfamilies.measured
-  text: Each bar is a size in bytes, measured from keys, ciphertexts and signatures that the code behind this page generates.
+  text: Each bar is a size in bytes, measured by this site's benchmark script. The ML-KEM key and ciphertext come from the code behind this page. The Falcon, ML-DSA and SLH-DSA keys and signatures come from an established library, @noble/post-quantum, and this page's code also checks each Falcon signature. The curve keys and signature come from the crypto module built into Node.js.
   evidence: measurement
   pointer: scripts/bench/pqothers.ts
 
@@ -846,12 +851,12 @@
   pointer: scripts/bench/pqothers.ts
 
 - id: pqfamilies.mlkem
-  text: The security of ML-KEM is tied to the Module Learning with Errors problem, a problem about grids of points.
+  text: The ML-KEM standard relates its security to the Module Learning with Errors problem, and its full title calls it module-lattice-based, that is, built on grids of points.
   evidence: citation
   pointer: https://doi.org/10.6028/NIST.FIPS.203
 
 - id: pqfamilies.mldsa
-  text: ML-DSA is built on module lattices too, as its full name, Module-Lattice-Based Digital Signature Algorithm, says.
+  text: ML-DSA is built on module lattices, grids of points, too, as its full name, Module-Lattice-Based Digital Signature Algorithm, says.
   evidence: citation
   pointer: https://doi.org/10.6028/NIST.FIPS.204
 

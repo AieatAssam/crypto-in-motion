@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import * as hqc from '../src/crypto/hqc';
 import { codeLength, decrypt, encrypt, keygen, leftover, primitivePrimeAbove, qcMul, rmDecode, rmEncode, sampleToy, weight, xor, type Bits, type HqcParams } from '../src/crypto/hqc';
 
 // The toy on the page: rows of 37 switches, a code of 4 message bits written as 8 switches, 4 times over.
@@ -112,4 +113,43 @@ test('at toy size the secret y is found by trying every pair of positions', () =
       if (weight(xor(s, qcMul(h, guess))) === P.w) found.push(guess);
     }
   expect(found).toContainEqual(d.y);
+});
+
+// A row turned round by j places, built without qcMul, so the tests below check qcMul's use rather than reuse it.
+const turn = (a: Bits, j: number) => a.map((_, i) => a[(i - j + a.length) % a.length]);
+const times = (a: Bits, b: Bits) => b.flatMap((bit, j) => (bit ? [turn(a, j)] : [])).reduce(xor, Array(a.length).fill(0));
+
+test('the key: s is x plus a copy of h turned round by each switch on in y', () => {
+  for (let i = 0; i < 50; i++) {
+    const d = sampleToy(P, `key ${i}`);
+    expect(keygen(d.h, d.x, d.y).s).toEqual(xor(d.x, times(d.h, d.y)));
+  }
+});
+
+test('the pattern: for each of the 16 choices it is one block of 8 switches written 4 times', () => {
+  for (let m = 0; m < 16; m++) {
+    const cw = rmEncode(P, msgOf(m));
+    expect(cw.length).toBe(32);
+    for (let c = 1; c < 4; c++) expect(cw.slice(8 * c, 8 * c + 8)).toEqual(cw.slice(0, 8));
+  }
+});
+
+test('the sent rows: u is r1 plus h times r2, and v is the pattern plus s times r2 plus e, cut to the pattern length', () => {
+  for (let i = 0; i < 50; i++) {
+    const d = sampleToy(P, `send ${i}`);
+    const { s } = keygen(d.h, d.x, d.y);
+    const c = encrypt(P, d.h, s, msgOf(i), d.r1, d.r2, d.e);
+    expect(c.codeword).toEqual(rmEncode(P, msgOf(i)));
+    expect(c.u).toEqual(xor(d.r1, times(d.h, d.r2)));
+    expect(c.v).toEqual(xor(c.codeword, xor(times(s, d.r2), d.e).slice(0, 32)));
+  }
+});
+
+test("the model's shape: one inner pattern of 8 switches written 4 times, no outer code, and opening gives the four choices, not a shared key", () => {
+  expect(codeLength(P)).toBe(2 ** P.m * P.mult);
+  const { out } = run('shape', [1, 0, 1, 1]);
+  expect(Object.keys(out).sort()).toEqual(['msg', 'peak', 'received', 'scores', 'sums', 'uy']);
+  expect(out.msg).toEqual([1, 0, 1, 1]);
+  // Everything the module offers: the row arithmetic, the Reed-Muller pattern and HQC-PKE. Nothing derives a shared key.
+  expect(Object.keys(hqc).sort()).toEqual(['codeLength', 'decrypt', 'encrypt', 'keygen', 'leftover', 'primitivePrimeAbove', 'qcMul', 'rmDecode', 'rmEncode', 'sampleToy', 'truncate', 'weight', 'xor']);
 });
