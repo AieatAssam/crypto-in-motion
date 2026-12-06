@@ -1,6 +1,6 @@
 import { falcon512 } from '@noble/post-quantum/falcon.js';
 import { expect, test } from 'vitest';
-import { babai, decodePublicKey, det, FALCON512, falcon512Verify, gridPoints, hashToPoint, reduce2, toyBound, toyKeygen, toySign, verify, type Basis } from '../src/crypto/falcon';
+import { babai, corner, decodePublicKey, det, FALCON512, falcon512Verify, gridPoints, hashToPoint, reduce2, toyBound, toyKeygen, toySign, verify, type Basis } from '../src/crypto/falcon';
 import { centred, type Ring } from '../src/crypto/mlkem';
 
 // Full size: keys and signatures come from @noble/post-quantum (which states it passes the NIST round 3 answer files).
@@ -88,6 +88,28 @@ test('toy: signing every possible hash with the secret rows gives a short pair t
     expect(r.s1).toEqual([s[0]]);
     expect(r.ok, `hash ${c}`).toBe(true);
   }
+});
+
+test('toy: signing counts the target in secret steps, rounds each count, and the signature is target minus the point reached', () => {
+  for (let c = 0; c < Q; c++) {
+    const g = toySign(K.secret, Q, c);
+    expect(g.target).toEqual([centred(c, Q), 0]);
+    // The counts reach the target exactly: num[0] of the first row plus num[1] of the second is det times the target.
+    for (const k of [0, 1]) expect(g.num[0] * K.secret[0][k] + g.num[1] * K.secret[1][k]).toBe(g.det * g.target[k]);
+    expect(g.counts).toEqual([g.num[0] / g.det, g.num[1] / g.det]);
+    // Each count is rounded to the nearest whole number.
+    for (const k of [0, 1]) expect(Math.abs(g.counts[k] - g.z[k])).toBeLessThanOrEqual(0.5);
+    expect(g.point).toEqual([0, 1].map((k) => g.z[0] * K.secret[0][k] + g.z[1] * K.secret[1][k]));
+    expect(g.s).toEqual([g.target[0] - g.point[0], g.target[1] - g.point[1]]);
+    // Only the second number is needed: the checker recovers the first from it.
+    expect(verify(R1, [K.h], [c], [g.s[1]], BOUND).s1).toEqual([g.s[0]]);
+  }
+});
+
+test('toy: the box drawn for the secret rows has its far corner at one of each row added, a grid point', () => {
+  expect(corner(K.secret)).toEqual([11, 8]);
+  const pts = gridPoints(Q, K.h, 50);
+  expect(pts).toContainEqual(corner(K.secret));
 });
 
 test('toy: with the public rows, rounding finds a point on the line s2 = 0, so the signature is the hash itself, rejected for most hashes', () => {

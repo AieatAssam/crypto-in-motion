@@ -37,7 +37,7 @@ Primary sources read for this spec:
 
 ## Test names (for claim pointers)
 
-`tests/falcon.test.ts` (14):
+`tests/falcon.test.ts` (16):
 1. full size: our Falcon-512 verify accepts every library signature, and the pair is inside the bound
 2. full size: a changed message or another key is rejected
 3. full size: our verify agrees with the library on 300 single-bit changes to signatures and keys
@@ -46,14 +46,16 @@ Primary sources read for this spec:
 6. the real sizes: 512 numbers per slot on a clock of 12289, an 897-byte public key, and signatures under 752 bytes
 7. toy: the secret rows and the public rows make the same grid
 8. toy: signing every possible hash with the secret rows gives a short pair that the shared verify accepts
-9. toy: with the public rows, rounding finds a point on the line s2 = 0, so the signature is the hash itself, rejected for most hashes
-10. toy: changing the published s2 by one moves s1 by h and the signature fails
-11. toy: in two dimensions the public number h alone gives a short basis in a few steps, and that basis signs every hash
-12. toy leak: the spread of rounding signatures over all hashes has the shape of the secret rows, not of the public ones
-13. toy: with 97 positions on the clock, different messages share a hash and so a signature
-14. toy: the grid drawn on the page has a point at every whole-number pair with s1 + s2·h = 0
+9. toy: signing counts the target in secret steps, rounds each count, and the signature is target minus the point reached
+10. toy: the box drawn for the secret rows has its far corner at one of each row added, a grid point
+11. toy: with the public rows, rounding finds a point on the line s2 = 0, so the signature is the hash itself, rejected for most hashes
+12. toy: changing the published s2 by one moves s1 by h and the signature fails
+13. toy: in two dimensions the public number h alone gives a short basis in a few steps, and that basis signs every hash
+14. toy leak: the spread of rounding signatures over all hashes has the shape of the secret rows, not of the public ones
+15. toy: with 97 positions on the clock, different messages share a hash and so a signature
+16. toy: the grid drawn on the page has a point at every whole-number pair with s1 + s2·h = 0
 
-`tests/hqc.test.ts` (9):
+`tests/hqc.test.ts` (13):
 1. n follows HQC's rule: 17669, 35851 and 57637 for the three published code lengths, and 37 for the toy's 32
 2. multiplying rows is the same in either order and adds rotated copies
 3. toy: sampled secrets have exactly the stated number of switches on
@@ -63,6 +65,10 @@ Primary sources read for this spec:
 7. the code corrects any 7 flipped switches
 8. too many errors: flipping 9 of the 16 switches where two codewords differ decodes to the wrong message
 9. at toy size the secret y is found by trying every pair of positions
+10. the key: s is x plus a copy of h turned round by each switch on in y
+11. the pattern: for each of the 16 choices it is one block of 8 switches written 4 times
+12. the sent rows: u is r1 plus h times r2, and v is the pattern plus s times r2 plus e, cut to the pattern length
+13. the model's shape: one inner pattern of 8 switches written 4 times, no outer code, and opening gives the four choices, not a shared key
 
 Bench keys (in `src/generated/bench.json`): `falcon.toy.q` 97, `falcon.toy.trivialPass` 15, `size.falcon512.pk` 897, `size.falcon512.sigRuns` 50, `size.falcon512.sigMean` 655, `size.falcon512.sigMax` 657, `size.mlkem768.ek` 1184, `size.mlkem768.ct` 1088, `size.mldsa44.pk` 1312, `size.mldsa44.sig` 2420, `size.slhdsa128s.pk` 32, `size.slhdsa128s.sig` 7856, `size.x25519.pk` 32, `size.ed25519.pk` 32, `size.ed25519.sig` 64, `hqc.toy.runs` "10,000", `hqc.toy.fails` 228, `hqc.toy.pairs` 666, `hqc.real.choicesDigits` 190. Size values are plain numbers so the comparison scene can draw them.
 
@@ -70,7 +76,7 @@ Bench keys (in `src/generated/bench.json`): `falcon.toy.q` 97, `falcon.toy.trivi
 
 ## Scene 1: `pq-falcon`
 
-- **Export:** `pqFalcon`. **Title:** `Signing with a short secret basis`. **View:** `[460, 470]`.
+- **Export:** `pqFalcon`. **Title:** `Signing with short secret steps`. **View:** `[460, 506]`.
 - **One idea:** a Falcon signature is the short difference between a hashed target and a nearby grid point; only the holder of short secret steps can find a nearby point, and anyone can check the difference with the public key.
 - **Toy parameters and why they are faithful:** Falcon at one number per slot (n = 1) on a clock of q = 97, secret f = 3, g = 8. This is Falcon's own construction at degree one, not a stand-in: the public key is h = g/f on the clock (35), the secret basis has rows (g, -f) = (8, -3) and (G, -F) = (3, 11) with f·G - g·F = q, the public basis has rows (q, 0) = (97, 0) and (-h, 1) = (-35, 1), and verification is the same `verify()` call Falcon-512 uses (s1 = c - s2·h on the clock, then s1² + s2² against a limit). Only the size shrinks (512 numbers on a clock of 12289 become 1 number on a clock of 97) and the signer is rounding instead of Falcon's randomized sampler (said in a note). The toy limit is `toyBound(K.secret)` = 55, the far corner of the box rounding can land in. The grid is genuinely geometric, which is why a geometric picture is allowed here.
 
@@ -84,54 +90,61 @@ const R1: Ring = { n: 1, q: 97 };
 const BOUND = toyBound(K.secret);       // 55
 const NONCE = new Uint8Array(40);       // real Falcon draws 40 random bytes per signature; fixed here so the page repeats
 const MSG = 'pay Alice 5';
-const GRID = gridPoints(K.q, K.h, 50);  // 105 points with both numbers in -50..50
+const PLOT = 50;                        // the grid is listed, and plotted, with both numbers in -PLOT..PLOT
 ```
 
 ### Trace (`trace()`), one object per step, fields
 
-Every step carries the fixed fields: `q` (97), `h` (35), `pub0` "(97, 0)", `pub1` "(-35, 1)", `sec0` "(8, -3)", `sec1` "(3, 11)", `points` (GRID.length = 105), `bound` (55), `msg` (MSG). Per-step fields (null when not yet known):
+`babai()` in `src/crypto/falcon.ts` returns the `target`, the unrounded `counts` (num / det) and the rounded `z`, and `corner(B)` the far corner of the box two rows span, so the scene does no arithmetic of its own. `trace()` throws unless the checker recovers `s1` from `s2` (for both the signer and the forger) and each `z` is its count rounded.
 
-| # | kind | fields and source |
-| --- | --- | --- |
-| 0 | `grid` | none beyond fixed |
-| 1 | `hash` | `c` = `hashToPoint(R1, NONCE, utf8(MSG))[0]` = 17; `t1` = `centred(c, 97)` = 17, `t2` = 0 |
-| 2 | `round` | `g = toySign(K.secret, 97, c)`; `near` = `` `(${g.point[0]}, ${g.point[1]})` `` ("(19, 5)"); `a1` = g.num[0] / g.det to 2 decimals ("1.93"), `a2` = g.num[1] / g.det ("0.53"); `z1`, `z2` = g.z (2, 1); `p1`, `p2` = g.point (19, 5) |
-| 3 | `sign` | `s1`, `s2` = g.s (-2, -5) |
-| 4 | `verify` | `v = verify(R1, [K.h], [c], [g.s[1]], BOUND)`; `check1` = v.s1[0] (-2); `norm` = v.norm (29); `ok` = v.ok (true); `verdict` = `ok ? 'accepted' : 'rejected'` ("accepted"). Throw in `trace()` if `v.s1[0] !== g.s[0]` |
-| 5 | `public` | `b = toySign(K.pub, 97, c)`; `bz1`, `bz2` = b.z (0, 0); `bp1`, `bp2` = b.point (0, 0); `bs1`, `bs2` = b.s (17, 0); `bv = verify(R1, [K.h], [c], [b.s[1]], BOUND)`; `bnorm` = bv.norm (289); `bok` = bv.ok (false); `bverdict` ("rejected") |
+Every step carries the same fields; `stage` (0 to 6) decides what is drawn. Values for `pay Alice 5`:
+
+- Key and grid: `h` 35; `grid` = `gridPoints(K.q, K.h, PLOT)`, `points` its length (105); `sec` = K.secret, `pub` = K.pub, `corner` = `corner(K.secret)` ([11, 8]); strings `pub0` "(97, 0)", `pub1` "(-35, 1)", `sec0` "(8, -3)", `sec1` "(3, 11)" built from those arrays; `bound` 55; `msg`.
+- Hash and rounding: `c` = `hashToPoint(R1, NONCE, utf8(MSG))[0]` (17); `t1`, `t2` = g.target (17, 0), where `g = toySign(K.secret, 97, c)`; `a1`, `a2` = g.counts to 2 decimals ("1.93", "0.53"); `z1`, `z2` = g.z (2, 1); `p1`, `p2` = g.point (19, 5), `near` "(19, 5)".
+- Signature and check: `s1`, `s2` = g.s (-2, -5); `v = verify(R1, [K.h], [c], [g.s[1]], BOUND)`; `check1` = v.s1[0] (-2); `sizeSum` "-2 times -2 plus -5 times -5"; `norm` = v.norm (29); `verdict` "accepted" or "rejected".
+- Forger: `b = toySign(K.pub, 97, c)`; `bp1`, `bp2` = b.point (0, 0); `bs1`, `bs2` = b.s (17, 0); `bv = verify(R1, [K.h], [c], [b.s[1]], BOUND)`; `bSizeSum` "17 times 17 plus 0 times 0"; `bnorm` 289; `bok` = bv.ok; `bverdict` "forgery accepted" or "forgery rejected".
+
+| stage | shows |
+| --- | --- |
+| 0 | grid, both pairs of steps |
+| 1 | target |
+| 2 | counts and rounding: the secret box and the nearby point |
+| 3 | the signature: first number (not sent), second number (sent) |
+| 4 | the checker works out the first number |
+| 5 | size, defined in words with the trace's numbers, against the limit; the honest checker's verdict |
+| 6 | the forger, who has only the public steps |
 
 ### Draw
 
-Plot area: s1 to the right, s2 upwards, both from -50 to 50, 4 view units per step, origin at (230, 220). Keys are stable across steps.
+Plot area: s1 to the right, s2 upwards, both from -PLOT to PLOT, 4 view units per step, origin at (230, 220). Keys are stable across steps. All positions come from trace arrays; only layout offsets are typed.
 
-- `pt-i` (i = index in GRID): small circle, role `plain`, `n: 'points'` on every one. Always shown.
-- `origin`: circle at (0, 0), role `plain`.
-- Public basis arrows `pub-a` (to (97, 0): runs off the plot, draw it clipped at the edge with label `pub-a-label` text `k: 'pub0'`) and `pub-b` (to (-35, 1)) with label `pub-b-label`, `k: 'pub1'`: lines, role `public`. Shown from step 0.
-- Secret basis arrows `sec-a` (to (8, -3)), `sec-b` (to (3, 11)), labels `sec-a-label` `k: 'sec0'`, `sec-b-label` `k: 'sec1'`: role `secret`. Shown from step 0. The parallelogram they span, `sec-box` (path), role `secret`, dashed via role style, from step 2.
-- `target` (step 1 on): circle at (t1, t2), role `message`; label `target-label` text `c` with `k: 'c'`.
-- `near` (steps 2-4): circle at (p1, p2), role `secret`; one text element `near-label` with `k: 'near'` showing "(19, 5)".
-- `diff` (step 3 on): line from `near` to `target`, role `public` (the signature is published); text `s2` with `k: 's2'`, text `s1` with `k: 's1'`.
-- Step 4: `norm` text `k: 'norm'`, `bound` text `k: 'bound'`, outcome text `k: 'verdict'`, role `ok` when `ok` is true, else `fail`.
-- Step 5: `bnear` circle at (bp1, bp2) role `attacker`; `bdiff` line from (0, 0) to target, role `attacker`; `bnorm` text `k: 'bnorm'`; outcome text `k: 'bverdict'`, role `fail` (or `ok` if `bok`).
-- Every coloured thing has a plain-word label beside it: "public steps", "secret steps", "target", "nearby point", "signature".
+- `pt-i`: small circle per grid point, role `plain`, `n: 'points'`. `origin`: circle at (0, 0).
+- `pub-a`, `pub-b`: lines, role `public`, to `pub[0]` and `pub[1]`, cut where they leave the plot; when an arrow is cut, a plain note "cut at the edge" says so. Labels `k: 'pub0'`, `k: 'pub1'` and the words "public steps".
+- `sec-a`, `sec-b`: lines, role `secret`, labels `k: 'sec0'`, `k: 'sec1'` and the words "secret steps". `sec-box`: path through 0, `sec[0]`, `corner`, `sec[1]`, role `secret`, stages 2 to 5.
+- `target` (stage 1 on): circle at (t1, t2), role `message`, label `k: 'c'` and "target".
+- `near` (stages 2 to 5): circle at (p1, p2), role `secret`, label `k: 'near'` and "nearby point". `diff` (stages 3 to 5): line from near to target, role `plain`.
+- Stages 3 to 5: `s1` role `plain`, "first number, not sent" (anyone can work it out from the second); `s2` role `public`, "second number, sent".
+- Stage 4: `check1`, role `plain`, "first number, as the checker works it out".
+- Stage 5: "size", `k: 'sizeSum'`, "is", `k: 'norm'` (role `plain`: a quantity); "limit", `k: 'bound'`; `k: 'verdict'`, role `ok` if accepted else `fail` (the honest checker's outcome).
+- Stage 6: `bnear` circle at (bp1, bp2), role `attacker`, "forger's point"; `bdiff` line to the target, role `attacker`; "forger's difference" with `k: 'bs1'`, `k: 'bs2'`, role `attacker`; "size", `k: 'bSizeSum'`, "is", `k: 'bnorm'` (plain); "limit", `k: 'bound'`; `k: 'bverdict'`, role `fail` when rejected and `attacker` when a forgery gets through.
 
 ### Captions (real values from the trace above)
 
-- step 0: `Each dot is a pair where first plus 35 times second lands on 0.`
-- step 1: `The message pay Alice 5 hashes to 17, so the target is (17, 0).`
-- step 2: `In secret steps the target is 1.93 and 0.53; rounded, 2 and 1.`
-- step 3: `The signature is the difference (-2, -5). Only -5 is sent, with the nonce.`
-- step 4: `From -5 and 35 the checker gets -2. Size 29 is within 55: accepted.`
-- step 5: `Public steps only reach (0, 0). The difference is the hash, size 289: rejected.`
+- stage 0: `Each dot is a pair where first plus 35 times second lands on 0.`
+- stage 1: `The message pay Alice 5 hashes to 17, so the target is (17, 0).`
+- stage 2: `In secret steps the target is 1.93 and 0.53; rounded, 2 and 1.`
+- stage 3: `The signature is the difference (-2, -5). Only -5 is sent.`
+- stage 4: `From -5 and 35 the checker works out the first number, -2.`
+- stage 5: `Size is each number times itself, added: 29. Limit 55: accepted.`
+- stage 6: `A forger with public steps only reaches (0, 0): size 289, forgery rejected.`
 
 ### Check it yourself
 
 - `label`: `Sign and check`. Field `msg`, label `Message`, default `pay Alice 5`.
 - Reject empty input or more than 60 characters: `Type a message of 1 to 60 characters.`
-- Run: `c = hashToPoint(R1, NONCE, utf8(msg))[0]`; `g = toySign(K.secret, 97, c)`; `v = verify(R1, [K.h], [c], [g.s[1]], BOUND)`; `b = toySign(K.pub, 97, c)`; `bv = verify(R1, [K.h], [c], [0], BOUND)`.
-- Output: first compute `const say = (ok: boolean) => (ok ? 'accepted' : 'rejected')`, then return two literals joined with a space, each under 16 tokens:
-  `` `Hash ${c}. Secret steps give (${v.s1[0]}, ${g.s[1]}), size ${v.norm} of ${BOUND}: ${say(v.ok)}.` `` and `` `Public steps give (${b.s[0]}, 0), size ${bv.norm}: ${say(bv.ok)}.` ``
-- Computed examples: `pay Alice 5` gives `Hash 17. Secret steps give (-2, -5), size 29 of 55: accepted. Public steps give (17, 0), size 289: rejected.` `pay Bob 5` gives hash 25, secret (-2, -2) size 8 accepted, public (25, 0) size 625 rejected. `pay Alice 50` gives hash 96, secret (-1, 0) size 1, public (-1, 0) size 1 accepted (the toy weakness the note `pqfalcon.public-rate` states).
+- Run the same `sign(msg)` as the trace (hash, secret signing, check, forger with the public steps, `bv = verify(R1, [K.h], [c], [b.s[1]], BOUND)`).
+- Output, two literals joined: `` `Hash ${c}. Secret steps give (${v.s1[0]}, ${g.s[1]}), size ${v.norm} of ${BOUND}: ${say(v.ok)}.` `` and `` ` A forger with public steps gives (${b.s[0]}, ${b.s[1]}), size ${bv.norm}: ${forged(bv.ok)}.` ``
+- Computed examples: `pay Alice 5` gives `Hash 17. Secret steps give (-2, -5), size 29 of 55: accepted. A forger with public steps gives (17, 0), size 289: forgery rejected.` `pay Alice 50` gives hash 96, secret (-1, 0) size 1 accepted, forger (-1, 0) size 1: forgery accepted (the toy weakness the note `pqfalcon.public-rate` states).
 
 ### Claims (`claims.yaml`, add with the scene)
 
@@ -152,12 +165,12 @@ Plot area: s1 to the right, s2 upwards, both from -50 to 50, 4 view units per st
   pointer: tests/falcon.test.ts
 
 - id: pqfalcon.sign
-  text: To sign, the message is hashed to a position on the clock, which marks a target point. The signer counts how many of each secret step it takes to reach the target, rounds each count to a whole number, and publishes the short difference between the target and the point reached.
+  text: To sign, the message is hashed to a position on the clock, which marks a target point. The signer counts how many of each secret step it takes to reach the target, rounds each count to a whole number, and takes the short difference between the target and the point reached. Only the second number of that difference is sent.
   evidence: test
   pointer: tests/falcon.test.ts
 
 - id: pqfalcon.verify
-  text: Anyone can check a signature with the public key alone. They work out the first number of the difference from the second and h, then confirm the pair is shorter than the limit. Changing the second number by one moves the first by h, and the check fails.
+  text: Anyone can check a signature with the public key alone. They work out the first number of the difference from the second and h, then confirm that the pair's size, each number times itself, added, is within the limit. Changing the second number by one moves the first by h, and the check fails.
   evidence: test
   pointer: tests/falcon.test.ts
 
@@ -220,7 +233,7 @@ Citation checks: `pqothers.status` (IR 8547 sections 2.1.1 and 2.1.2, read); `pq
 
 ## Scene 2: `pq-hqc`
 
-- **Export:** `pqHqc`. **Title:** `Hiding four choices under flipped switches`. **View:** `[470, 440]`.
+- **Export:** `pqHqc`. **Title:** `Hiding four choices under flipped switches`. **View:** `[460, 380]`.
 - **One idea:** HQC sends a message as a codeword that can repair a few wrong switches, hidden under switches flipped by the public key; the secret holder removes everything except a few wrong switches, and the code repairs those.
 - **Toy parameters and why they are faithful:** `P = { n: 37, m: 3, mult: 4, w: 2, wr: 2, we: 2 }`. The equations are HQC-PKE's exactly (section 3.6). The code is HQC's inner code at smaller size: RM(1,3) (4 message bits in 8 switches) written 4 times, 32 switches, where HQC-1 uses RM(1,7) (8 bits in 128 switches) written 3 times, 384 switches, and then 46 of those blocks under a Reed-Solomon code (dropped here, said in a note). n = 37 follows HQC's rule (smallest prime above the code length for which 2 is primitive), the same rule that gives 17669 for HQC-1. Secrets have 2 switches on where HQC-1 has 67 and 76. Switches are things you can count; nothing is a metaphor.
 
@@ -238,7 +251,7 @@ const O = decrypt(P, D.y, C.u, C.v);
 const FLIPS = leftover(P, D.x, D.y, D.r1, D.r2, D.e);
 ```
 
-In `trace()`, throw if `O.received` is not `codeword XOR FLIPS` switch by switch.
+In `trace()`, compute `xor(O.received, C.codeword)` with the crypto module's `xor` and throw unless it equals `FLIPS`; `wrong` lists the positions where that row is on. Counts use the module's `weight`.
 
 ### Trace, fields
 
@@ -251,20 +264,22 @@ Fixed on every step: `h`, `x`, `y`, `s` (arrays of 0/1, length 37), `hOn` 15, `x
 | 2 | `send` | `r1`, `r2`, `e` (D), `u` = C.u (`uOn` 16), `v` = C.v (32 switches, `vOn` 13) |
 | 3 | `remove` | `uy` = O.uy (`uyOn` 18); `received` = O.received; `wrong` = positions where received differs from codeword, `flips` = weight(FLIPS) = 9 |
 | 4 | `vote` | `sums` = O.sums ([3,3,0,2,2,1,3,3]: copies on per column, out of 4) |
-| 5 | `decode` | `scores` = O.scores ([-2,2,-2,-6,2,6,-14,-2]); `peak` = O.peak (6); `got` = O.msg joined ("1011"); `right` = got === msg (true); `result` = `right ? 'right' : 'wrong'` ("right") |
+| 5 | `decode` | `got` = O.msg joined ("1011"); `right` = got === msg (true); `result` = `right ? 'right' : 'wrong'` ("right") |
+
+Also on every step: `block` = 2^m (8) and `copies` = mult (4), so no 8 or 4 is typed in the drawing or captions.
 
 ### Draw
 
-- Rows of switches, one small square per switch, 10 view units apart, starting at x = 40, so a row of 37 ends at x = 410 inside the 470 view. Each row's label sits above the row (font size 12), not to its left. A switch that is on is a filled square (8 by 8), off is a flat bar (8 by 2), both the role of the row. Keys `h-i`, `x-i`, `y-i`, `s-i`, `u-i`, `v-i`, `uy-i`, `rec-i` (i = position). Put `n: 'hOn'` on the on-switches of h (and the same for `sOn`, `uOn`, `vOn`, `uyOn`), so the count of on-squares is asserted.
-- Roles: `h`, `s`, `u`, `v` are `public`; `x`, `y` are `secret`; `r1`, `r2`, `e` are `noise` (the sender's own random switches; draw them small, step 2 only); the codeword is `message`; wrong switches in `received` are `noise` with `n: 'flips'`; the decoded result is `ok` if `right`, else `fail`.
-- Step 1 and later: the codeword as 4 rows of 8 under each other (`cw-c-j`, c = copy, j = column), so columns line up for the vote.
-- Step 4: under each column a text `sum-j` with `k: 'sums.j'`.
-- Step 5: text `got` with `k: 'got'`, beside "sent" `k: 'msg'`; outcome text `k: 'result'`, role `ok` when `right`, else `fail`.
-- Labels in plain words above every row: "public h", "secret x", "secret y", "public s", "sent u", "sent v", "four copies", "votes".
+- Rows of 37 switches, 11 view units apart from x = 30, label above each row. On is a filled 9 by 9 square, off a flat bar, in the row's role. `n: 'hOn'`, `xOn`, `yOn`, `sOn`, `uOn`, `vOn`, `uyOn` on the on-squares.
+- Rows appear only on the stages that use them: stage 0 h, x, y, s; stage 1 the same plus the pattern; stage 2 h, s, the sender's random r1, r2, e, then u and v; stage 3 y, u, v and "u times secret y, taken away from v"; stages 4 and 5 only the grids.
+- Roles: h, s, u, v `public`; x, y `secret`; u times y `secret` (only the holder of y can make it, and with it anyone could read the choices); r1, r2, e `noise`, drawn as rings on a plain line because the noise outline is too thin to read as a flat bar; the pattern and the received word `message`.
+- From stage 1: the pattern as `copies` rows of `block` switches (`cw-i`), 26 units per column and 24 per copy, labelled "pattern sent, 4 copies". From stage 3: the received word in the same shape to its right (`rec-i`), labelled "receiver is left with", with a small `noise` ring under each wrong switch (`flip-i`, `n: 'flips'`) and, at stage 3, a key "ring: switch is wrong".
+- Stages 4 and 5: `sum-j` (`k: 'sums.j'`) centred under column j of the received word, with "copies on, per column".
+- Stage 5: "choices sent" `k: 'msg'` and "choices got" `k: 'got'`, both `message`; `k: 'result'`, role `ok` when right, else `fail`, with "choices got compared with those sent".
 
 ### Captions (real values)
 
-- step 0: `Public row h has 15 switches on. Secret rows x and y have 2 each.`
+- step 0: `Public h has 15 switches on. Secret x and y have 2 and 2.`
 - step 1: `The choices 1011 become 8 switches, written 4 times: 32 in all.`
 - step 2: `The sent rows u and v have 16 and 13 switches on.`
 - step 3: `Taking away u times y leaves the pattern with 9 switches wrong.`
@@ -293,7 +308,7 @@ Fixed on every step: `h`, `x`, `y`, `s` (arrays of 0/1, length 37), `hOn` 15, `x
   pointer: tests/hqc.test.ts
 
 - id: pqhqc.send
-  text: To send four on-off choices, the sender writes them as a pattern of 8 switches, 4 times over. They build two rows from the public key and a few random switches of their own, and add the second row to the pattern.
+  text: To send four on-off choices, the sender writes them as a pattern of 8 switches, 4 times over. With a few random switches of their own, they build a row u from h, and a row v by adding switches made from s to the pattern.
   evidence: test
   pointer: tests/hqc.test.ts
 
@@ -332,15 +347,20 @@ Fixed on every step: `h`, `x`, `y`, `s` (arrays of 0/1, length 37), `hOn` 15, `x
   evidence: citation
   pointer: https://pqc-hqc.org/doc/hqc_specifications_v5.1.pdf
 
-- id: pqhqc.reduced
-  text: HQC chains two codes, an outer one over bytes and an inner one written several times. This page uses a small inner one only and leaves out the step that turns the choices into a shared key, so it is a reduced model. No full-size HQC runs here.
+- id: pqhqc.chain
+  text: Real HQC chains two codes, an outer one over bytes and an inner one written several times.
   evidence: citation
   pointer: https://pqc-hqc.org/doc/hqc_specifications_v5.1.pdf
+
+- id: pqhqc.reduced
+  text: This page uses one small inner code only, a pattern of 8 switches written 4 times, with no outer code. It leaves out the step that turns the choices into a shared key, so it is a reduced model.
+  evidence: test
+  pointer: tests/hqc.test.ts
 ```
 
-Scene wiring: `intro: ['pqhqc.why', 'pqhqc.key', 'pqhqc.send', 'pqhqc.open']`, `notes: ['pqhqc.fail', 'pqhqc.fail-rate', 'pqhqc.fail-real', 'pqhqc.small', 'pqhqc.choices', 'pqhqc.real', 'pqhqc.reduced']`.
+Scene wiring: `intro: ['pqhqc.why', 'pqhqc.key', 'pqhqc.send', 'pqhqc.open']`, `notes: ['pqhqc.fail', 'pqhqc.fail-rate', 'pqhqc.fail-real', 'pqhqc.small', 'pqhqc.choices', 'pqhqc.real', 'pqhqc.chain', 'pqhqc.reduced']`. `pqhqc.reduced` points at the "model's shape" test; the earlier sentence "No full-size HQC runs here" was dropped because no test can show it.
 
-Citation checks: `pqhqc.why` (NIST news page, read); `pqhqc.fail-real` (Table 8, DFR < 2^-127; 2^127 = 170141183460469231731687303715884105728, 39 digits); `pqhqc.real` (Tables 8 and 9 and section 4.1, read); `pqhqc.reduced` (section 3.5, read). None UNVERIFIED.
+Citation checks: `pqhqc.why` (NIST news page, read); `pqhqc.fail-real` (Table 8, DFR < 2^-127; 2^127 = 170141183460469231731687303715884105728, 39 digits); `pqhqc.real` (Tables 8 and 9 and section 4.1, read); `pqhqc.chain` (section 3.5, read). None UNVERIFIED.
 
 ---
 
@@ -360,12 +380,12 @@ Citation checks: `pqhqc.why` (NIST news page, read); `pqhqc.fail-real` (Table 8,
 | 3 | `mldsa` | `mldsa-pk` "ML-DSA-44 public key", lattice, `size.mldsa44.pk` (1312); `mldsa-sig` "ML-DSA-44 signature", lattice, `size.mldsa44.sig` (2420) |
 | 4 | `slhdsa` | `slh-pk` "SLH-DSA-SHA2-128s public key", hash, `size.slhdsa128s.pk` (32); `slh-sig` "SLH-DSA-SHA2-128s signature", hash, `size.slhdsa128s.sig` (7856) |
 
-Each step object holds `bars` (array of `{ key, label, family, bytes }` so far), `count` (bars.length), and for the newest group `newest` (label of its largest bar) and `newestBytes`.
+Each step object holds `bars` (array of `{ key, label, family, bytes }` so far), `count` (bars.length) and `max`, the largest size over every group, which sets the full bar width on every step.
 
 ### Draw
 
-- One row per bar, 26 view units apart, label text on the left (role `plain`), bar to the right with width `bytes / 7856 * 260` (minimum 2), and the byte count as text after the bar with `k: 'bars.i.bytes'`. Put `n: 'count'` on every bar rect.
-- Every bar is something published (a public key, a ciphertext or a signature), so every bar has role `public`. The family is shown as a plain-word tag after the label: "curve", "lattice" or "hash".
+- One row per bar, 34 view units apart: label text above (role `plain`), bar below from x = 12 with width `bytes / max * 380`, and the byte count after the bar with `k: 'bars.i.bytes'`. Put `n: 'count'` on every bar rect. A bar narrower than 2 units is drawn 2 wide, and whenever that happens the picture says "The shortest bars are widened to show."
+- Every bar is something published (a public key, a ciphertext or a signature), so every bar has role `public`. The family is shown as a plain-word tag after the label: "curve family", "grid family" (grids of points, the page's word for lattices) or "hash family".
 - Row keys are the bar keys above, so bars keep their place as later steps add rows.
 
 ### Captions (real values)
@@ -394,7 +414,7 @@ Measurement claims cannot contain typed digits, so scheme names with digits (ML-
   pointer: https://www.nist.gov/news-events/news/2025/03/nist-selects-hqc-fifth-algorithm-post-quantum-encryption
 
 - id: pqfamilies.measured
-  text: Each bar is a size in bytes, measured from keys, ciphertexts and signatures that the code behind this page generates.
+  text: Each bar is a size in bytes, measured by this site's benchmark script. The ML-KEM key and ciphertext come from the code behind this page. The Falcon, ML-DSA and SLH-DSA keys and signatures come from an established library, @noble/post-quantum, and this page's code also checks each Falcon signature. The curve keys and signature come from the crypto module built into Node.js.
   evidence: measurement
   pointer: scripts/bench/pqothers.ts
 
@@ -404,12 +424,12 @@ Measurement claims cannot contain typed digits, so scheme names with digits (ML-
   pointer: scripts/bench/pqothers.ts
 
 - id: pqfamilies.mlkem
-  text: The security of ML-KEM is tied to the Module Learning with Errors problem, a problem about grids of points.
+  text: The ML-KEM standard relates its security to the Module Learning with Errors problem, and its full title calls it module-lattice-based, that is, built on grids of points.
   evidence: citation
   pointer: https://doi.org/10.6028/NIST.FIPS.203
 
 - id: pqfamilies.mldsa
-  text: ML-DSA is built on module lattices too, as its full name, Module-Lattice-Based Digital Signature Algorithm, says.
+  text: ML-DSA is built on module lattices, grids of points, too, as its full name, Module-Lattice-Based Digital Signature Algorithm, says.
   evidence: citation
   pointer: https://doi.org/10.6028/NIST.FIPS.204
 

@@ -78,8 +78,13 @@ export function babai(B: Basis, target: Vec) {
   const num: Vec = [target[0] * B[1][1] - target[1] * B[1][0], target[1] * B[0][0] - target[0] * B[0][1]];
   const z: Vec = [roundDiv(num[0], D), roundDiv(num[1], D)];
   const point: Vec = [z[0] * B[0][0] + z[1] * B[1][0], z[0] * B[0][1] + z[1] * B[1][1]];
-  return { det: D, num, z, point, s: [target[0] - point[0], target[1] - point[1]] as Vec };
+  /** counts: how many of each row reach the target exactly, before rounding (num / det, for display). */
+  const counts: Vec = [num[0] / D, num[1] / D];
+  return { target, det: D, num, counts, z, point, s: [target[0] - point[0], target[1] - point[1]] as Vec };
 }
+
+/** Far corner of the box the two rows span: one of each row added. */
+export const corner = (B: Basis): Vec => [B[0][0] + B[1][0], B[0][1] + B[1][1]];
 
 /** Sign a hash c with a basis at degree one: the target is (c, 0). With the public basis the nearest point found is (0, 0) or (q, 0). */
 export function toySign(B: Basis, q: number, c: number) {
