@@ -122,7 +122,7 @@ Plot area: s1 to the right, s2 upwards, both from -PLOT to PLOT, 4 view units pe
 - `pub-a`, `pub-b`: lines, role `public`, to `pub[0]` and `pub[1]`, cut where they leave the plot; when an arrow is cut, a plain note "cut at the edge" says so. Labels `k: 'pub0'`, `k: 'pub1'` and the words "public steps".
 - `sec-a`, `sec-b`: lines, role `secret`, labels `k: 'sec0'`, `k: 'sec1'` and the words "secret steps". `sec-box`: path through 0, `sec[0]`, `corner`, `sec[1]`, role `secret`, stages 2 to 5.
 - `target` (stage 1 on): circle at (t1, t2), role `message`, label `k: 'c'` and "target".
-- `near` (stages 2 to 5): circle at (p1, p2), role `secret`, label `k: 'near'` and "nearby point". `diff` (stages 3 to 5): line from near to target, role `plain`.
+- `near` (stages 2 to 5): circle at (p1, p2), role `plain` (target minus the signature, so anyone can work it out) with an ink outline `cursor-near`, label `k: 'near'` and "nearby point". `diff` (stages 3 to 5): line from near to target, role `plain`.
 - Stages 3 to 5: `s1` role `plain`, "first number, not sent" (anyone can work it out from the second); `s2` role `public`, "second number, sent".
 - Stage 4: `check1`, role `plain`, "first number, as the checker works it out".
 - Stage 5: "size", `k: 'sizeSum'`, "is", `k: 'norm'` (role `plain`: a quantity); "limit", `k: 'bound'`; `k: 'verdict'`, role `ok` if accepted else `fail` (the honest checker's outcome).
@@ -273,7 +273,7 @@ Also on every step: `block` = 2^m (8) and `copies` = mult (4), so no 8 or 4 is t
 - Rows of 37 switches, 11 view units apart from x = 30, label above each row. On is a filled 9 by 9 square, off a flat bar, in the row's role. `n: 'hOn'`, `xOn`, `yOn`, `sOn`, `uOn`, `vOn`, `uyOn` on the on-squares.
 - Rows appear only on the stages that use them: stage 0 h, x, y, s; stage 1 the same plus the pattern; stage 2 h, s, the sender's random r1, r2, e, then u and v; stage 3 y, u, v and "u times secret y, taken away from v"; stages 4 and 5 only the grids.
 - Roles: h, s, u, v `public`; x, y `secret`; u times y `secret` (only the holder of y can make it, and with it anyone could read the choices); r1, r2, e `noise`, drawn as rings on a plain line because the noise outline is too thin to read as a flat bar; the pattern and the received word `message`.
-- From stage 1: the pattern as `copies` rows of `block` switches (`cw-i`), 26 units per column and 24 per copy, labelled "pattern sent, 4 copies". From stage 3: the received word in the same shape to its right (`rec-i`), labelled "receiver is left with", with a small `noise` ring under each wrong switch (`flip-i`, `n: 'flips'`) and, at stage 3, a key "ring: switch is wrong".
+- From stage 1: the pattern as `copies` rows of `block` switches (`cw-i`), 26 units per column and 24 per copy, labelled "pattern sent, 4 copies". From stage 3: the received word in the same shape to its right (`rec-i`), labelled "receiver is left with", with a small `noise` ring under each wrong switch (`flip-i`, `n: 'flips'`) and, on every stage that draws rings, a key "ring under a switch: that switch is wrong".
 - Stages 4 and 5: `sum-j` (`k: 'sums.j'`) centred under column j of the received word, with "copies on, per column".
 - Stage 5: "choices sent" `k: 'msg'` and "choices got" `k: 'got'`, both `message`; `k: 'result'`, role `ok` when right, else `fail`, with "choices got compared with those sent".
 

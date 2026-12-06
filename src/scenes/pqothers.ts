@@ -162,7 +162,10 @@ export const pqFalcon: Scene<FalconStep> = {
       const [cx, cy] = at(s.corner);
       els.push({ key: 'sec-box', tag: 'path', role: 'secret', a: { d: `M ${OX} ${OY} L ${sa[0]} ${sa[1]} L ${cx} ${cy} L ${sb[0]} ${sb[1]} Z` } });
       const [px, py] = at([s.p1, s.p2]);
-      els.push({ key: 'near', tag: 'circle', role: 'secret', x: px, y: py, a: { r: 4 } }, txt('near-label', px + 10, py - 4, s.near, 'secret', 'near'), txt('near-word', px + 10, py + 12, 'nearby point', 'secret'));
+      // The point reached is target minus the signature, so anyone can work it out once the signature is out: plain, not secret.
+      els.push({ key: 'near', tag: 'circle', role: 'plain', x: px, y: py, a: { r: 5 } }, txt('near-label', px + 10, py - 4, s.near, 'plain', 'near'), txt('near-word', px + 10, py + 12, 'nearby point'));
+      // A plain dot is faint, so the point these steps work on also gets the ink outline.
+      els.push({ key: 'cursor-near', tag: 'circle', role: 'plain', x: px, y: py, a: { r: 8 } });
       if (s.stage >= 3) els.push(seg('diff', 'plain', [px, py], [tx, ty]));
     }
     const ROW = [446, 470, 494];
@@ -368,7 +371,11 @@ export const pqHqc: Scene<HqcStep> = {
       });
     }
     const below = top + s.copies * GR + 14;
-    if (st === 3) els.push({ key: 'flip-key', tag: 'circle', role: 'noise', x: GX1 + 4, y: below - 4, a: { r: 2.5 } }, txt('flip-word', GX1 + 14, below, 'ring: switch is wrong', 'noise'));
+    if (st >= 3) {
+      // The key to the rings, on every step that draws them, below whatever else that step adds.
+      const ky = below + [0, 30, 82][st - 3];
+      els.push({ key: 'flip-key', tag: 'circle', role: 'noise', x: X0 + 4, y: ky - 4, a: { r: 2.5 } }, txt('flip-word', X0 + 14, ky, 'ring under a switch: that switch is wrong', 'noise'));
+    }
     if (st >= 4) {
       s.sums.forEach((v, j) => els.push(txt(`sum-${j}`, GX1 + j * GP + GSQ / 2, below + 4, v, 'plain', `sums.${j}`, 'middle')));
       els.push(txt('votes-word', GX1 - 16, below + 4, 'copies on, per column', 'plain', undefined, 'end'));
