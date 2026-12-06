@@ -116,7 +116,7 @@ export function mount(scene: Scene, root: HTMLElement) {
 
   const out = h('output');
   const inputs = scene.check.fields.map((f) => {
-    const input = h('input', { name: f.name, value: f.value, inputMode: 'numeric' });
+    const input = h('input', { name: f.name, value: f.value, inputMode: /^\d+$/.test(f.value) ? 'numeric' : 'text' });
     return h('label', {}, f.label + ' ', input);
   });
   const form = h('form', { className: 'check' }, ...inputs, h('button', { type: 'submit', textContent: scene.check.label }), out);
