@@ -23,7 +23,8 @@ const big = (b: string) => BigInt('0x' + Buffer.from(b, 'base64url').toString('h
 
 // NIST CAVP HMAC_DRBG.rsp, [SHA-256] [PredictionResistance = False] [EntropyInputLen = 256] [NonceLen = 128]
 // [PersonalizationStringLen = 0] [AdditionalInputLen = 0] [ReturnedBitsLen = 1024], COUNT = 0 and 1 (no reseed).
-// Transcribed from the copy at https://github.com/indutny/hmac-drbg/blob/master/test/fixtures/hmac-drbg-nist.json.
+// Compared with NIST's own file: https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Algorithm-Validation-Program/documents/drbg/drbgtestvectors.zip,
+// drbgvectors_no_reseed.zip, HMAC_DRBG.rsp.
 // CAVP procedure: instantiate, generate 1024 bits and discard, generate 1024 bits and compare.
 const CAVP = [
   {

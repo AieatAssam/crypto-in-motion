@@ -42,6 +42,14 @@ test('full size: SLH-DSA-SHAKE-128f deterministic signatures are byte-identical 
   expect(verify(SHAKE_128F, pk, msg, bad)).toBe(false);
 });
 
+// About two minutes of fingerprinting in our plain code, so it runs only when asked: SLOW=1 npm test. Last run: passed.
+test.skipIf(!process.env.SLOW)('full size, slow: our SLH-DSA-SHAKE-128s signature is byte-identical to the library\'s', () => {
+  const seed = Uint8Array.from({ length: 48 }, (_, i) => i);
+  const { sk } = keygen(SHAKE_128S, seed.subarray(0, 16), seed.subarray(16, 32), seed.subarray(32));
+  const msg = text('pay 10 to Bob');
+  expect(hex(sign(SHAKE_128S, sk, msg))).toBe(hex(slh_dsa_shake_128s.sign(msg, slh_dsa_shake_128s.keygen(seed).secretKey, { extraEntropy: false })));
+}, 600000);
+
 test('full size: SLH-DSA-SHAKE-128s signatures from the library verify with our code, and fail on tamper or a changed message', () => {
   const { publicKey, secretKey } = slh_dsa_shake_128s.keygen(new Uint8Array(48).fill(7));
   const msg = text('pay 10 to Bob');

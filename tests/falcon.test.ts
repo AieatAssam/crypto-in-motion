@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { falcon512 } from '@noble/post-quantum/falcon.js';
 import { expect, test } from 'vitest';
 import { babai, corner, decodePublicKey, det, FALCON512, falcon512Verify, gridPoints, hashToPoint, reduce2, toyBound, toyKeygen, toySign, verify, type Basis } from '../src/crypto/falcon';
@@ -169,4 +170,22 @@ test('toy: the grid drawn on the page has a point at every whole-number pair wit
   expect(pts).toContainEqual([0, 0]);
   for (const row of K.secret) expect(pts).toContainEqual(row);
   expect(pts.length).toBeGreaterThan(90);
+});
+
+// Official vectors: counts 0 to 2 of falcon512-KAT.rsp in https://falcon-sign.info/falcon-round3.zip (the NIST round 3 submission).
+// There a signed message is: 2 bytes of signature length, the 40-byte nonce, the message, then byte 0x29 and the compressed s2.
+test('full size: our Falcon-512 verify accepts the official round 3 vectors, and rejects them on a changed message', () => {
+  const kat = JSON.parse(readFileSync(new URL('./fixtures/falcon512-kat.json', import.meta.url), 'utf8')) as { msg: string; pk: string; sm: string }[];
+  expect(kat.length).toBe(3);
+  for (const v of kat) {
+    const [pk, sm, msg] = [v.pk, v.sm, v.msg].map((h) => Uint8Array.from(Buffer.from(h, 'hex')));
+    const sigLen = (sm[0] << 8) | sm[1];
+    const body = sm.subarray(42 + msg.length);
+    expect(body.length).toBe(sigLen);
+    expect(body[0]).toBe(0x29);
+    expect(Buffer.from(sm.subarray(42, 42 + msg.length)).equals(Buffer.from(msg))).toBe(true);
+    const sig = Uint8Array.from([0x39, ...sm.subarray(2, 42), ...body.subarray(1)]);
+    expect(falcon512Verify(pk, sig, msg)?.ok).toBe(true);
+    expect(falcon512Verify(pk, sig, Uint8Array.from([...msg, 0]))?.ok).toBe(false);
+  }
 });
