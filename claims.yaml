@@ -362,3 +362,118 @@
   text: The picture uses a small curve with 101 points, counting one that cannot be drawn. The real generator used standard curves far too large to draw.
   evidence: test
   pointer: tests/trust.test.ts
+
+- id: quantum.signatures
+  text: Signatures have the same problem. The same quantum method that finds loop lengths would let someone forge RSA and curve signatures.
+  evidence: citation
+  pointer: https://arxiv.org/abs/quant-ph/9508027
+
+- id: mldsa.standard
+  text: A newer standard, ML-DSA, signs with a problem that this quantum method does not help with as far as anyone has shown.
+  evidence: citation
+  pointer: https://doi.org/10.6028/NIST.FIPS.204
+
+- id: mldsa.sign.idea
+  text: To sign, the signer picks a secret mask and commits to it. The commitment is the public grid times the mask, rounded to one of six parts of the clock. The challenge is drawn from a fingerprint of the message and the commitment. The answer is the mask plus the challenge times the secret.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.sign.size
+  text: ML-DSA-65 does this with 256 numbers per slot on a clock with 8380417 positions, a grid of six rows by five columns, and a challenge with 49 of its 256 places set to plus or minus one.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.reject.why
+  text: The mask runs from minus 7 to 8, and the answer is the mask moved along by the challenge times the secret. If every answer were kept, where the answers start and stop would give the secret away. Answers past 5 either way are thrown away, and the answers that remain are the same whatever the secret.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.reject.second
+  text: A try is also thrown away when taking the challenge times the second secret off the commitment could move it into another part of the clock, because the checker would then rebuild a different commitment.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.reject.real
+  text: The full-size signer throws tries away too, so some messages need more than one try.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.verify.rebuild
+  text: The checker has only public numbers. The grid times the answer, minus the challenge times the public totals, comes out as the commitment shifted by the challenge times the second secret, and that shift never moves it into another part.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.verify.tamper
+  text: Change one letter of the message and the fingerprint worked out again differs from the one in the signature, so the check fails.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.note.small
+  text: With two secret numbers between minus 2 and 2, trying all 25 possible secrets finds this one at once. The difficulty only appears with hundreds of numbers, and this picture cannot show that.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.note.guess
+  text: Here the challenge is only plus or minus one, so a forger without the secret can guess it in advance, and about half the guesses give a signature that passes. The real challenge can be any of a number of choices 68 digits long.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.note.round
+  text: The standard also drops the last 13 binary digits of each public total to save space, and sends small hints that repair the difference. This picture keeps the whole totals, so it needs no hints.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: slhdsa.chain.idea
+  text: This one-time key is six chains. Each starts at a secret value and is hashed three times. The public key is a fingerprint of the six chain ends.
+  evidence: test
+  pointer: tests/slhdsa.test.ts
+
+- id: slhdsa.chain.sign
+  text: To sign, the message fingerprint is cut into digits from 0 to 3. On each chain the signer reveals the point that many steps along. The checker hashes each revealed point on to the chain end and compares the fingerprint of the ends with the public key.
+  evidence: test
+  pointer: tests/slhdsa.test.ts
+
+- id: slhdsa.chain.checksum
+  text: Anyone can hash a revealed point further along, which would raise a digit. The two checksum digits go down whenever a message digit goes up, and moving back along a chain would mean undoing a hash.
+  evidence: test
+  pointer: tests/slhdsa.test.ts
+
+- id: slhdsa.chain.once
+  text: Each one-time key may sign only once. After two signatures, the lower revealed point on each chain lets anyone sign some other messages.
+  evidence: test
+  pointer: tests/slhdsa.test.ts
+
+- id: slhdsa.tree.idea
+  text: One-time keys are fingerprinted in pairs, then the pairs in pairs, up to a single root. The root is the public key, so one short public key covers many one-time keys.
+  evidence: test
+  pointer: tests/slhdsa.test.ts
+
+- id: slhdsa.tree.path
+  text: A signature names one leaf and carries the fingerprints beside its path to the root. The checker rebuilds the leaf from the one-time signature, climbs, and must arrive at the root. A changed message arrives somewhere else.
+  evidence: test
+  pointer: tests/slhdsa.test.ts
+
+- id: slhdsa.tree.hash
+  text: The standard describes SLH-DSA as a hash-based signature scheme. Each step shown here is a fingerprint and nothing else.
+  evidence: citation
+  pointer: https://csrc.nist.gov/pubs/fips/205/final
+
+- id: slhdsa.note.toy
+  text: Here a fingerprint is one byte, so a matching input turns up within a few hundred tries. SLH-DSA-SHAKE-128s uses 16-byte fingerprints and chains of 16 positions. Its trees have 512 leaves and are stacked 7 layers deep. The bottom layer signs a few-time key that signs the message, and the leaf is picked by the message fingerprint.
+  evidence: test
+  pointer: tests/slhdsa.test.ts
+
+- id: pqsign.size.sig
+  text: The cost is size. A {bench:pqsign.slhdsa.name} signature is {bench:pqsign.slhdsa.sig} bytes and an {bench:pqsign.mldsa.name} signature is {bench:pqsign.mldsa.sig} bytes. An {bench:pqsign.ed25519.name} signature is {bench:pqsign.ed25519.sig} bytes, and an {bench:pqsign.rsa.name} signature is {bench:pqsign.rsa.sig}.
+  evidence: measurement
+  pointer: scripts/bench/pqsign.ts
+
+- id: pqsign.size.ratio
+  text: One {bench:pqsign.slhdsa.name} signature takes the space of {bench:pqsign.slhdsa.edRatio} {bench:pqsign.ed25519.name} signatures.
+  evidence: measurement
+  pointer: scripts/bench/pqsign.ts
+
+- id: pqsign.size.keys
+  text: Public keys are {bench:pqsign.slhdsa.pk} bytes for {bench:pqsign.slhdsa.name}, {bench:pqsign.mldsa.pk} for {bench:pqsign.mldsa.name}, {bench:pqsign.ed25519.pk} for {bench:pqsign.ed25519.name} and {bench:pqsign.rsa.pk} for the number in an {bench:pqsign.rsa.name} key.
+  evidence: measurement
+  pointer: scripts/bench/pqsign.ts
