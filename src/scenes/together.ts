@@ -677,7 +677,7 @@ export const togetherChain: Scene<S4> = {
     if (s.phase === 'receive') return `Bob opens message ${s.word} with key ${s.mk}, and his chain moves on to ${s.bob}.`;
     if (s.phase === 'skip') return `Message ${s.word} arrives before ${s.keptWord}. Bob makes key ${s.kept} for ${s.keptWord} and keeps it.`;
     if (s.phase === 'late') return `Message ${s.word} arrives last. Bob opens it with the kept key ${s.mk}.`;
-    return `A thief with chain key ${s.stolen} can make ${s.next} next, but not the earlier keys.`;
+    return `A thief with chain key ${s.stolen} makes ${s.next} next. No known way gives earlier keys.`;
   },
   check: {
     label: "Run the thief's copy forward",
@@ -976,7 +976,7 @@ export const togetherHybrid: Scene<S6> = {
     if (s.phase === 'serverShare') return `The server answers with ${s.serverBytes} bytes and gets two halves, ${s.kem} and ${s.ecdh}.`;
     if (s.phase === 'browserOpens') return 'The browser opens the server answer and gets the same two halves.';
     if (s.phase === 'join') return `Joined, the halves make ${s.joined} bytes for the key schedule.`;
-    return 'A quantum listener could find the X25519 half, but not the ML-KEM half.';
+    return 'A quantum listener could find the X25519 half. No known method finds the ML-KEM half.';
   },
   check: {
     label: 'Run both key agreements with this word',

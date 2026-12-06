@@ -91,7 +91,7 @@ export const trustRoots: Scene<RootStep> = {
   },
 };
 
-// ---------- Where the P-256 seed came from ----------
+// ---------- Reproducing the P-256 seed ----------
 
 interface SeedStep {
   made: number;
@@ -109,7 +109,7 @@ const cellY = (i: number) => (i < 10 ? 214 : 286);
 
 export const trustSeeds: Scene<SeedStep> = {
   id: 'trust-seeds',
-  title: 'Where the P-256 seed came from',
+  title: 'Reproducing the P-256 seed',
   intro: ['trust.seeds.published', 'trust.seeds.story', 'trust.seeds.found'],
   notes: ['trust.seeds.check', 'trust.seeds.confirm', 'trust.seeds.open', 'trust.seeds.disclosure'],
   view: [460, 340],
@@ -168,7 +168,7 @@ export const trustSeeds: Scene<SeedStep> = {
     });
     return [
       { key: 'time', tag: 'text', role: 'plain', x: 10, y: 24, text: s.time, k: 'time' },
-      { key: 'time-label', tag: 'text', role: 'plain', x: 10, y: 44, text: 'clock time the routine was started from' },
+      { key: 'time-label', tag: 'text', role: 'plain', x: 10, y: 44, text: 'reported start time for the routine' },
       { key: 'candidate', tag: 'text', role: 'plain', x: 10, y: 70, text: s.candidate, k: 'candidate' },
       { key: 'candidate-label', tag: 'text', role: 'plain', x: 10, y: 90, text: 'candidate number' },
       { key: 'matched', tag: 'text', role: 'ok', x: 10, y: 116, text: s.matched, k: 'matched' },
@@ -348,7 +348,7 @@ export const trustDualEc: Scene<DualStep> = {
   },
   caption(s) {
     if (s.phase === 'run') return `Round ${s.round}: the hidden state moves to ${s.state}. The output is ${s.output}.`;
-    if (s.phase === 'shortcut') return `The attacker multiplies output ${s.seen} by the secret number. Next state: ${s.predictedState}.`;
+    if (s.phase === 'shortcut') return `The attacker multiplies the point at ${s.seen} by the secret number. Next state: ${s.predictedState}.`;
     return `Round ${s.round}: predicted ${s.predictedOutput}, generator gave ${s.output}.`;
   },
   check: {

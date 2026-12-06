@@ -60,7 +60,7 @@ export const sigRsa: Scene<RsaSigStep> = {
     const z2 = rsaToyFingerprint(utf8(MSG2), k.n);
     const base = { msg: MSG, msg2: MSG2, z, z2, d: k.d, e: k.e, size: k.n };
     const steps: RsaSigStep[] = [{ ...base, phase: 'message', count: null, value: z, sig: null, back: null, ok: null }];
-    // Signing: multiply the fingerprint by itself, one multiplication per step, the private number of times.
+    // Signing: start at one and multiply by the fingerprint, one multiplication per step, the private number of times.
     let value = z;
     for (let count = 1n; count <= k.d; count++) {
       if (count > 1n) value = (value * z) % k.n;
@@ -114,10 +114,10 @@ export const sigRsa: Scene<RsaSigStep> = {
   caption(s) {
     if (s.phase === 'message') return `The message has fingerprint ${s.z}. The owner signs that number.`;
     if (s.phase === 'sign' && s.count === s.d) return `After ${s.d} multiplications the hand is at ${s.sig}: the signature.`;
-    if (s.phase === 'sign') return `Signing: ${s.z} multiplied ${s.count} of ${s.d} times. The hand is at ${s.value}.`;
+    if (s.phase === 'sign') return `Signing: multiplied by ${s.z}, ${s.count} of ${s.d} times. The hand is at ${s.value}.`;
     if (s.phase === 'send') return 'The message and the signature are now public. Anyone can read both.';
     if (s.phase === 'check' && s.ok !== null) return `After ${s.e} multiplications the hand is back on ${s.back}, the fingerprint. Good.`;
-    if (s.phase === 'check') return `Anyone checks: ${s.sig} multiplied ${s.count} of ${s.e} times. The hand is at ${s.value}.`;
+    if (s.phase === 'check') return `Anyone checks: multiplied by ${s.sig}, ${s.count} of ${s.e} times. The hand is at ${s.value}.`;
     return `The changed message has fingerprint ${s.z2}. The signature still lands on ${s.back}. No match.`;
   },
   check: {

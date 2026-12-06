@@ -296,11 +296,11 @@ export const rsaKeys: Scene<KeyStep> = {
       case 'pair':
         return `${s.e} and ${s.d} are partners: ${s.product} dots make ${s.rowsOfPhi} rows of ${s.phi} with ${s.over} over.`;
       case 'lock':
-        return `Locking: multiplied ${s.count} of ${s.e} times. The hand is at ${s.value}.`;
+        return `Locking: multiplied by ${s.m}, ${s.count} of ${s.e} times. The hand is at ${s.value}.`;
       case 'unlocking':
         return s.count === s.d
-          ? `Opening: multiplied ${s.count} of ${s.d} times. The hand is back at ${s.value}.`
-          : `Opening: multiplied ${s.count} of ${s.d} times. The hand is at ${s.value}.`;
+          ? `Opening: multiplied by the locked number, ${s.count} of ${s.d} times. Back at ${s.value}.`
+          : `Opening: multiplied by the locked number, ${s.count} of ${s.d} times. Now at ${s.value}.`;
     }
   },
   check: {
