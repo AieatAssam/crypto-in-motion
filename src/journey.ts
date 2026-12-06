@@ -3,6 +3,7 @@ import { rsaMultiply, rsaFactor, rsaCost, rsaKeys, rsaLoop } from './scenes/rsa'
 import { aesKey, aesSwap, aesMove, aesRounds } from './scenes/aes';
 import { mlkemKey, mlkemSend, mlkemOpen } from './scenes/mlkem';
 import { dhClock, dhListener, curveLadder } from './scenes/exchange';
+import { trustRoots, trustSeeds, trustDualEc, trustSmallest } from './scenes/trust';
 
 export interface Chapter {
   id: string;
@@ -18,4 +19,5 @@ export const chapters: Chapter[] = [
   { id: 'identity', title: 'Proving identity', moment: 'identity.moment', scenes: [rsaMultiply, rsaFactor, rsaCost, rsaKeys, rsaLoop] },
   { id: 'scrambling', title: 'Scrambling the page', moment: 'scrambling.moment', scenes: [aesKey, aesSwap, aesMove, aesRounds] },
   { id: 'quantum', title: 'The quantum problem', moment: 'quantum.moment', scenes: [mlkemKey, mlkemSend, mlkemOpen] },
+  { id: 'trust', title: 'Who chose the numbers', moment: 'trust.moment', scenes: [trustRoots, trustSeeds, trustDualEc, trustSmallest] },
 ];

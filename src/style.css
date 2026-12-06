@@ -95,6 +95,9 @@ button,
 }
 .check input {
   width: 7rem;
+  field-sizing: content;
+  min-width: 4rem;
+  max-width: 100%;
   font-family: var(--mono);
 }
 .check output {

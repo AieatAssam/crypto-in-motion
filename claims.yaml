@@ -248,3 +248,102 @@
   text: Drawn with ordinary numbers this curve would be a smooth line. On a clock its points scatter as shown, and the scatter is what the computer works with. Only the left-right position of a point is tracked.
   evidence: test
   pointer: tests/aes-dh.test.ts
+- id: trust.moment
+  text: Every method above depends on a few fixed numbers that someone chose. A table, a curve, a starting point. This chapter looks at how some of them were chosen and what anyone can check.
+  evidence: test
+  pointer: tests/trust.test.ts
+
+- id: trust.roots.rule
+  text: SHA-256, a fingerprint function, needs 64 fixed numbers. Its standard takes them from the cube roots of the first 64 primes. Drop the whole part of each root and keep the first 32 switches of what follows.
+  evidence: test
+  pointer: tests/trust.test.ts
+
+- id: trust.roots.why
+  text: A designer who wanted a hidden weakness would need freedom to pick the numbers. A rule this plain leaves almost none, and anyone can redo the sum.
+  evidence: test
+  pointer: tests/trust.test.ts
+
+- id: trust.seeds.published
+  text: The curve called P-256 is built from a 20-byte seed printed in its standard. The standard gives the seed and not where it came from.
+  evidence: citation
+  pointer: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-4.pdf
+
+- id: trust.seeds.story
+  text: For years the only account was second-hand. It said an NSA mathematician, Jerry Solinas, made the seeds by fingerprinting phrases that were later forgotten. That account was never confirmed.
+  evidence: citation
+  pointer: https://saweis.net/posts/nist-curve-seed-origins.html
+
+- id: trust.seeds.found
+  text: In October 2026 the AI company Anthropic reported that its model Claude had traced the seeds to an ordinary random number routine found on most computers, started from the computer's clock in 1997 and 1998.
+  evidence: citation
+  pointer: https://www.anthropic.com/research/ecdsa-curve-origins
+
+- id: trust.seeds.check
+  text: That part anyone can check, and the picture above does it. Start the routine from the reported second, cut its output into candidates of twenty bytes, and the reported candidate equals the published seed. All five curves match.
+  evidence: test
+  pointer: tests/trust.test.ts
+
+- id: trust.seeds.confirm
+  text: Filippo Valsorda, who had offered a bounty for the answer, wrote that he re-ran the method in his own code and paid out. His is the one outside check this page relies on.
+  evidence: citation
+  pointer: https://words.filippo.io/seeds-solved/
+
+- id: trust.seeds.open
+  text: What stays open is why these candidates were picked. The authors report that other candidates from the same runs would also have passed, and that nothing shows how many runs were made.
+  evidence: citation
+  pointer: https://www.anthropic.com/research/ecdsa-curve-origins
+
+- id: trust.seeds.disclosure
+  text: This site was written with Claude, the same model the report credits. Treat the report as the claimant's own account, and trust the check above only because you can run it yourself.
+  evidence: test
+  pointer: tests/trust.test.ts
+
+- id: trust.dualec.how
+  text: Dual_EC_DRBG made random numbers from two fixed points on a curve. Each round it multiplied its hidden state by the first point to get the next state, and by the second point to get the output.
+  evidence: test
+  pointer: tests/trust.test.ts
+
+- id: trust.dualec.shortcut
+  text: If someone knows how many times the second point goes into the first, one output is enough. Multiply the output by that secret number and the next hidden state falls out, and with it every later output.
+  evidence: test
+  pointer: tests/trust.test.ts
+
+- id: trust.dualec.2007
+  text: Two Microsoft researchers showed this in 2007. They noted that the standard did not say how its second point was chosen, and said they were not accusing anyone of planting a back door.
+  evidence: citation
+  pointer: https://rump2007.cr.yp.to/15-shumow.pdf
+
+- id: trust.dualec.2013
+  text: In 2013 ProPublica, the New York Times and the Guardian reported, from leaked documents, that the NSA had become the sole editor of the standard containing this flaw. This is reporting, not proof.
+  evidence: citation
+  pointer: https://www.propublica.org/article/the-nsas-secret-campaign-to-crack-undermine-internet-encryption
+
+- id: trust.dualec.2014
+  text: In 2014 NIST withdrew the generator, citing a lack of public confidence in it.
+  evidence: citation
+  pointer: https://www.nist.gov/news-events/news/2014/04/nist-removes-cryptography-algorithm-random-number-generator-recommendations
+
+- id: trust.dualec.juniper
+  text: In 2015 Juniper found that someone had changed the second point inside its firewall software. Researchers showed the change let an outsider decrypt recorded traffic. Who made the change is not publicly known.
+  evidence: citation
+  pointer: https://eprint.iacr.org/2016/376
+
+- id: trust.dualec.size
+  text: The real generator also threw away 16 switches of each output, so the shortcut has to try 65536 possibilities. This small version skips that.
+  evidence: citation
+  pointer: https://rump2007.cr.yp.to/15-shumow.pdf
+
+- id: trust.small.prime
+  text: Curve25519 needed a prime close below a round number, because that makes its sums fast. Start from two multiplied by itself 255 times, count down, and test each number. The first prime is 19 below.
+  evidence: test
+  pointer: tests/trust.test.ts
+
+- id: trust.small.rule
+  text: The curve's other number was fixed the same way, as the smallest value that passes a published list of requirements. A rule like that leaves its author nothing to choose.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc7748#appendix-A
+
+- id: trust.small.contrast
+  text: A random-looking seed does not give the same assurance. Researchers showed that a designer could try many seeds, keep one that suits them, and still present it as verifiably random.
+  evidence: citation
+  pointer: https://bada55.cr.yp.to/vr.html
