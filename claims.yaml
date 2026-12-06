@@ -777,7 +777,7 @@
   pointer: tests/falcon.test.ts
 
 - id: pqfalcon.size
-  text: Falcon-512 uses 512 numbers per list on a clock of 12289, with an 897-byte public key. The code on this page checks real Falcon-512 signatures, made by an established library, with the same check step as the picture.
+  text: Falcon-512 uses 512 numbers per list on a clock of 12289, with an 897-byte public key. The code on this page checks real Falcon-512 signatures, from the official test file and from an established library, with the same check step as the picture.
   evidence: test
   pointer: tests/falcon.test.ts
 
