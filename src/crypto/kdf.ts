@@ -1,17 +1,10 @@
-// HMAC-SHA256 (RFC 2104, FIPS 198-1) and HKDF (RFC 5869). Self-contained apart from SHA-256 itself.
-import { sha256 } from './sha2';
+// HKDF (RFC 5869) on top of the HMAC-SHA256 in fingerprints.ts.
+import { hmacParts } from './fingerprints';
 
 const cat = (...parts: ArrayLike<number>[]) => Uint8Array.from(parts.flatMap((p) => Array.from(p)));
 
-/** A keyed fingerprint: hash the message with the key mixed in twice, once before and once after. */
-export function hmacSha256(key: ArrayLike<number>, msg: ArrayLike<number>): Uint8Array {
-  let k: Uint8Array = Uint8Array.from(key);
-  if (k.length > 64) k = sha256(k);
-  const block = new Uint8Array(64);
-  block.set(k);
-  const inner = sha256(cat(block.map((b) => b ^ 0x36), msg));
-  return sha256(cat(block.map((b) => b ^ 0x5c), inner));
-}
+/** HMAC-SHA256: the one implementation, shared with the fingerprints chapter. */
+export const hmacSha256 = (key: ArrayLike<number>, msg: ArrayLike<number>) => hmacParts(Uint8Array.from(key), Uint8Array.from(msg)).tag;
 
 /** Step one of HKDF: squeeze input of any length into one 32-byte key. An empty salt means 32 zero bytes. */
 export const hkdfExtract = (salt: ArrayLike<number>, ikm: ArrayLike<number>) => hmacSha256(salt.length ? salt : new Uint8Array(32), ikm);
