@@ -7,7 +7,7 @@ Adds four scenes to the existing chapter. Read `specs/README.md` and `SCENE_RULE
 - Scenes: create `src/scenes/signatures.ts` exporting `sigRsa`, `sigEcdsa`, `sigEd`, `sigChain`.
 - Chapter: edit `src/chapters/identity.ts` (id `identity`, order 20, title `Proving identity`, moment `identity.moment`, unchanged). Append the four scenes after the RSA ones:
   `scenes: [rsaMultiply, rsaFactor, rsaCost, rsaKeys, rsaLoop, sigRsa, sigEcdsa, sigEd, sigChain]`.
-- Implementation (done, do not edit): `src/crypto/signatures.ts`, `src/crypto/randomness.ts` (number helpers and RFC 6979), `src/crypto/sha2.ts` (SHA-512, HMAC), `src/crypto/trust.ts` (curve arithmetic, toy curve), `src/crypto/rsa.ts`.
+- Implementation (done; `src/crypto/signatures.ts` may gain recording hooks such as `walkHops`, never changed results): `src/crypto/signatures.ts`, `src/crypto/randomness.ts` (number helpers and RFC 6979), `src/crypto/sha2.ts` (SHA-512, HMAC), `src/crypto/trust.ts` (curve arithmetic, toy curve), `src/crypto/rsa.ts`.
 - Tests (done): `tests/signatures.test.ts`. Bench (done): `scripts/bench/signatures.ts`.
 - Add every claim below to `claims.yaml` exactly as written, in the same commit as the scenes.
 
@@ -23,47 +23,38 @@ Words for readers: the private key is "the private number" (RSA) or "the private
 
 **Toy parameters.** `keygen(7n, 11n, 7n)` from `src/crypto/rsa.ts`: the same 77-position clock, public number 7, private number 43, as in `rsa-keys`. Faithful because signing is the same modpow as decryption (`rsaSign` calls `decrypt`), and checking is the same modpow as encryption (`rsaCheck` calls `encrypt`). The full-size test runs PSS on 2048-bit keys through the same `decrypt`/`encrypt`.
 
-Toy fingerprint: `rsaToyFingerprint(msg, 77n)` keeps the leftmost 6 bits of SHA-256 (one fewer than the 7 bits of 77), so it is always below 77. This mirrors PSS, which makes the encoded message one bit shorter than the key. It is not PSS: the note `sig.rsa.toy` says so.
+Toy fingerprint: `rsaToyFingerprint(msg, 77n)` keeps the leftmost 6 bits of SHA-256 (one fewer than the 7 bits of 77), so it is always below 77. This mirrors PSS, which makes the encoded message one bit shorter than the key. It is not PSS: the note `sig.rsa.toy` says so. At this size two messages can share a fingerprint, so no claim may say that any change of message changes the fingerprint; `sig.rsa.fingerprint` speaks only of the page's two messages.
 
-**Trace** (one record per step; `trace()` calls the functions named):
+**Trace.** The moves are walked one multiplication per step, as `rsa-keys` does, so the hand visibly travels; `trace()` asserts the walk ends on `rsaSign(z, k)` and `rsaCheck(sig, k)`.
 
-| step | fields | from |
+| steps | fields | from |
 | --- | --- | --- |
-| 0 `message` | `msg: 'Pay Bob 50'`, `z` | `rsaToyFingerprint(utf8(msg), 77n)` gives 16 |
-| 1 `sign` | `z`, `d`, `sig` | `k = keygen(7n, 11n, 7n)`, `d = k.d` (43), `sig = rsaSign(z, k)` gives 37 |
-| 2 `send` | `msg`, `sig` | unchanged (message and signature now public) |
-| 3 `check` | `sig`, `e`, `back`, `ok` | `back = rsaCheck(sig, k)` gives 16; `ok = back === z` |
-| 4 `tamper` | `msg2: 'Pay Bob 500'`, `z2`, `back`, `ok2` | `z2 = rsaToyFingerprint(utf8(msg2), 77n)` gives 4; `ok2 = back === z2` (false) |
+| 1 `message` | `msg`, `z` 16, `value` = z | `rsaToyFingerprint(utf8('Pay Bob 50'), 77n)` |
+| 43 `sign` | `count` 1 to 43, `value` = z multiplied by itself `count` times; `sig` 37 on the last | assert last `value === rsaSign(z, k)` |
+| 1 `send` | `sig` | unchanged |
+| 7 `check` | `count` 1 to 7, `value`; on the last `back` 16 and `ok` true | assert last `value === rsaCheck(sig, k) === z` |
+| 1 `tamper` | `msg2`, `z2` 4, `ok` false | `rsaToyFingerprint(utf8('Pay Bob 500'), 77n)`; assert `back !== z2` |
 
-Assert in `trace()`: `back === z` at step 3 and `ok2 === false` at step 4; throw otherwise.
+**Draw** (view 480 by 330). 77 ticks on a ring, each with `n: 'size'`. A hand (`cursor` ring) at `value`, sliding one position per step. Markers: fingerprint (`message`), signature (`public`, from the end of signing). The landing point is `ok` only at the last check step and `fail` only at the tamper step, each with a plain-word verdict; the changed fingerprint is `message`, never `fail`. A text list on the right: message, fingerprint, signature, private number (`secret`, signing only), public number (`public`, checking on), multiplications done (`k: 'count'`), where the hand is (`k: 'value'`). `real: true` lines: `16^43 mod 77 = 37`, `37^7 mod 77 = 16`.
 
-**Draw** (view 480 by 320). A clock of 77 positions as small circles on a ring (keys `pos0`..`pos76`, role `plain`), like `rsa-keys`. Markers:
-- `fp`: circle on position `z`, role `message`, label text "fingerprint" (`fp-label`) and value `k: 'z'`.
-- `sig`: circle on position `sig`, role `public`, label "signature" (`sig-label`), `k: 'sig'`. Appears from step 1.
-- `priv`: text `k: 'd'`, role `secret`, label "private number" (step 1 only). `pub`: text `k: 'e'`, role `public`, label "public number" (step 3 on).
-- `back`: circle on position `back`, role `ok` at step 3 (label "back to the fingerprint"), and at step 4 a second marker `fp2` on `z2`, role `fail`, label "fingerprint of the changed message", `k: 'z2'`.
-- Message text `msg-text` role `message`, `k: 'msg'`; at step 4 `msg2-text` role `message`, `k: 'msg2'`.
-- `real: true` text: `16 to the power 43, on a clock of 77, is 37` written with symbols, key `real-sign`.
-
-**Captions** (each literal under 16 words; built from step values):
-- Step 1: `The owner moves fingerprint ${z} with the private number ${d}. It lands on ${sig}.`
-- Step 3: `Anyone moves ${sig} with the public number ${e}. It lands on ${back}, the fingerprint.`
-- Step 4: `The changed message has fingerprint ${z2}. The signature still lands on ${back}. No match.`
-Real values: z 16, d 43, sig 37, e 7, back 16, z2 4.
+**Captions** (each literal under 16 words):
+- Signing: `Signing: ${z} multiplied ${count} of ${d} times. The hand is at ${value}.`; last: `After ${d} multiplications the hand is at ${sig}: the signature.`
+- Checking: `Anyone checks: ${sig} multiplied ${count} of ${e} times. The hand is at ${value}.`; last: `After ${e} multiplications the hand is back on ${back}, the fingerprint. Good.`
+- Tamper: `The changed message has fingerprint ${z2}. The signature still lands on ${back}. No match.`
 
 **Check it yourself.** Label `Sign and check`. Fields: `msg` "Message" default `Pay Bob 50`; `other` "Message to check" default `Pay Bob 500`. Reject either longer than 200 characters: `Use messages up to 200 characters.` Output:
 `Fingerprint ${z}, signature ${sig}. The message to check has fingerprint ${z2}: ${z2 === back ? 'it matches' : 'no match'}.`
 
-**Claims** (intro: `sig.rsa.reverse`, `sig.rsa.fingerprint`; notes: `sig.rsa.toy`, `sig.rsa.pss`, `sig.rsa.pssTest`):
+**Claims** (intro: `sig.rsa.reverse`, `sig.rsa.fingerprint`; notes: `sig.rsa.toy`, `sig.rsa.pss`, `sig.rsa.pss-test`):
 
 ```yaml
 - id: sig.rsa.reverse
-  text: A signature runs the round trip the other way. The owner moves a number round the clock with the private number. Anyone can move the result on with the public number and see the first number come back.
+  text: A signature runs the round trip the other way. The owner multiplies the fingerprint by itself the private number of times on the clock. Anyone can multiply the result by itself the public number of times and see the fingerprint come back.
   evidence: test
   pointer: tests/signatures.test.ts
 
 - id: sig.rsa.fingerprint
-  text: What is signed is not the message but its fingerprint, a number made from the message by SHA-256. Change the message and the fingerprint changes, so the old signature no longer lands on it.
+  text: What is signed is not the message but its fingerprint, a number made from the message by SHA-256. Here the changed message has another fingerprint, so the old signature does not land on it.
   evidence: test
   pointer: tests/signatures.test.ts
 
@@ -77,50 +68,51 @@ Real values: z 16, d 43, sig 37, e 7, back 16, z2 4.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8017#section-8
 
-- id: sig.rsa.pssTest
+- id: sig.rsa.pss-test
   text: Our PSS code, run with 2048-bit keys, makes signatures that OpenSSL accepts, and accepts the signatures OpenSSL makes.
   evidence: test
   pointer: tests/signatures.test.ts
 ```
 
-Tests proving them: `toy RSA signing on the 77-position clock ...` (reverse; also asserts a SHA-256 fingerprint has 256 switches, for `sig.rsa.toy`), `toy RSA failure case ...` (fingerprint), `toy RSA misleads ...` (toy), `RSASSA-PSS full size ...` and `RSASSA-PSS failure cases ...` (pssTest). Citation checked: RFC 8017 section 8, "RSASSA-PSS is REQUIRED in new applications"; section 8.1 speaks of a "randomly generated salt value"; section 9.1.1 step 4, "Generate a random octet string salt of length sLen", and step 10 sets the encoded message to the key length less one bit. (Also true, not cited: RFC 8446 section 4.2.3 allows only PSS for RSA signatures in TLS 1.3 handshake messages, with a salt as long as the hash; our tests use that salt length, 32.)
+Tests: `toy RSA signing on the 77-position clock ...` (reverse, and 256 switches for `sig.rsa.toy`), `toy RSA failure case: on the page, ...` (fingerprint: `Pay Bob 50` gives 16 and signature 37, `Pay Bob 500` gives another fingerprint the signature does not land on), `toy RSA misleads ...` (toy), `RSASSA-PSS full size ...` and `RSASSA-PSS failure cases ...` (pss-test). Citation checked: RFC 8017 section 8, "RSASSA-PSS is REQUIRED in new applications"; section 8.1 speaks of a "randomly generated salt value".
 
 ---
 
 ## Scene 2: `sig-ecdsa`, "Signing on a curve"
 
-**One idea.** On a curve, a signature is a fresh secret count walked from the starting point, plus a second number that ties that count to the fingerprint and the private count; the checker reaches the same point using only public values.
+**One idea.** The signer walks a second secret count from the starting point; the left-right position where it lands is the first half. The checker, using only public values, reaches the same point by two walks, one from the starting point and one from the public key, joined together.
 
-**Toy parameters.** `TOY` from `src/crypto/signatures.ts` = curve `TOY_W` (y² = x³ − 3x + 5 on a clock of 107, 101 points, a prime) and base `TOY_P` = (1, 18). Same shape as P-256 (a = −3, prime number of points). Private count `d = 23n`, public point `times(TOY.C, 23n, TOY.G)` = (21, 1). The per-signature count comes from `ecdsaSign`, which derives it by RFC 6979 at toy size (38 for `Pay Bob 50` with d = 23). Say in no caption that it was drawn at random or that it is fresh: the note `sig.ecdsa.replay` says how it was made, and `sig.ecdsa.fresh` says what the original design does. Fingerprint: `ecdsaFingerprint(TOY.C, msg)` keeps the leftmost 7 bits of SHA-256, the standard rule for a 7-bit group size. Same functions run P-256 in the tests (RFC 6979 A.2.5 vectors, OpenSSL both ways).
+**Toy parameters.** `TOY` from `src/crypto/signatures.ts` = curve `TOY_W` (y² = x³ − 3x + 5 on a clock of 107, 101 points, a prime) and base `TOY_P` = (1, 18). Private count `d = 23n`, public key (21, 1). The second secret count comes from `ecdsaSign`, which derives it from the private count and the message by RFC 6979 (38 for `Pay Bob 50`). Name it "second secret count". No label, caption or claim may call it fresh, random, or "for this signature alone": on this page it is derived, and at toy size two messages can share it. `sig.ecdsa.replay` says how the page makes it; `sig.ecdsa.fresh` says what the original design does.
 
-**Trace:**
+**Walks.** `walkHops(C, k, P)` in `src/crypto/signatures.ts` records the points a doubling walk passes through: read k's binary digits from the left, double the count so far, and add one more step of P when the digit is 1. It asserts that it ends where `times(C, k, P)` ends. Each hop is one trace step.
 
-| step | fields | from |
+| steps | what moves | values |
 | --- | --- | --- |
-| 0 `keys` | `d` 23, `Q` [21, 1] | `times(TOY.C, d, TOY.G)` |
-| 1 `fingerprint` | `msg`, `z` 33 | `ecdsaFingerprint(TOY.C, utf8('Pay Bob 50'))` |
-| 2 `walk` | `k` 38, `R` [23, 71] | `sig = ecdsaSign(TOY.C, TOY.G, d, utf8(msg))`; `k = sig.k`, `R = sig.R` |
-| 3 `first` | `r` 23 | `sig.r` (left-right position of `R`, on the clock of 101) |
-| 4 `second` | `kInv` 8, `s` 52 | `sig.kInv`, `sig.s` |
-| 5 `checkCounts` | `w` 68, `u1` 22, `u2` 49 | `v = ecdsaVerify(TOY.C, TOY.G, Q, z, sig)` |
-| 6 `checkPoint` | `X` [23, 71], `ok` true | `v.X`, `v.ok` |
-| 7 `tamper` | `msg2` `Pay Bob 500`, `z2` 9, `X2` [53, 97], `ok2` false | `ecdsaVerify(TOY.C, TOY.G, Q, ecdsaFingerprint(TOY.C, utf8(msg2)), sig)` |
+| 5 `walk` key | owner walks d = 23 from G | counts 1, 2, 5, 11, 23; lands on Q (21, 1) |
+| 1 `fingerprint` | | `z` 33 |
+| 6 `walk` sign | owner walks k = 38 from G | counts 1, 2, 4, 9, 19, 38; lands on R (23, 71) |
+| 1 `first` | first-half line appears at R's left-right position | `r` 23 (assert R's left-right position equals r) |
+| 1 `second` | | `s` 52 |
+| 1 `counts` | signer's path removed; the checker never sees it | `u1` 22, `u2` 49 |
+| 5 `walk` start | checker walks u1 from G | counts 1, 2, 5, 11, 22 |
+| 6 `walk` pub | checker walks u2 from Q, each step adding Q | counts 1, 3, 6, 12, 24, 49 |
+| 1 `join` | lines from both walk ends to their sum X | X (23, 71); assert X = R and `addPoints` of the ends = X |
+| 1 `match` | X sits on the first-half line: `ok` here only | `ok` true |
+| 1 `tamper-counts` | changed message | `z2` 9, `u1b` 6, `u2` unchanged 49 |
+| 1 `tamper-walk` | checker's new walk from G, drawn whole | counts 1, 3, 6 |
+| 1 `tamper` | join to X2, off the line: `fail` here only | X2 (53, 97), `ok2` false |
 
-Assert `v.ok`, `v.X` deep-equals `sig.R`, and `ok2 === false`.
+Each step also carries `G`, `points` (the 100 points with a position), `pointCount`, `order`, and per-walk hop counts `keyHops`, `signHops`, `startHops`, `pubHops`, `tamperHops` for the `n` ties.
 
-**Draw** (view 480 by 420). All 100 affine points of `TOY_W` as small dots (enumerate x from 0 to 106 with `lift`, both mirror images; keys `pt-x-y`, role `plain`; the point at infinity is not drawn, note `sig.ecdsa.size` covers it). Grid 107 by 107 scaled into a 340 square at left.
-- `G` dot role `public`, label "starting point". `Q` dot role `public`, label "public key". `d` text role `secret`, label "private count" (`k: 'd'`).
-- Step 2: `R` dot role `secret` until step 3, label "fresh count walked" with `k` text role `secret` (`k: 'k'`). Step 3: a vertical line `r-line` from `R` to the axis, role `public`, text `k: 'r'` label "first half".
-- Step 4: text `k: 's'` role `public`, label "second half".
-- Steps 5 and 6: `u1`, `u2` texts role `public` with labels "count from the start", "count from the public key"; dot `X` role `ok` drawn on top of `R`'s position, label "checker lands here".
-- Step 7: dot `X2` role `fail`, label "changed message lands elsewhere".
-- `real: true`: `s = k⁻¹(z + r·d) mod 101` with numbers, key `real-s`; `X = u1·G + u2·Q`, key `real-x`.
+**Draw** (view 480 by 700). The 100 points as hollow dots on a 107 by 107 grid at 4 units per position (`n: 'pointCount'`). Starting point: filled circle (`public`); public key: filled square (`public`). Only the walk under way is drawn: one path per hop, a line ending in a small ring, `secret` for the owner's walks and `public` for the checker's (`n` tied to that walk's hop count). A `cursor` ring rides the walk; a finished checker walk keeps its ring at its end until the join. The first half is a vertical `public` line across the grid, value at its foot (`k: 'r'`). Under the grid: swatch legend, then the values in use at that step (private count `secret`, fingerprint `message`, second secret count `secret` while signing, first and second half `public`, the checker's two counts `public`), a walk row (`owner's walk, secret` or `checker's walk, public`, `count` of `total` steps), and at join, match and tamper the left-right position where the walks meet plus the verdict. No "inverse of the count"; the inverse appears only inside the `real` formula. `real: true`: the current walk point as `count·G = (x, y)`, `s = k⁻¹(z + r·d) mod 101`, `u1·G + u2·Q = (x, y)`.
 
-**Captions:**
-- Step 2: `A secret count for this signature alone, ${k}. Walking it lands at ${R[0]}, ${R[1]}.`
-- Step 4: `The second half, ${s}, ties the fingerprint ${z} to both secret counts.`
-- Step 6: `The checker walks ${u1} from the start and ${u2} from the public key. Same point.`
-(Real values above. Write coordinates with a comma and space as shown.)
+**Captions** (each literal under 16 words; examples):
+- `To sign, the owner walks a second secret count, ${k} steps, from the start.`
+- `Double the steps so far, plus one when needed: ${count} of ${total} steps.`
+- `The checker works out two counts, ${u1} and ${u2}, from public values only.`
+- `The checker adds the two end points. They meet at ${X[0]}, ${X[1]}.`
+- `That left-right position, ${X[0]}, is the first half. The signature is good.`
+- `The walks meet at ${X2[0]}, ${X2[1]}, off the first-half line. No match.`
 
 **Check it yourself.** Label `Sign and check`. Fields `d` "Private count" default `23` (integer 1 to 100, else `Use a private count from 1 to 100.`), `msg` "Message" default `Pay Bob 50` (up to 200 characters). Output:
 `First half ${r}, second half ${s}. Checked with the public key: ${ok ? 'good' : 'not good'}.`
@@ -129,7 +121,7 @@ Assert `v.ok`, `v.X` deep-equals `sig.R`, and `ok2 === false`.
 
 ```yaml
 - id: sig.ecdsa.sign
-  text: Here the private key is a secret count, and the public key is where that many steps from a fixed starting point land. To sign, the signer picks a second secret count for this signature alone, walks it, and keeps the left-right position. That is the first half. The second half combines it with the fingerprint and both secret counts.
+  text: Here the private key is a secret count, and the public key is where that many steps from a fixed starting point land. A long walk is quick, because each hop can double the steps so far and add one more when needed. To sign, the owner walks a second secret count and keeps the left-right position where it lands. That is the first half. The second half combines it with the fingerprint and both secret counts.
   evidence: test
   pointer: tests/signatures.test.ts
 
@@ -139,57 +131,54 @@ Assert `v.ok`, `v.X` deep-equals `sig.R`, and `ok2 === false`.
   pointer: tests/signatures.test.ts
 
 - id: sig.ecdsa.size
-  text: This curve has 101 points, one of which has no place on the picture. The standard curve P-256 has a number of points 78 digits long. Our code reproduces the published P-256 test values and agrees with OpenSSL in both directions.
+  text: This curve has 101 points. One of them, the empty point where a walk of 101 steps ends, has no position, so the picture draws the other 100. The standard curve P-256 has a number of points 78 digits long. Our code reproduces the published P-256 test values and agrees with OpenSSL in both directions.
   evidence: test
   pointer: tests/signatures.test.ts
 
 - id: sig.ecdsa.replay
-  text: The secret count in this picture was computed from the private key and the message, so the picture comes out the same every time. The next scene shows that way of making it.
+  text: On this page the second secret count is worked out from the private count and the message by the method of RFC 6979, so the picture comes out the same every time. The next scene shows another way of making a count from the message.
   evidence: test
   pointer: tests/signatures.test.ts
 
 - id: sig.ecdsa.fresh
-  text: ECDSA as first designed needs a new random secret count for every signature, and even a slight bias in how it is picked can be turned into an attack.
+  text: ECDSA as first designed draws the second secret count at random for every signature, and even a slight bias in how it is picked can be turned into an attack.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc6979#section-1
 ```
 
-Tests: `toy ECDSA on the 101-point curve ...` (sign, verify: asserts the checker lands on R), `toy ECDSA fingerprint keeps the leftmost 7 bits ...` (replay: signing twice gives the same signature), `toy ECDSA failure cases ...`, `P-256 constants ...` (101 and 78 digits), `ECDSA P-256 matches RFC 6979 A.2.5 ...`, `ECDSA P-256 against OpenSSL ...`. Citation checked: RFC 6979 section 1 says k must be fresh, random and uniform, and "Even slight biases in that process may be turned into attacks".
+Tests: `toy ECDSA on the 101-point curve ...` (sign, verify: the checker lands on R), `walking by doubling ends where times() ends ...` (the hop rule in `sig.ecdsa.sign`), `toy ECDSA on the page: the second secret count ...` (replay: k for `Pay Bob 50` equals an RFC 6979 section 3.2 derivation written in the test with OpenSSL's HMAC, equals 38, and repeats), `toy curve on the page: 100 points have a position ...` (size: 100 drawn, 101 steps reach the empty point), `P-256 constants ...` (78 digits), `ECDSA P-256 matches RFC 6979 A.2.5 ...`, `ECDSA P-256 against OpenSSL ...`. Citation checked: RFC 6979 section 1 says k must be fresh, random and uniform, and "Even slight biases in that process may be turned into attacks".
 
 ---
 
 ## Scene 3: `sig-ed`, "A signature with no random draw"
 
-**One idea.** Ed25519 makes the per-signature secret count from a hash of a secret part of the key and the message, so the same message always gives the same count and no random number is needed.
+**One idea.** Ed25519 makes the per-signature count from a fingerprint of a secret part of the key and the message, so the same message always gives the same count and no random draw is needed.
 
-**Toy parameters.** `TOY_ED` from `src/crypto/signatures.ts`: twisted Edwards curve −x² + y² = 1 + 3x²y² on a clock of 797, 776 points = 8 × 97, base `B` = (140, 4) of order 97. It has the same shape as Ed25519: clock size 5 more than a multiple of 8, a = −1, d not a square, eight times a prime points (all checked in `toy EdDSA curve (p = 797, d = 3) ...`). The same `edKey`, `edSign`, `edVerify` run RFC 8032 Ed25519 in the tests. Reductions: encodings 2 bytes instead of 32; the hash keeps the first 4 bytes of SHA-512 instead of 64 (RFC 8032 section 3 lets H be any hash with 2b bits; b = 16 here). Secret key: the 2 bytes `utf8('k1')`.
+**Toy parameters.** `TOY_ED` from `src/crypto/signatures.ts`: twisted Edwards curve −x² + y² = 1 + 3x²y² on a clock of 797, 776 points = 8 × 97, base `B` = (140, 4) of order 97 (checked in `toy EdDSA curve (p = 797, d = 3) ...`). The same `edKey`, `edSign`, `edVerify` run RFC 8032 Ed25519 in the tests. Encodings 2 bytes instead of 32; the hash keeps the first 4 bytes of SHA-512. Secret key: the 2 bytes `utf8('k1')`.
 
-**Trace:**
+**Trace.** Fields on every step: `prefix` `d2df`, `msg`, `msg2`, `L` 97 (`TOY_ED.L`, the number of possible counts), `r` 51, `r2` 51, `r3` 37, `runs` (message and count of each run), `R`, `S`, `pubHex` `5e00`, `sigHex` `33024a00`, `ok`.
 
-| step | fields | from |
+| step | phase | what moves |
 | --- | --- | --- |
-| 0 `key` | `prefix` hex `d2df`, `s` 29600, `A` [292, 94] | `key = edKey(TOY_ED, utf8('k1'))`; `prefix` as hex string |
-| 1 `count` | `msg` `Pay Bob 50`, `r` 51 | `a = edSign(TOY_ED, utf8('k1'), utf8(msg))`; `a.r` |
-| 2 `point` | `R` [458, 563] | `a.R` |
-| 3 `halves` | `kk` 8, `S` 74 | `a.k` (name the field `kk`, the scene's caption calls it "the mixing number"), `a.S` |
-| 4 `again` | `r2` 51 | `edSign(...)` on the same message again; assert `r2 === r` and the two `sig` byte arrays are equal |
-| 5 `other` | `msg2` `Pay Bob 500`, `r3` 37 | `edSign(TOY_ED, utf8('k1'), utf8(msg2)).r` |
-| 6 `check` | `ok` true | `edVerify(TOY_ED, key.pub, utf8(msg), a.sig)` |
+| 0 | `inputs` | the secret part and `Pay Bob 50` sit on their cards |
+| 1, 2 | `feed`, `out` run 1 | both inputs slide into the fingerprint box; the count slides out onto position 51 of a ring of 97 |
+| 3, 4 | run 2, same message | the same inputs go in; the count lands on 51 again (ringed, "the same") |
+| 5, 6 | run 3, `Pay Bob 500` | the count lands on 37 |
+| 7 | `sign` | the signature, `public`, made with count 51 |
+| 8 | `check` | `edVerify(TOY_ED, key.pub, msg, sig)`: `ok` here only |
 
-**Draw** (view 480 by 360). Do not draw the 776 points (too many to label); draw the 97 possible counts as a row of 97 small squares wrapped into rows of 20 (keys `c0`..`c96`, role `plain`, `n` not needed). Highlight:
-- `prefix` text role `secret`, label "secret part of the key"; `msg-text` role `message`.
-- An arrow-free pair of boxes "fingerprint of secret part and message" (`hash-box`, role `plain`) feeding square `c${r}` filled role `secret`, label "count", `k: 'r'`.
-- Step 4: the same square gets a second outline `again` role `ok`, text `k: 'r2'`, label "same message, same count".
-- Step 5: square `c${r3}` role `secret`, text `k: 'r3'`, label "another message, another count".
-- Step 6: text `ok-text` role `ok`, label "checked with the public key".
-- `real: true`: `r = SHA-512(prefix ‖ M) mod L` with numbers.
+Assert in `trace()`: run 2 gives the same count and signature bytes as run 1; run 3 gives another count; the signature checks.
+
+**Draw** (view 480 by 590). Two input cards ("secret part of the key", "message") feeding a box labelled "fingerprint". A ring of 97 ticks (`n: 'L'`, with the count `k: 'L'` "possible counts"). Count markers `secret`, labelled on the ring; a table below the ring lists each run's message and count (`k: 'r'`, `'r2'`, `'r3'`). The public key (`public`, `k: 'pubHex'`) is drawn from the first step, the signature (`public`, `k: 'sigHex'`) from the sign step. No mixing number, no curve point: the one idea does not need them. `real: true`: `H(d2df ‖ message) mod 97 = count` at the out steps; `R = 51·B = (x, y), S = 74` at the sign step.
 
 **Captions:**
-- Step 1: `The count comes from a fingerprint of the secret part and the message: ${r}.`
-- Step 4: `Signing the same message again gives the same count, ${r2}. Nothing was drawn at random.`
-- Step 5: `A different message gives a different count, ${r3}.`
+- `Two inputs: the secret part of the key, ${prefix}, and the message.`
+- `Out comes the count, ${r}, one of ${L} possible values.`
+- `Out comes ${r2} again. Nothing was drawn at random.`
+- `A different message gives a different count: ${r3}.`
+- `Anyone checks it with the public key ${pubHex}: ${ok ? 'good' : 'not good'}.`
 
-**Check it yourself.** Runs full-size Ed25519 (about 20 ms). Label `Sign twice`. Field `msg` "Message" default `Pay Bob 50` (up to 200 characters). Secret key: the RFC 8032 section 7.1 TEST 1 secret key (`9d61b19d...7f60`, type it in the scene file as the hex string, it is a published test key). Sign twice with `edSign(ED25519, ...)`; output:
+**Check it yourself.** Runs full-size Ed25519. Label `Sign twice`. Field `msg` "Message" default `Pay Bob 50` (up to 200 characters). Secret key: the RFC 8032 section 7.1 TEST 1 secret key. Output:
 `Both signatures begin ${first 16 hex characters}. Same both times: ${same ? 'yes' : 'no'}. Checks: ${edVerify(...) ? 'yes' : 'no'}.`
 
 **Claims** (intro: `sig.ed.derived`, `sig.ed.same`; notes: `sig.ed.why`, `sig.ed.toy`, `sig.ed.rfc`, `sig.ed.ecdsa`):
@@ -226,7 +215,7 @@ Tests: `toy ECDSA on the 101-point curve ...` (sign, verify: asserts the checker
   pointer: tests/signatures.test.ts
 ```
 
-Tests: `EdDSA derives the per-signature number ...` (derived, same), `toy EdDSA runs the same sign and verify code ...` (toy: asserts a shared count among 300 messages), `toy EdDSA curve (p = 797, d = 3) ...`, `Ed25519 constants ...` (76 digits), `Ed25519 matches RFC 8032 section 7.1 tests 1 to 3 ...`, `Ed25519 against OpenSSL ...`, `ECDSA P-256 matches RFC 6979 A.2.5 ...`. Citation checked: RFC 8032 section 8.2, "EdDSA signatures are deterministic. This protects against attacks arising from signing with bad randomness" ... "range up to full private key compromise".
+Tests: `EdDSA derives the per-signature number ...` (derived, same), `toy EdDSA on the page ...` (the page's messages), `toy EdDSA runs the same sign and verify code ...` (toy: a shared count among 300 messages), `toy EdDSA curve (p = 797, d = 3) ...`, `Ed25519 constants ...` (76 digits), `Ed25519 matches RFC 8032 section 7.1 tests 1 to 3 ...`, `Ed25519 against OpenSSL ...`, `ECDSA P-256 matches RFC 6979 A.2.5 ...`. Citation checked: RFC 8032 section 8.2.
 
 ---
 
@@ -234,36 +223,28 @@ Tests: `EdDSA derives the per-signature number ...` (derived, same), `toy EdDSA 
 
 **One idea.** A certificate is a name and a public key signed by someone else's private key; the browser follows the signatures link by link up to a root key it already holds, and a changed name breaks its link.
 
-**Toy parameters.** Three toy ECDSA keys on `TOY` (101 points): root `Toy Root` private count 23, issuer `Toy Issuer` 58, site `example.com` 77. Two certificates made with `issueCert` (each signs `certBytes`: name, issuer and key joined by `|`). Faithful: each link is a real ECDSA signature over a fingerprint of the certificate bytes, checked with the issuer's public key, as RFC 5280 path validation does; the real certificate holds more fields (note `sig.chain.real`).
+**Toy parameters.** Three toy ECDSA keys on `TOY`: root `Toy Root` private count 23, issuer `Toy Issuer` 58, site `example.com` 77, each written once in the scene (`CHAIN`) and carried into the trace. Two certificates made with `issueCert`.
 
 **Trace:**
 
 | step | fields | from |
 | --- | --- | --- |
-| 0 `root` | `rootName`, `rootKey` [21, 1] | `times(TOY.C, 23n, TOY.G)`; "the browser already holds this" |
-| 1 `issue1` | `mid` cert: key [76, 38], sig r 21, s 4 | `issueCert('Toy Issuer', times(TOY.C, 58n, TOY.G), 'Toy Root', 23n)` |
-| 2 `issue2` | `site` cert: key [25, 19], sig r 87, s 22 | `issueCert('example.com', times(TOY.C, 77n, TOY.G), 'Toy Issuer', 58n)` |
+| 0 `root` | `rootName`, `rootKey` [21, 1] | what the browser holds: a name and a public key, nothing private |
+| 1 `issue1` | `mid` cert, `signer` `Toy Root`, `signerD` 23 | `issueCert('Toy Issuer', 58·G, 'Toy Root', 23n)` |
+| 2 `issue2` | `site` cert, `signer` `Toy Issuer`, `signerD` 58 | `issueCert('example.com', 77·G, 'Toy Issuer', 58n)` |
 | 3 `check1` | `links.0` (z 65, ok true) | `links = checkChain([site, mid], root)` |
 | 4 `check2` | `links.1` (z 13, ok true) | same call |
-| 5 `tamper` | `bad.0` (name `examp1e.com`, z 109, ok false), `bad.1` ok true | `checkChain([{ ...site, name: 'examp1e.com' }, mid], root)` |
+| 5 `tamper` | `siteName` `examp1e.com`, `bad.0` (z 109, ok false), `bad.1` ok true | `checkChain([{ ...site, name: 'examp1e.com' }, mid], root)` |
 
-Assert `links.every(l => l.ok)` and `bad[0].ok === false`. The root's name and key come from the trace's `root` object; they are not inside the chain (the browser holds them).
-
-**Draw** (view 480 by 400). Three stacked cards (rect + texts), root at top, site at bottom:
-- Card `card-root`: name text role `public`, key text role `public` (`k: 'rootKey.0'` and `'rootKey.1'` as two texts), label "held by the browser".
-- Cards `card-mid`, `card-site`: name (role `message`), key (role `public`), signature halves (role `public`, `k: 'mid.sig.r'` etc.), label "signed by" plus issuer name.
-- A line from each card to its issuer card (`link-1`, `link-2`), role `plain` until checked, then `ok` or `fail`, with a text label "checks" or "fails".
-- Private counts are never drawn on the chain except as a single `secret` text on the issuing card at the issue steps, label "private count", `k: 'issuerD'` (add `issuerD` to the issue steps: 23 then 58).
-- Step 5: site name text changes to `examp1e.com` role `attacker`, label "changed name"; `link-2` becomes `fail`.
+**Draw** (view 480 by 372). Three stacked cards. The root card says "held by the browser" and shows only the root name and public key. At each issue step a separate panel beside the certificate being signed names the signer and shows its private count (`secret`, `k: 'signerD'`) as "signs with its own private count"; the count never appears on a card. Link lines between cards are `plain` until checked, then `ok` or `fail` from `links[i].ok` or `bad[i].ok` at the step the check is made. Tamper step: the site name is `attacker`, with a panel "someone on the way changed the site name".
 
 **Captions:**
-- Step 3: `The site certificate checks with the issuer key. Fingerprint ${links[0].z}.`
-- Step 4: `The issuer certificate checks with the root key the browser already holds.`
-- Step 5: `Name changed to ${bad[0].name}. Fingerprint ${bad[0].z}, and the issuer signature no longer fits.`
+- `${signer} signs the issuer's name and key with its own private count.`
+- `The site certificate checks with the issuer key. Fingerprint ${links[0].z}.`
+- `On the way, someone changes the name to ${bad[0].name}. Fingerprint ${bad[0].z}: the link fails.`
 
-**Check it yourself.** Label `Check the chain`. Field `name` "Site name in the certificate" default `examp1e.com` (1 to 60 characters, else `Use a name of 1 to 60 characters.`). Replace the site certificate's name with it, run `checkChain`, output:
+**Check it yourself.** Label `Check the chain`. Field `name` "Site name in the certificate" default `examp1e.com` (1 to 60 characters, else `Use a name of 1 to 60 characters.`). Output:
 `Site link: ${ok0 ? 'checks' : 'fails'}. Issuer link: ${ok1 ? 'checks' : 'fails'}.`
-Typing `example.com` passes, most other names fail, and about one name in 40 passes by chance on this curve (note `sig.chain.toy`).
 
 **Claims** (intro: `sig.chain.cert`, `sig.chain.root`; notes: `sig.chain.tamper`, `sig.chain.toy`, `sig.chain.real`):
 
@@ -279,14 +260,14 @@ Typing `example.com` passes, most other names fail, and about one name in 40 pas
   pointer: https://www.rfc-editor.org/rfc/rfc5280#section-6.1
 
 - id: sig.chain.tamper
-  text: Change one letter of the site name and its fingerprint changes, so the issuer's signature no longer fits and that link fails. Swapping the key or the root fails the same way.
+  text: In the picture, changing one letter of the site name changes the fingerprint the browser computes, so the issuer's signature no longer fits and that link fails. Swapping the site key or the root fails the same way.
   evidence: test
   pointer: tests/signatures.test.ts
 
 - id: sig.chain.toy
-  text: On this small curve a changed name can still pass by chance. Of {bench:sig.cert.tried} changed names we tried, {bench:sig.cert.passed} passed. The picture cannot show how rare this is at full size.
+  text: On this small curve a changed name can still pass by chance. We put {bench:sig.cert.tried} other names, each the word site followed by a number and .com, in place of the site name, and {bench:sig.cert.passed} of them passed. The picture cannot show how rare this is at full size.
   evidence: measurement
-  pointer: scripts/bench.ts
+  pointer: scripts/bench/signatures.ts
 
 - id: sig.chain.real
   text: A real certificate holds more than a name and a key, including a serial number, the issuer, the dates it is valid and extensions, and the signature covers all of them.
@@ -294,11 +275,12 @@ Typing `example.com` passes, most other names fail, and about one name in 40 pas
   pointer: https://www.rfc-editor.org/rfc/rfc5280#section-4.1
 ```
 
-Tests: `toy certificate chain: three keys, two signatures ...`, `toy certificate failure cases ...`, `toy certificates mislead ...` (asserts some pass, fewer than 50 of 1000), `the same signing code at full size ...`. Bench: `sig.cert.tried` = "1,000", `sig.cert.passed` = 25 (from `npm run bench`). Citations checked: RFC 5280 section 6.1 ("verify the binding between a subject distinguished name ... and subject public key ... based on the public key of the trust anchor"); section 4.1 lists version, serialNumber, signature, issuer, validity, subject, subjectPublicKeyInfo, extensions inside the signed tbsCertificate.
+Tests: `toy certificate chain: three keys, two signatures ...`, `toy certificate failure cases ...` (tamper: the changed letter changes the fingerprint the browser computes and fails that link; a swapped key or root fails), `toy certificates mislead ...`, `the same signing code at full size ...`. Bench `scripts/bench/signatures.ts`: replaces the site name with `site0.com` to `site999.com` and counts how many still pass (`sig.cert.tried`, `sig.cert.passed`). Citations checked: RFC 5280 sections 6.1 and 4.1.
 
 ---
 
 ## Dropped or deferred
 
-- RSA PSS is not drawn at toy size: its encoding needs at least 66 bytes of key, so a toy clock cannot hold it. Only the claims `sig.rsa.pss` and `sig.rsa.pssTest` speak about it.
+- RSA PSS is not drawn at toy size: its encoding needs at least 66 bytes of key, so a toy clock cannot hold it. Only the claims `sig.rsa.pss` and `sig.rsa.pss-test` speak about it.
+- Ed25519's second number (the fingerprint of the point, public key and message) and the walked point are not drawn: the scene's one idea is how the count is made.
 - No incident claims in this part; incidents live in the Randomness chapter.

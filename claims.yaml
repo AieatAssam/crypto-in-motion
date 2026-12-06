@@ -865,12 +865,12 @@
   evidence: citation
   pointer: https://doi.org/10.6028/NIST.FIPS.205
 - id: sig.rsa.reverse
-  text: A signature runs the round trip the other way. The owner moves a number round the clock with the private number. Anyone can move the result on with the public number and see the first number come back.
+  text: A signature runs the round trip the other way. The owner multiplies the fingerprint by itself the private number of times on the clock. Anyone can multiply the result by itself the public number of times and see the fingerprint come back.
   evidence: test
   pointer: tests/signatures.test.ts
 
 - id: sig.rsa.fingerprint
-  text: What is signed is not the message but its fingerprint, a number made from the message by SHA-256. Change the message and the fingerprint changes, so the old signature no longer lands on it.
+  text: What is signed is not the message but its fingerprint, a number made from the message by SHA-256. Here the changed message has another fingerprint, so the old signature does not land on it.
   evidence: test
   pointer: tests/signatures.test.ts
 
@@ -890,7 +890,7 @@
   pointer: tests/signatures.test.ts
 
 - id: sig.ecdsa.sign
-  text: Here the private key is a secret count, and the public key is where that many steps from a fixed starting point land. To sign, the signer picks a second secret count for this signature alone, walks it, and keeps the left-right position. That is the first half. The second half combines it with the fingerprint and both secret counts.
+  text: Here the private key is a secret count, and the public key is where that many steps from a fixed starting point land. A long walk is quick, because each hop can double the steps so far and add one more when needed. To sign, the owner walks a second secret count and keeps the left-right position where it lands. That is the first half. The second half combines it with the fingerprint and both secret counts.
   evidence: test
   pointer: tests/signatures.test.ts
 
@@ -900,17 +900,17 @@
   pointer: tests/signatures.test.ts
 
 - id: sig.ecdsa.size
-  text: This curve has 101 points, one of which has no place on the picture. The standard curve P-256 has a number of points 78 digits long. Our code reproduces the published P-256 test values and agrees with OpenSSL in both directions.
+  text: This curve has 101 points. One of them, the empty point where a walk of 101 steps ends, has no position, so the picture draws the other 100. The standard curve P-256 has a number of points 78 digits long. Our code reproduces the published P-256 test values and agrees with OpenSSL in both directions.
   evidence: test
   pointer: tests/signatures.test.ts
 
 - id: sig.ecdsa.replay
-  text: The secret count in this picture was computed from the private key and the message, so the picture comes out the same every time. The next scene shows that way of making it.
+  text: On this page the second secret count is worked out from the private count and the message by the method of RFC 6979, so the picture comes out the same every time. The next scene shows another way of making a count from the message.
   evidence: test
   pointer: tests/signatures.test.ts
 
 - id: sig.ecdsa.fresh
-  text: ECDSA as first designed needs a new random secret count for every signature, and even a slight bias in how it is picked can be turned into an attack.
+  text: ECDSA as first designed draws the second secret count at random for every signature, and even a slight bias in how it is picked can be turned into an attack.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc6979#section-1
 
@@ -955,14 +955,14 @@
   pointer: https://www.rfc-editor.org/rfc/rfc5280#section-6.1
 
 - id: sig.chain.tamper
-  text: Change one letter of the site name and its fingerprint changes, so the issuer's signature no longer fits and that link fails. Swapping the key or the root fails the same way.
+  text: In the picture, changing one letter of the site name changes the fingerprint the browser computes, so the issuer's signature no longer fits and that link fails. Swapping the site key or the root fails the same way.
   evidence: test
   pointer: tests/signatures.test.ts
 
 - id: sig.chain.toy
-  text: On this small curve a changed name can still pass by chance. Of {bench:sig.cert.tried} changed names we tried, {bench:sig.cert.passed} passed. The picture cannot show how rare this is at full size.
+  text: On this small curve a changed name can still pass by chance. We put {bench:sig.cert.tried} other names, each the word site followed by a number and .com, in place of the site name, and {bench:sig.cert.passed} of them passed. The picture cannot show how rare this is at full size.
   evidence: measurement
-  pointer: scripts/bench.ts
+  pointer: scripts/bench/signatures.ts
 
 - id: sig.chain.real
   text: A real certificate holds more than a name and a key, including a serial number, the issuer, the dates it is valid and extensions, and the signature covers all of them.
