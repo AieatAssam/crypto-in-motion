@@ -1,6 +1,6 @@
 # Quantum-safe signatures (additions to "The quantum problem")
 
-Reference implementation for six scenes about ML-DSA (FIPS 204) and SLH-DSA (FIPS 205), plus one size comparison.
+Reference implementation for six scenes: three on ML-DSA (FIPS 204), two on SLH-DSA (FIPS 205), and one size comparison.
 
 ## Files
 
@@ -32,7 +32,7 @@ scenes: [mlkemKey, mlkemSend, mlkemOpen, mldsaSign, mldsaReject, mldsaVerify, sl
 
 `{ n: 1, q: 97, k: 2, l: 2, eta: 2, tau: 1, gamma1: 8, gamma2: 8, d: 0, omega: 2, ctilde: 32 }`
 
-- There is one number per slot on a clock of 97, as in the ML-KEM toy. The grid is two by two. Secrets run from -2 to 2. Masks run from -7 to 8. The challenge is plus or minus one. Answers are kept only while every number is between -5 and 5 (limit `gamma1 - tau*eta = 6`, kept when strictly less). The clock splits into 6 parts of 16 for the commitment's high part (`(q-1)/(2*gamma2) = 6`).
+- There is one number per slot on a clock of 97, as in the ML-KEM toy. The grid is two by two. Secrets run from -2 to 2. Masks run from -7 to 8. The challenge is plus or minus one. Answers are kept only while every number is between -5 and 5 (limit `gamma1 - tau*eta = 6`, kept when strictly less). The clock splits into 6 parts for the commitment's high part (`(q-1)/(2*gamma2) = 6`). `highBits` rounds to the nearest multiple of 16, so the parts are 89 to 8 (wrapping through 0), 9 to 24, 25 to 40, 41 to 56, 57 to 72 and 73 to 88.
 - The rules (rounding, rejection, hints, the fingerprint and the challenge drawn from it) and the SHAKE calls are the same functions that run ML-DSA-65.
 - `d = 0` keeps the whole public totals. The toy drops no low digits, so every hint is zero. The standard drops 13 binary digits and sends hints. Claim `mldsa.note.round` says so.
 - Rejection is real. Across 200 toy keys, 743 of 943 tries were thrown away, and one signature took 30 tries. ML-DSA-65 throws tries away too (test `full size signing throws answers away too`).
@@ -127,7 +127,9 @@ Carry all earlier fields forward. In `trace()`:
 - throw on any mismatch.
 
 **Draw.** View 460 x 340.
-- The clock of 97 at the right, as in `mlkem.ts` (0 at the top). Draw 6 sector boundary ticks at 0, 16, 32, 48, 64, 80 (`2*gamma2*j`), labelled "part 0" to "part 5". The last part, 80 to 96, wraps to 0.
+- The clock of 97 at the right, as in `mlkem.ts` (0 at the top).
+- Sector boundaries: do not type them. Compute `highBits(TOY, v)` for v = 0..96 and put a tick between v-1 and v wherever the value changes (this gives ticks before 9, 25, 41, 57, 73 and 89). Label each sector "part 0" to "part 5" at its middle (0, 16, 32, 48, 64, 80).
+- In `trace()`, assert that each commitment value lies in the sector whose `highBits` equals `part`.
 - Left column:
   - "public grid" with `a00..a11` (`public`, k);
   - "secret" `s0 s1` (`secret`, k);
@@ -153,7 +155,11 @@ Carry all earlier fields forward. In `trace()`:
 
 ```yaml
 - id: quantum.signatures
-  text: Signatures have the same problem. Shor's method also forges RSA and curve signatures. Two newer standards sign with problems it is not known to help with, ML-DSA and SLH-DSA.
+  text: Signatures have the same problem. The same quantum method that finds loop lengths would let someone forge RSA and curve signatures.
+  evidence: citation
+  pointer: https://arxiv.org/abs/quant-ph/9508027
+- id: mldsa.standard
+  text: A newer standard, ML-DSA, signs with a problem that this quantum method does not help with as far as anyone has shown.
   evidence: citation
   pointer: https://doi.org/10.6028/NIST.FIPS.204
 - id: mldsa.sign.idea
@@ -166,17 +172,18 @@ Carry all earlier fields forward. In `trace()`:
   pointer: tests/mldsa.test.ts
 ```
 
-- `quantum.signatures` is UNVERIFIED. The FIPS 204 PDF was fetched but could not be read as text here. The scene task should open the doi link and check that FIPS 204 presents ML-DSA as secure against quantum computers. Shor's paper (https://arxiv.org/abs/quant-ph/9508027, already cited by `quantum.moment`) covers factoring and discrete logarithms.
+- `quantum.signatures` cites Shor's paper (already the pointer of `quantum.moment`). The paper gives quantum algorithms for factoring and discrete logarithms, which are what RSA and curve signatures rest on. Signatures are not named in the paper, so the "forge" step is the inference this site already makes in `quantum.moment`.
+- `mldsa.standard` is worded like the existing `quantum.mlkem`. It is UNVERIFIED: the FIPS 204 PDF was fetched but could not be read as text here. The scene task should open the doi link and check that FIPS 204 presents ML-DSA as secure against quantum computers.
 - `mldsa.sign.idea` is proved by tests `toy commitment: the grid times the mask, rounded to one of six parts…` and `the answer is the mask plus the challenge times the secret, number by number`.
 - `mldsa.sign.size` is proved by `the real sizes: ML-DSA-65 has 256 numbers per slot…` and `the real grid and challenge: six rows by five columns, 49 of 256 places…`.
-- Scene: `intro: ['quantum.signatures', 'mldsa.sign.idea']`, `notes: ['mldsa.sign.size']`.
+- Scene: `intro: ['quantum.signatures', 'mldsa.standard', 'mldsa.sign.idea']`, `notes: ['mldsa.sign.size']`.
 
 ## Scene 2: `mldsa-reject`, "Throwing answers away"
 
 **One idea.** An answer that sits near the edge would give the secret away, so the signer throws it away and tries again with a new mask. Every try is recorded.
 
 **Trace.**
-- First a `limit` step with `limit` = `TOY.gamma1 - TOY.tau*TOY.eta - 1` (= 5), `maskLow` = `-(TOY.gamma1 - 1)` (= -7) and `maskHigh` = `TOY.gamma1` (= 8).
+- First a `limit` step with `attempt` = 0, `limit` = `TOY.gamma1 - TOY.tau*TOY.eta - 1` (= 5), `maskLow` = `-(TOY.gamma1 - 1)` (= -7) and `maskHigh` = `TOY.gamma1` (= 8).
 - Then one step per entry of `LOG`, with these fields:
   - `attempt`, `tries` = `LOG.length`;
   - `y0 y1`, `c`, `z0 z1` (all `c97`);
@@ -191,7 +198,7 @@ Carry all earlier fields forward. In `trace()`:
   - a try is `answer too big` exactly when `zMax > limit`.
 
 **Draw.** View 460 x 300.
-- A number line from -8 to 8 (17 ticks), with the allowed band -5..5 drawn as a `ok` outlined rect labelled "kept if inside".
+- A number line from `-(gamma1 + tau*eta)` to `gamma1 + tau*eta` (-10 to 10, 21 ticks; answers can reach 10, as in the "hellp" run), with the allowed band -5..5 drawn as a `ok` outlined rect labelled "kept if inside".
 - For the current try: two answer dots at `z0`, `z1` above the line. Use `public` if accepted, `fail` with the label "thrown away" if not. A text `zMax` (k).
 - Below: a row of small squares, one per try so far (`n: 'attempt'`). Rejected ones use `fail`, the accepted one `ok`, each labelled with its number.
 - Show mask `y0 y1` (`secret`, k), challenge `c` (`public`, k) and the reason text (k: `reason`).
@@ -207,7 +214,7 @@ Carry all earlier fields forward. In `trace()`:
 **Check it yourself.**
 - Fields: `msg` ("Message", default `hellp`), capped at 40 characters, empty gives `Type a message first.`
 - Output: `{tries} tries: {n1} answers too big, {n2} commitments would shift, then one kept.`
-- For "hellp": `6 tries: 4 answers too big, 1 commitments would shift, then one kept.` Use "commitment" when n2 is 1, "commitments" otherwise. The same applies to "answer"/"answers".
+- For "hellp": `6 tries: 4 answers too big, 1 commitment would shift, then one kept.` Use the singular ("answer", "commitment") when the count is 1 and the plural otherwise.
 
 **Claims.**
 
@@ -221,7 +228,7 @@ Carry all earlier fields forward. In `trace()`:
   evidence: test
   pointer: tests/mldsa.test.ts
 - id: mldsa.reject.real
-  text: The full-size signer throws tries away too, so signing some messages takes several rounds.
+  text: The full-size signer throws tries away too, so some messages need more than one try.
   evidence: test
   pointer: tests/mldsa.test.ts
 ```
@@ -241,8 +248,10 @@ Carry all earlier fields forward. In `trace()`:
 | --- | --- |
 | `start` | grid, totals `t0 t1`, answer `z0 z1`, challenge `c`, signed fingerprint `fp0..fp2` (`SIG.ctilde`) |
 | `rebuild` (per row r) | `row`, `back` = `good.approx[r][0]`, `part` = `good.w1[r][0]` |
-| `compare` | `msg` = `hello`, `again0..2` = `good.again[0..2]`, `ok` = `good.ok` |
-| `tamper` | `msg` = `hellox`, `again0..2` = `bad.again[0..2]`, `ok` = `bad.ok` |
+| `compare` | `msg` = `hello`, `again0..2` = `good.again[0..2]`, `ok` = `good.ok`, `outcome` = `'signature valid'` |
+| `tamper` | `msg` = `hellox`, `again0..2` = `bad.again[0..2]`, `ok` = `bad.ok`, `outcome` = `'signature rejected'` |
+
+Set `outcome` from `ok` (`ok ? 'signature valid' : 'signature rejected'`); do not type it per step.
 
 - Assert `back === (a[r][0]*z0 + a[r][1]*z1 - c*t[r]) mod 97`.
 - Assert `part === LOG.at(-1).w1[r][0]` (same part as the signer's commitment).
@@ -252,7 +261,7 @@ Carry all earlier fields forward. In `trace()`:
 - Two fingerprint rows:
   - "in the signature" `fp0..fp2` (`public`);
   - "worked out again" `again0..2` (role `ok` when `ok`, `fail` otherwise, k).
-- An outcome text "signature valid" / "signature rejected" (`ok` / `fail`, k: `ok` shown as that text, so tie it with `k` to a string field `outcome`).
+- An outcome text showing `outcome` (k: `outcome`), with role `ok` when `ok` is true and `fail` otherwise. It appears on the compare and tamper steps.
 
 **Captions:**
 - `The checker has the grid, the totals 40 and 23, the answer and the challenge.`
@@ -281,7 +290,7 @@ Carry all earlier fields forward. In `trace()`:
   evidence: test
   pointer: tests/mldsa.test.ts
 - id: mldsa.note.guess
-  text: Here the challenge is only plus or minus one, so a forger without the secret can guess it in advance half the time and make a signature that passes. The real challenge can be any of a number of choices 68 digits long.
+  text: Here the challenge is only plus or minus one, so a forger without the secret can guess it in advance, and about half the guesses give a signature that passes. The real challenge can be any of a number of choices 68 digits long.
   evidence: test
   pointer: tests/mldsa.test.ts
 - id: mldsa.note.round
@@ -296,7 +305,7 @@ Carry all earlier fields forward. In `trace()`:
   - `full size: verification fails on a changed message, a changed signature byte and a different key`.
 - `mldsa.note.small` is proved by `at toy size the secret is found by trying every small list`.
 - `mldsa.note.guess` is proved by:
-  - `at toy size the challenge is only plus or minus one, so a signature can be forged without the secret by guessing it`;
+  - `at toy size the challenge is only plus or minus one, so a signature can be forged without the secret by guessing it, and about half the guesses work`;
   - `the real grid and challenge: … (a choice count 68 digits long)`.
 - `mldsa.note.round` is proved by:
   - `the real grid and challenge: … 13 low binary digits dropped`;
@@ -495,5 +504,5 @@ Assert that `out.path[0][0] === l1`.
 
 ## Unverified
 
-- `quantum.signatures` (FIPS 204) and `slhdsa.tree.hash` (FIPS 205): the PDFs were fetched but could not be read as text in this session. Open them before adding these claims.
+- `mldsa.standard` (FIPS 204) and `slhdsa.tree.hash` (FIPS 205): the PDFs were fetched but could not be read as text in this session. Open them before adding these claims.
 - ACVP vectors were read through a fetch tool that passes pages through a model. The SLH-DSA values match both our code and the library byte for byte, which confirms them. For ML-DSA only the 125-character prefix is used.

@@ -162,7 +162,7 @@ test('signCore is the code path of both sizes: the toy key from keygen matches k
   expect(biggest(TOY, out.z)).toBeLessThan(TOY.gamma1 - TOY.tau * TOY.eta);
 });
 
-test('at toy size the challenge is only plus or minus one, so a signature can be forged without the secret by guessing it', () => {
+test('at toy size the challenge is only plus or minus one, so a signature can be forged without the secret by guessing it, and about half the guesses work', () => {
   const { pk, A, t1 } = keygen(TOY, toySeed(5));
   const msg = text('pay 99 to Mallory');
   const mu = shake256(Uint8Array.from([...shake256(pk, 64), 0, 0, ...msg]), 64);
@@ -178,7 +178,9 @@ test('at toy size the challenge is only plus or minus one, so a signature can be
       expect(verify(TOY, pk, msg, sig)).toBe(true);
       forged++;
     }
-  expect(forged).toBeGreaterThan(0);
+  // 11 answers times 2 guesses: about half the guesses come out right.
+  expect(forged / 22).toBeGreaterThan(0.25);
+  expect(forged / 22).toBeLessThan(0.75);
   // The real challenge has 49 places set to plus or minus one among 256.
   expect(ML_DSA_65.tau).toBe(49);
 });
