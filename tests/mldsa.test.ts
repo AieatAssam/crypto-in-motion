@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { expect, test } from 'vitest';
 import { centred } from '../src/crypto/mlkem';
@@ -8,12 +8,13 @@ import { biggest, highBits, keygen, keygenCore, ML_DSA_65, sampleInBall, sign, s
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 const text = (s: string) => new TextEncoder().encode(s);
 
-test('full size: ML-DSA-65 public key starts with the official NIST ACVP keyGen vector (tgId 2, tcId 26)', () => {
+test('full size: ML-DSA-65 public key matches the official NIST ACVP keyGen vector (tgId 2, tcId 26)', () => {
   // https://raw.githubusercontent.com/usnistgov/ACVP-Server/master/gen-val/json-files/ML-DSA-keyGen-FIPS204/internalProjection.json
   const seed = Buffer.from('89FA68C4FB91EF4B99881FEEC9C101B9B58387D20AC49067FCD0948EE63ABDF7', 'hex');
   const pk = hex(keygen(ML_DSA_65, seed).pk).toUpperCase();
   expect(pk.startsWith('27E3AEB52F14AB40D7C3650E4958D93AB6258114C62E0F434F48D5EC942AE99D74E1FA22095F02CEA057D9CA55C11B41DAC0652CDBF1517A26C1B8E3239FA')).toBe(true);
-  // Only the first 125 hex characters were transcribed from the vector file; the whole key is checked against the library.
+  // The whole 1952-byte key, by its SHA-256, taken from the vector file itself.
+  expect(createHash('sha256').update(Buffer.from(pk, 'hex')).digest('hex')).toBe('2e1ce7bf4fa9e8fe95222ee73e72656b3fda0c15b5f0fc0f5906f4a20254c9e7');
   expect(pk).toBe(hex(ml_dsa65.keygen(seed).publicKey).toUpperCase());
 });
 
