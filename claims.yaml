@@ -362,3 +362,108 @@
   text: The picture uses a small curve with 101 points, counting one that cannot be drawn. The real generator used standard curves far too large to draw.
   evidence: test
   pointer: tests/trust.test.ts
+
+- id: sig.rsa.reverse
+  text: A signature runs the round trip the other way. The owner moves a number round the clock with the private number. Anyone can move the result on with the public number and see the first number come back.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.rsa.fingerprint
+  text: What is signed is not the message but its fingerprint, a number made from the message by SHA-256. Change the message and the fingerprint changes, so the old signature no longer lands on it.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.rsa.toy
+  text: On this 77-position clock the fingerprint keeps only six switches, so there are 64 possible fingerprints and different messages often share one. A real fingerprint has 256 switches.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.rsa.pss
+  text: Real RSA signatures do not sign the fingerprint this plainly. For new uses the RSA standard requires a method called PSS, which mixes in a randomly generated salt and fills the whole length of the key before signing.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8017#section-8
+
+- id: sig.rsa.pss-test
+  text: Our PSS code, run with 2048-bit keys, makes signatures that OpenSSL accepts, and accepts the signatures OpenSSL makes.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ecdsa.sign
+  text: Here the private key is a secret count, and the public key is where that many steps from a fixed starting point land. To sign, the signer picks a second secret count for this signature alone, walks it, and keeps the left-right position. That is the first half. The second half combines it with the fingerprint and both secret counts.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ecdsa.verify
+  text: The checker uses only public values. From the signature and the fingerprint it works out two counts, walks one from the starting point and one from the public key, and adds the two points. The signature is good if that lands where the signer landed.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ecdsa.size
+  text: This curve has 101 points, one of which has no place on the picture. The standard curve P-256 has a number of points 78 digits long. Our code reproduces the published P-256 test values and agrees with OpenSSL in both directions.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ecdsa.replay
+  text: The secret count in this picture was computed from the private key and the message, so the picture comes out the same every time. The next scene shows that way of making it.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ecdsa.fresh
+  text: ECDSA as first designed needs a new random secret count for every signature, and even a slight bias in how it is picked can be turned into an attack.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc6979#section-1
+
+- id: sig.ed.derived
+  text: Ed25519 signs on a curve too, but it does not draw its per-signature count at random. It makes the count from a fingerprint of a secret part of the key together with the message.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ed.same
+  text: Sign the same message twice and the count, and so the whole signature, is the same. Sign a different message and the count changes.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ed.why
+  text: The standard gives the reason. Signing with bad randomness can, for some methods, give away the whole private key, and good random numbers are hard to get right.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8032#section-8.2
+
+- id: sig.ed.toy
+  text: The picture uses a curve with 776 points on a clock of 797, built to the same pattern as Ed25519. Its count has only 97 possible values, so different messages often share one. For Ed25519 the number of possible values is 76 digits long.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ed.rfc
+  text: Run at full size, our code produces the signature bytes printed in the Ed25519 standard, and the same bytes as OpenSSL for random keys and messages.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ed.ecdsa
+  text: ECDSA can make its count the same way. A later standard, RFC 6979, derives it from the private key and the message, and our P-256 code reproduces its published examples.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.chain.cert
+  text: A certificate says that a public key belongs to a name, and carries a signature made with someone else's private key. The browser checks the site's certificate with the issuer's public key, then the issuer's certificate with the next key up.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.chain.root
+  text: The chain ends at a root key the browser already holds. Checking the chain confirms, step by step from that root, that the name and key in the site's certificate belong together.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc5280#section-6.1
+
+- id: sig.chain.tamper
+  text: Change one letter of the site name and its fingerprint changes, so the issuer's signature no longer fits and that link fails. Swapping the key or the root fails the same way.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.chain.toy
+  text: On this small curve a changed name can still pass by chance. Of {bench:sig.cert.tried} changed names we tried, {bench:sig.cert.passed} passed. The picture cannot show how rare this is at full size.
+  evidence: measurement
+  pointer: scripts/bench.ts
+
+- id: sig.chain.real
+  text: A real certificate holds more than a name and a key, including a serial number, the issuer, the dates it is valid and extensions, and the signature covers all of them.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc5280#section-4.1
