@@ -12,6 +12,7 @@ const fromHex = (s: string) => Uint8Array.from(s.match(/../g)!.map((x) => parseI
 const txt = (key: string, x: number, y: number, text: string | number | bigint, role: Role = 'plain', k?: string, anchor = 'start'): El => ({ key, tag: 'text', role, x, y, text, k, a: { 'font-size': 14, 'text-anchor': anchor } });
 const dot = (key: string, x: number, y: number, r: number, role: Role, n?: string): El => ({ key, tag: 'circle', role, x, y, a: { r }, n });
 const seg = (key: string, from: { x: number; y: number }, to: { x: number; y: number }, role: Role, n?: string): El => ({ key, tag: 'line', role, x: from.x, y: from.y, a: { x1: 0, y1: 0, x2: to.x - from.x, y2: to.y - from.y }, n });
+const diamond = (key: string, at: { x: number; y: number }, r: number, role: Role): El => ({ key, tag: 'path', role, x: at.x, y: at.y, a: { d: `M0 ${-r}L${r} 0L0 ${r}L${-r} 0Z` } });
 const real = (e: El): El => ({ ...e, real: true });
 /** Long values are read in the view, so any input too long is refused before it reaches the crypto code. */
 const tooLong = (s: string) => (s.length > 200 ? 'Use messages up to 200 characters.' : null);
@@ -296,10 +297,9 @@ export const sigEcdsa: Scene<EcStep> = {
       const q = plot(s.Q);
       els.push({ key: 'Q', tag: 'rect', role: 'public', x: q.x - 6, y: q.y - 6, a: { width: 12, height: 12 } });
     }
-    // Where the check lands: ringed in the outcome colour only at the step where the check is made.
-    if (s.phase === 'join') els.push({ key: 'landed', tag: 'circle', role: 'public', ...plot(s.X), a: { r: 6 } });
-    if (s.phase === 'match') els.push({ key: 'landed', tag: 'circle', role: s.ok ? 'ok' : 'fail', ...plot(s.X), a: { r: 8 } });
-    if (s.phase === 'tamper') els.push({ key: 'landed', tag: 'circle', role: s.ok2 ? 'ok' : 'fail', ...plot(s.X2), a: { r: 8 } });
+    // Where the walks meet: a diamond, public when joined, in the outcome colour only at the step where the check is made.
+    const meet: Role | null = s.phase === 'join' ? 'public' : s.phase === 'match' ? (s.ok ? 'ok' : 'fail') : s.phase === 'tamper' ? (s.ok2 ? 'ok' : 'fail') : null;
+    if (meet) els.push(diamond('landed', plot(s.phase === 'tamper' ? s.X2 : s.X), 9, meet));
     if (s.walk) {
       const h = s.walks[s.walk][s[`${s.walk}Hops` as const]];
       els.push({ key: `cursor-${s.walk}`, tag: 'circle', role: 'plain', ...plot(h.at), a: { r: 9 } });
@@ -334,20 +334,21 @@ export const sigEcdsa: Scene<EcStep> = {
       els.push(txt('u1b', L, row(4), s.u1b, 'public', 'u1b'), txt('u1-label', L + 36, row(4), 'count from the start'));
       els.push(txt('u2', R, row(4), s.u2, 'public', 'u2'), txt('u2-label', R + 36, row(4), 'count from public key'));
     }
-    if (s.walk) {
-      const role: Role = s.walk === 'key' || s.walk === 'sign' ? 'secret' : 'public';
+    // Any walk line on the grid gets its words: the owner's are secret, the checker's (and the join) public.
+    const secretLines = s.keyHops + s.signHops > 0;
+    const publicLines = s.startHops + s.pubHops + s.tamperHops > 0 || meet !== null;
+    if (secretLines || publicLines) {
+      const role: Role = secretLines ? 'secret' : 'public';
       els.push(seg('walk-swatch', { x: L, y: row(5) - 5 }, { x: L + 20, y: row(5) - 5 }, role));
-      els.push(txt('walk-label', L + 28, row(5), role === 'secret' ? "owner's walk, secret:" : "checker's walk, public:"));
-      els.push(txt('count', 300, row(5), s.count!, 'plain', 'count', 'end'), txt('of', 308, row(5), 'of'), txt('total', 334, row(5), s.total!, 'plain', 'total'), txt('steps', 368, row(5), 'steps'));
+      els.push(txt('walk-label', L + 28, row(5), role === 'secret' ? "owner's walk, secret" : "checker's walk, public"));
     }
-    if (s.phase === 'match' || s.phase === 'join') {
-      els.push(txt('X0', L, row(6), s.X[0], 'public', 'X.0'), txt('X-label', L + 36, row(6), 'left-right position where the walks meet'));
+    if (s.walk) els.push(txt('count', 300, row(5), s.count!, 'plain', 'count', 'end'), txt('of', 308, row(5), 'of'), txt('total', 334, row(5), s.total!, 'plain', 'total'), txt('steps', 368, row(5), 'steps'));
+    if (meet) {
+      const X = s.phase === 'tamper' ? s.X2 : s.X;
+      els.push(diamond('X-swatch', { x: L + 6, y: row(6) - 5 }, 7, meet), txt('X0', L + 20, row(6), X[0], 'public', s.phase === 'tamper' ? 'X2.0' : 'X.0'), txt('X-label', L + 56, row(6), 'left-right position where walks meet'));
     }
     if (s.phase === 'match') els.push(txt('verdict', L, row(7), 'on the first-half line: good', s.ok ? 'ok' : 'fail'));
-    if (s.phase === 'tamper') {
-      els.push(txt('X0', L, row(6), s.X2[0], 'public', 'X2.0'), txt('X-label', L + 36, row(6), 'left-right position where the walks meet'));
-      els.push(txt('verdict', L, row(7), 'off the first-half line: no match', s.ok2 ? 'ok' : 'fail'));
-    }
+    if (s.phase === 'tamper') els.push(txt('verdict', L, row(7), 'off the first-half line: no match', s.ok2 ? 'ok' : 'fail'));
     if (s.walk) {
       const h = s.walks[s.walk][s[`${s.walk}Hops` as const]];
       const from = s.walk === 'pub' ? 'Q' : 'G';

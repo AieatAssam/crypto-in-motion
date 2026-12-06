@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { keygen, modpow } from '../src/crypto/rsa';
 import { hmacSha256 } from '../src/crypto/fingerprints';
 import { H512, K512, sha512 } from '../src/crypto/sha2';
-import { lift, times } from '../src/crypto/trust';
+import { addPoints, lift, times } from '../src/crypto/trust';
 import { rfc6979K, toBytes } from '../src/crypto/randomness';
 import {
   ED25519,
@@ -256,7 +256,9 @@ test('toy curve on the page: 100 points have a position, and 101 steps from the 
     if (p) placed += p[1] === 0n ? 1 : 2;
   }
   expect(placed).toBe(100);
-  expect(times(C, 101n, G)).toBeNull();
+  // times() reduces its count by the order first, so take the 101st step by hand: step 100 is G's mirror image, one more is empty.
+  expect(times(C, 100n, G)).toEqual([G![0], C.p - G![1]]);
+  expect(addPoints(C, times(C, 100n, G), G)).toBeNull();
 });
 
 /** RFC 6979 section 3.2 written out here with OpenSSL's HMAC, for a group order of at most 8 bits (one byte per number). */
