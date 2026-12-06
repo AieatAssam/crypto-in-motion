@@ -35,6 +35,9 @@ const SQ = 9;
 const STEP = 10;
 const COL = 48;
 const ROW = 40;
+// A byte block is 39 wide and 34 tall, counting its hex label. An outline adds 3 on each side.
+const outline = (key: string, x: number, y: number, w: number, h: number): El => ({ key, tag: 'rect', role: 'plain', x: x - 3, y: y - 3, a: { width: w + 6, height: h + 6 } });
+const byteOutline = (key: string, x0: number, y0: number, pos: number, gap = COL): El => outline(key, x0 + Math.floor(pos / 4) * gap, y0 + (pos % 4) * ROW, 39, 34);
 
 type Paint = Role | ((pos: number) => Role);
 interface GridOpts {
@@ -44,12 +47,15 @@ interface GridOpts {
   count?: string;
   /** When given, these switches are drawn ON and the rest OFF, whatever the byte values are. */
   marked?: (pos: number, bit: number) => boolean;
+  /** Horizontal distance between columns of bytes. Default: COL. */
+  colGap?: number;
 }
 
 function grid(prefix: string, bytes: State, x0: number, y0: number, paint: Paint, opts: GridOpts = {}): El[] {
+  const gap = opts.colGap ?? COL;
   return bytes.flatMap((b, pos): El[] => {
     const id = opts.ids?.[pos] ?? pos;
-    const x = x0 + Math.floor(pos / 4) * COL;
+    const x = x0 + Math.floor(pos / 4) * gap;
     const y = y0 + (pos % 4) * ROW;
     const role = typeof paint === 'function' ? paint(pos) : paint;
     const switches = Array.from({ length: 8 }, (_, bit): El => {
@@ -97,15 +103,17 @@ export const aesKey: Scene<KeyStep> = {
     return out;
   },
   draw(s) {
+    const cursor: El[] = s.done ? [byteOutline('cursor', 20, 50, s.done - 1), byteOutline('cursor-key', 240, 50, s.done - 1)] : [];
     return [
-      ...grid('state', s.state, 20, 50, (p) => (p < s.done ? 'public' : 'message'), { count: 'ones' }),
+      ...grid('state', s.state, 20, 50, 'message', { count: 'ones' }),
       ...grid('key', s.key, 240, 50, 'secret'),
+      ...cursor,
       txt('block-label', 20, 36, 'Block'),
       txt('key-label', 240, 36, 'Round key 0'),
-      txt('done', 20, 240, s.done, 'done'),
-      txt('done-label', 60, 240, 'bytes flipped'),
-      txt('ones', 20, 270, s.ones, 'ones'),
-      txt('ones-label', 60, 270, 'switches on'),
+      txt('done-label', 20, 240, 'bytes flipped'),
+      txt('done', 160, 240, s.done, 'done'),
+      txt('ones-label', 20, 270, 'switches on'),
+      txt('ones', 160, 270, s.ones, 'ones'),
     ];
   },
   caption(s) {
@@ -116,8 +124,8 @@ export const aesKey: Scene<KeyStep> = {
   check: {
     label: 'Flip twice',
     fields: [
-      { name: 'block', label: 'Block byte', value: '50' },
-      { name: 'key', label: 'Key byte', value: '43' },
+      { name: 'block', label: 'Block byte, 0 to 255', value: '50' },
+      { name: 'key', label: 'Key byte, 0 to 255', value: '43' },
     ],
     run(v) {
       const b = intIn(v.block, 255);
@@ -166,8 +174,10 @@ export const aesSwap: Scene<SwapStep> = {
       s.from === null || s.to === null
         ? []
         : [txt('from-label', 230, 110, 'this byte'), txt('from', VALUE_X, 110, s.from, 'from'), txt('to-label', 230, 140, 'becomes'), txt('to', VALUE_X, 140, s.to, 'to')];
+    const cursor: El[] = s.done ? [byteOutline('cursor', 20, 40, s.done - 1)] : [];
     return [
-      ...grid('state', s.state, 20, 40, 'public', { count: 'ones' }),
+      ...grid('state', s.state, 20, 40, 'message', { count: 'ones' }),
+      ...cursor,
       txt('ones-label', 230, 60, 'switches on'),
       txt('ones', VALUE_X, 60, s.ones, 'ones'),
       ...swapped,
@@ -201,6 +211,15 @@ const SHIFTED = shiftRows(START);
 const MIXED_ALL = mixColumns(SHIFTED);
 const ORIGIN = shiftRows(Array.from({ length: 16 }, (_, i) => i));
 const withColumns = (n: number) => SHIFTED.map((b, i) => (Math.floor(i / 4) < n ? MIXED_ALL[i] : b));
+// Where the block sits in the view, and how far apart its columns are. Room is left for the labels.
+const MOVE_X = 80;
+const MOVE_Y = 56;
+const MOVE_GAP = 64;
+const small = { 'font-size': 12 };
+const moveLabels: El[] = [0, 1, 2, 3].flatMap((i): El[] => [
+  { key: `row-${i + 1}`, tag: 'text', role: 'plain', x: 20, y: MOVE_Y + i * ROW + 14, text: `row ${i + 1}`, a: small },
+  { key: `column-${i + 1}`, tag: 'text', role: 'plain', x: MOVE_X + i * MOVE_GAP, y: MOVE_Y - 12, text: `column ${i + 1}`, a: small },
+]);
 
 export const aesMove: Scene<MoveStep> = {
   id: 'aes-move',
@@ -221,12 +240,16 @@ export const aesMove: Scene<MoveStep> = {
   draw(s) {
     // Before the rows move, each square has its own position. From then on it keeps the byte it started as.
     const ids = s.phase === 'before' ? undefined : ORIGIN;
+    // The column just mixed is column number columnsMixed, counting from 1.
+    const cursor: El[] = s.columnsMixed ? [outline('cursor', MOVE_X + (s.columnsMixed - 1) * MOVE_GAP, MOVE_Y, 39, 3 * ROW + 34)] : [];
     return [
-      ...grid('move', s.state, 20, 40, 'public', { count: 'ones', ids }),
-      txt('ones-label', 230, 60, 'switches on'),
-      txt('ones', VALUE_X, 60, s.ones, 'ones'),
-      txt('mixed-label', 230, 90, 'columns mixed'),
-      txt('columnsMixed', VALUE_X, 90, s.columnsMixed, 'columnsMixed'),
+      ...grid('move', s.state, MOVE_X, MOVE_Y, 'message', { count: 'ones', ids, colGap: MOVE_GAP }),
+      ...cursor,
+      ...moveLabels,
+      txt('ones-label', 20, 240, 'switches on'),
+      txt('ones', 150, 240, s.ones, 'ones'),
+      txt('mixed-label', 20, 270, 'columns mixed'),
+      txt('columnsMixed', 150, 270, s.columnsMixed, 'columnsMixed'),
     ];
   },
   caption(s) {
@@ -284,22 +307,24 @@ export const aesRounds: Scene<RoundStep> = {
     if (!same(out.at(-1)!.state, CIPHER)) throw new Error('the last state must equal the cipher block');
     return out;
   },
-  draw(s) {
+  draw(s, i, all) {
     const bit = (state: State, pos: number, b: number) => bitAt(state[pos], b);
+    // Only the finished ciphertext is public. Every step before it is the message being scrambled.
+    const finished = i === all.length - 1;
     return [
-      ...grid('main', s.state, 20, 50, s.op === 'start' ? 'message' : 'public', { count: 'ones' }),
-      ...grid('other', s.other, 240, 50, 'attacker', {
+      ...grid('main', s.state, 20, 50, finished ? 'public' : 'message', { count: 'ones' }),
+      ...grid('other', s.other, 240, 50, 'noise', {
         count: 'differ',
         marked: (pos, b) => bit(s.state, pos, b) !== bit(s.other, pos, b),
       }),
       txt('main-label', 20, 36, 'Run one'),
       txt('other-label', 240, 36, 'Run two'),
-      txt('round', 20, 240, s.round, 'round'),
-      txt('round-label', 60, 240, 'round'),
-      txt('differ', 20, 265, s.differ, 'differ'),
-      txt('differ-label', 60, 265, 'switches differ of 128'),
-      txt('ones', 20, 290, s.ones, 'ones'),
-      txt('ones-label', 60, 290, 'switches on'),
+      txt('round-label', 20, 240, 'round'),
+      txt('round', 80, 240, s.round, 'round'),
+      txt('differ-label', 20, 265, 'switches differ of 128'),
+      txt('differ', 245, 265, s.differ, 'differ'),
+      txt('ones-label', 20, 290, 'switches on'),
+      txt('ones', 140, 290, s.ones, 'ones'),
     ];
   },
   caption(s) {
@@ -308,12 +333,20 @@ export const aesRounds: Scene<RoundStep> = {
   },
   check: {
     label: 'Flip one switch',
-    fields: [{ name: 'switch', label: 'Switch number', value: '0' }],
+    fields: [{ name: 'switch', label: 'Switch to flip, 0 to 127, counted left to right, top to bottom', value: '0' }],
     run(v) {
       const n = intIn(v.switch, 127);
       if (n === null) return 'Use a whole number from 0 to 127.';
+      // Reading order of the drawn block: switch rows top to bottom, each across all four byte columns.
+      // Switch row = 2 * byte row + half (0 top, 1 bottom), so n = 32 * row + 16 * half + 4 * column + across.
+      const row = Math.floor(n / 32);
+      const half = Math.floor(n / 16) % 2;
+      const column = Math.floor(n / 4) % 4;
+      const across = n % 4;
+      const pos = 4 * column + row; // the byte's index in the state
+      const bit = 4 * half + across; // 0 is the most significant switch of the byte
       const flipped = [...BLOCK];
-      flipped[n >> 3] ^= 1 << (7 - (n % 8));
+      flipped[pos] ^= 1 << (7 - bit);
       const out = encryptBlock(KEY, flipped);
       return `${diffIn(CIPHER, out)} of 128 output switches differ.`;
     },
