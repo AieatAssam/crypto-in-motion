@@ -13,6 +13,7 @@
 | --- | --- | --- | --- |
 | ML-KEM scenes | Haiku | Opus | Passed its tests but failed review on checklist items 3 and 6, and the picture was too small and thin to carry the idea: on/off zones invisible, variable names as labels, a seed whose secret contained a zero so terms did not move the hand. A mechanism-level redesign of the picture, not a fix list. |
 | Falcon, HQC and families scenes | Haiku | Opus | Mechanically wrong on first review: basis coordinates and a scale typed into `draw()`, signing coefficients computed in the scene file, a forger's accepted signature drawn as verified, and claims whose tests did not exist. The fix needs changes to `src/crypto` and its tests, which scene tasks may not touch. |
+| Signature and certificate scenes | Haiku | Opus | Passed tests, failed review: the ECDSA and Ed25519 pictures were lists of labelled numbers with no walk or derivation drawn, a public value coloured secret, verified shown before the check, and a label and claim ("fresh count") that contradicted the page's own note. The spec asked for several of these, so the picture and spec need redesign. |
 
 ## Process changes after the slice
 
