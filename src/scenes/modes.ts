@@ -219,7 +219,7 @@ export const modesRepeat: Scene<RepeatStep> = {
   title: 'Same block in, same block out',
   intro: ['modes.ecb.same', 'modes.ecb.picture'],
   notes: ['modes.ecb.drawn'],
-  view: [470, 300],
+  view: [470, 310],
   trace: repeatTrace,
   draw(s) {
     const input: El[] = Array.from({ length: 128 }, (_, i): El => {
@@ -241,6 +241,7 @@ export const modesRepeat: Scene<RepeatStep> = {
       { key: 'repeats-label', tag: 'text', role: 'plain', x: 50, y: 230, text: 'sent blocks repeat an earlier one', a: { 'font-size': 13 } },
       { key: 'repeats-in', tag: 'text', role: 'plain', x: 20, y: 260, text: s.repeatsIn, k: 'repeatsIn', a: { 'font-size': 13 } },
       { key: 'repeats-in-label', tag: 'text', role: 'plain', x: 50, y: 260, text: 'message lines repeat an earlier one', a: { 'font-size': 13 } },
+      { key: 'group-note', tag: 'text', role: 'plain', x: 20, y: 286, text: 'Same letter, same sent block. A grey box marks a repeat.', a: { 'font-size': 12 } },
     ];
   },
   caption(s) {
@@ -402,7 +403,7 @@ export const modesCounter: Scene<CounterStep> = {
         if (b === 0) els.push({ key: `zero-${j}`, tag: 'rect', role: 'attacker', x: 60 + 11 * j, y: 112, n: 'zeros', a: { width: 8, height: 4 } });
       });
       els.push({ key: 'zeros', tag: 'text', role: 'plain', x: 300, y: 470, text: s.zeros, k: 'zeros', a: { 'font-size': 12 } });
-      els.push({ key: 'zeros-label', tag: 'text', role: 'plain', x: 330, y: 470, text: 'bytes all off', a: { 'font-size': 12 } });
+      els.push({ key: 'zeros-label', tag: 'text', role: 'plain', x: 330, y: 470, text: 'bytes all off, marked', a: { 'font-size': 12 } });
     }
     return els;
   },
@@ -515,7 +516,7 @@ export const modesTamper: Scene<TamperStep> = {
     for (let b = 0; b < 10; b++) {
       for (let j = 0; j < 16; j++) {
         const padding = (b === 0 && j >= 12) || (b === 8 && j >= 2);
-        const attacked = s.tampered && b === 3 && j === 7;
+        const attacked = s.tampered && 16 * b + j === 16 + BYTE;
         const role: Role = attacked ? 'attacker' : b === 9 || padding ? 'plain' : 'public';
         els.push({ key: `blk-${b}-${j}`, tag: 'rect', role, x: 20 + 11 * j, y: 40 + 18 * b, a: { width: 9, height: 14 } });
       }
@@ -540,7 +541,7 @@ export const modesTamper: Scene<TamperStep> = {
         els.push({
           key: `tag-${p}`,
           tag: 'rect',
-          role: same ? (mine === 1 ? 'ok' : 'plain') : 'fail',
+          role: same ? (mine === 1 ? 'public' : 'plain') : 'fail',
           x: at.x,
           y: 356 + 11 * Math.floor(p / 32),
           n: same ? undefined : 'differ',
@@ -552,8 +553,11 @@ export const modesTamper: Scene<TamperStep> = {
       els.push({ key: 'verdict', tag: 'text', role: s.verdict === 'opens' ? 'ok' : 'fail', x: 20, y: 520, text: s.verdict, k: 'verdict', a: { 'font-size': 14 } });
       els.push({ key: 'verdict-label', tag: 'text', role: 'plain', x: 90, y: 520, text: 'the message', a: { 'font-size': 14 } });
     }
-    els.push({ key: 'differ', tag: 'text', role: 'plain', x: 20, y: 545, text: s.differ, k: 'differ', a: { 'font-size': 13 } });
-    els.push({ key: 'differ-label', tag: 'text', role: 'plain', x: 60, y: 545, text: 'of 128 tag switches differ', a: { 'font-size': 13 } });
+    if (s.tagNow.length === 16) {
+      els.push({ key: 'differ', tag: 'text', role: 'plain', x: 20, y: 545, text: s.differ, k: 'differ', a: { 'font-size': 13 } });
+      els.push({ key: 'differ-label', tag: 'text', role: 'plain', x: 60, y: 545, text: 'of 128 tag switches differ, drawn dashed', a: { 'font-size': 13 } });
+      if (s.tampered) els.push({ key: 'attacked-label', tag: 'text', role: 'attacker', x: 300, y: 106, text: 'one switch changed', a: { 'font-size': 11 } });
+    }
     return els;
   },
   caption(s) {

@@ -38,3 +38,7 @@ Every review ran in a fresh session from screenshots first, then code. Recurring
 - Labels using variable names (ML-KEM), counts unlabelled (visited dots, clock size), the current object not marked. A `cursor` convention was added to the engine stylesheet.
 - A toy-size statement missing from RSA scene 4.
 - The screenshot script only captured two steps on a fixed port; it now captures five steps and a whole-section shot on a free port.
+
+### Phase 2 review: ChaCha20, modes and tags (fresh Haiku reviewer, 2026-12-06)
+
+Failed on colour and labels; fixed by the orchestrator in one pass: matching tag switches drawn public rather than verified, differ count hidden until a tag is compared, changed switch derived from the trace constant and labelled, repeat letters and boxes explained in words, GHASH claim cut back to what the tests prove. Not changed: mixed ChaCha words stay secret (every mixed word depends on the key; the reviewer read them as public).

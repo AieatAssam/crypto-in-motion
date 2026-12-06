@@ -523,7 +523,7 @@
   pointer: tests/modes.test.ts
 
 - id: chacha.picture
-  text: The picture follows the first quarter round one operation at a time, then jumps to the end of round one and of round twenty. Each number is drawn highest switch first.
+  text: The picture follows the first quarter round one operation at a time, then jumps to the end of round one and of round twenty, leaving out the operations between. Each number is drawn highest switch first.
   evidence: test
   pointer: tests/modes.test.ts
 
@@ -613,7 +613,7 @@
   pointer: tests/modes.test.ts
 
 - id: modes.tag.ghash
-  text: The tag of AES-GCM, called GHASH, also adds each block and multiplies, but in a number system where adding means flipping switches. It is built and tested here but not drawn.
+  text: The tag of AES-GCM is called GHASH. It is built and tested here against official values but not drawn.
   evidence: test
   pointer: tests/modes.test.ts
 
