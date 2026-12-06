@@ -1273,3 +1273,133 @@
   text: Key agreement, the certificate, the signature and scrambling (encryption with the agreed keys) have each been shown on their own. A TLS 1.3 connection runs them in a fixed order and draws all its keys from the one shared secret.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-2
+
+- id: maths.moment
+  text: This last tab is not a stop on the way. It collects the school arithmetic the stops rely on, one idea at a time, each worked through step by step on small numbers.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.remainder.idea
+  text: Share 17 sweets among 7 children and each gets 2, with 3 left over. The 3 is called the remainder.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.remainder.clock
+  text: A clock shows the same thing. Count round a clock with 7 hours, numbered from 0. Each time the hand passes the top it has done one full lap, and where it stops is the remainder. Counting to 17 takes 2 laps and stops on 3.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.remainder.used
+  text: The key agreement and RSA scenes do all their multiplying on a clock like this one, only far larger. After each multiplication they keep the remainder and drop the laps.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.powers.idea
+  text: A power is one number multiplied by itself again and again. On a clock, take the remainder after every multiplication. The numbers then never grow past the size of the clock, however many times you multiply.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.powers.loop
+  text: The hand does not go round in order. It jumps. But on a clock with a prime number of hours it always comes back to 1, as long as the number you multiply by is not a multiple of the hours. The count of multiplications that takes always divides one less than the number of hours. On this clock of 7 it is 6. This is called Fermat's little theorem.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.powers.used
+  text: Key agreement is this walk on a far larger clock. Each side's secret is how many multiplications it made, and what it sends is where the hand stopped.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.swap.idea
+  text: Multiplying gives the same answer in any order and any grouping. Twelve twos multiplied together come to the same number whether you take them as 3 rows of 4 or as 4 columns of 3. Taking remainders on a clock along the way does not change that.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.swap.sides
+  text: This is why key agreement works. The server multiplied one row in private and sent only the result. The browser did the same with one column. Each side then multiplies by the number it received, its own secret number of times. Both have multiplied the same twelve twos, so both hold the same number.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.swap.used
+  text: The key agreement scene does the same on its clock of 23, with fives on the tiles, a row of 15 and a column of 6.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.euclid.idea
+  text: To find the largest number that divides two numbers exactly, split the larger into lots of the smaller and look at what is left over. Then do the same with the smaller number and the leftover, and keep going. When nothing is left over, the size of the last lot is the answer. This is Euclid's method.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.euclid.one
+  text: When the answer is 1, the two numbers share no factor. RSA needs this of its public number and the remaining count. Here they are 7 and 60, the numbers from the RSA scenes.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.euclid.used
+  text: The method is quick on huge numbers too. Even the slowest pair of 617-digit numbers, the size RSA uses, takes fewer than three thousand divisions.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.undo.loop
+  text: Take 77, the count of dots in the RSA rectangle, as a clock. Start from any number on it and multiply by that same number 60 times. The hand is back on the number you started from. 60 is the remaining count from the RSA scenes. So whole lots of 60 change nothing, and only what is over counts.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.undo.find
+  text: RSA wants a public number and a private number that multiply to some lots of 60 and exactly 1 more. Locking and then opening is a walk of that many multiplications by the message. The lots of 60 change nothing and the 1 more is the message itself. With the public number 7, try 61, then 121, then 181, until one splits into sevens with nothing over.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.undo.fast
+  text: This picture adds one lot at a time. A computer gets the same private number directly, by running Euclid's method from the previous scene backwards.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.xor.idea
+  text: A computer stores a letter as 8 switches, each off or on, written 0 or 1. To lock a message with a key, go along both rows together. Where the key switch is 1, flip the message switch. Where it is 0, leave it alone.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.xor.twice
+  text: Flipping a switch twice puts it back, so going along the locked row with the same key returns the message. If every key switch was picked by a fair coin, each locked switch is equally likely to be 0 or 1 whatever the message was. The locked row alone then tells a listener nothing.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.xor.used
+  text: ChaCha20 and AES in counter mode both end with this step. They stretch a short key into a long row of switches and flip it into the message.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.double.idea
+  text: One switch has 2 settings, off and on. Add a second and there are 4, because each earlier setting can come with the new switch off or with it on. Every switch added doubles the count again.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.double.real
+  text: Doubling grows fast. A key of 128 switches has a number of settings 39 digits long. A machine trying a billion billion settings every second would need more than ten thousand billion years to try them all.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.double.used
+  text: The ciphers a browser may use in TLS 1.3 have keys of 128 or 256 switches.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#appendix-B.4
+
+- id: maths.noise.idea
+  text: ML-KEM hides each switch of a message under a small random error and still reads it back. It can because the two values are kept far apart. On a ring of 3329 numbers, a switch that is 0 is put at the top and a switch that is 1 half way round, at 1665.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.noise.round
+  text: A nudge then moves the mark. To read it, ask which is nearer, the top or half way round. A nudge of up to 831 either way, a little under a quarter of the ring, is always read correctly. A bigger one can be read as the wrong switch, as the last switch here shows.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.noise.picture
+  text: The first four nudges in this picture come from the bytes of a fingerprint, so nobody picked them. The last one was made too big on purpose.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.noise.real
+  text: In ML-KEM the nudge is what is left of several small errors after they are added and multiplied during the exchange. The sizes of those errors are set so that a nudge big enough to flip a switch almost never happens.
+  evidence: citation
+  pointer: https://doi.org/10.6028/NIST.FIPS.203

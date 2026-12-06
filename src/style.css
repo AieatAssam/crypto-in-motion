@@ -211,6 +211,12 @@ text.fail {
   color: var(--muted);
   border-bottom: calc(2 * var(--stroke)) solid transparent;
 }
+/* The maths tab is not a stop: it sits apart, at the far end. */
+.stops a.aside {
+  margin-left: auto;
+  padding-left: var(--s3);
+  border-left: var(--stroke) solid var(--line);
+}
 .stops a[aria-current] {
   color: var(--ink);
   font-weight: 700;

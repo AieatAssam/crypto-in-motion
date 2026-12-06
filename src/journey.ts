@@ -8,6 +8,8 @@ export interface Chapter {
   /** Claim ID: what the browser is doing at this moment of the page load. */
   moment: string;
   scenes: Scene[];
+  /** Not a stop of the page load: set apart at the end of the row of tabs. */
+  aside?: boolean;
 }
 
 /** The spine: one page load, in order. Each file in src/chapters adds one stop, so parallel work never edits a shared list. */

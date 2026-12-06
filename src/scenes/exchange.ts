@@ -4,9 +4,9 @@ import { trail, type El, type Role, type Scene } from '../engine/scene';
 
 // Shared clock geometry: position 0 at the top, ticks run clockwise.
 // The clock sits high and to the right of centre, so the words beside its markers fit inside the view.
-const CX = 240;
-const CY = 150;
-const RIM = 95;
+export const CX = 240;
+export const CY = 150;
+export const RIM = 95;
 const NUMBERS = RIM + 13;
 const OUTSIDE = RIM + 28;
 
@@ -16,13 +16,13 @@ const BROWSER_SECRET = 6n;
 const SERVER_SECRET = 15n;
 
 /** The point for `value` on a clock of `p` ticks, `radius` from the centre. */
-function clockPoint(value: bigint, p: bigint, radius: number): { x: number; y: number } {
+export function clockPoint(value: bigint, p: bigint, radius: number): { x: number; y: number } {
   const angle = (2 * Math.PI * Number(value)) / Number(p);
   return { x: CX + radius * Math.sin(angle), y: CY - radius * Math.cos(angle) };
 }
 
 /** The face of a clock: a rim, and one dot per tick. `tiedTo` names the trace field the tick count equals, if the scene has one. */
-function clockFace(p: bigint, tiedTo?: string): El[] {
+export function clockFace(p: bigint, tiedTo?: string): El[] {
   const ticks = Array.from({ length: Number(p) }, (_, i): El => ({ key: `tick${i}`, tag: 'circle', role: 'plain', ...clockPoint(BigInt(i), p, RIM), a: { r: 2.5 }, n: tiedTo }));
   const numbers = Array.from({ length: Number(p) }, (_, i): El => {
     const { x, y } = clockPoint(BigInt(i), p, NUMBERS);
@@ -35,7 +35,7 @@ function clockFace(p: bigint, tiedTo?: string): El[] {
 const hops = (values: bigint[], p: bigint, role: Role, tiedTo?: string) => trail([1n, ...values].map((v) => clockPoint(v, p, RIM)), role, tiedTo);
 
 /** A text element for the list under a clock. */
-function txt(key: string, x: number, y: number, text: string | number | bigint, role: Role = 'plain', k?: string, weight = 400): El {
+export function txt(key: string, x: number, y: number, text: string | number | bigint, role: Role = 'plain', k?: string, weight = 400): El {
   return { key, tag: 'text', role, x, y, text, k, a: { 'font-size': 14, 'font-weight': weight } };
 }
 

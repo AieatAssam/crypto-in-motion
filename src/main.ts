@@ -46,7 +46,7 @@ app.append(pagers[0]);
 
 const flat = chapters.flatMap((ch) => ch.scenes.map((scene) => ({ ch, scene })));
 for (const ch of chapters) {
-  nav.append(Object.assign(el('a', ch.title), { href: `#${ch.id}` }));
+  nav.append(Object.assign(el('a', ch.title, ch.aside ? 'aside' : ''), { href: `#${ch.id}` }));
   const sec = el('section');
   sec.id = ch.id;
   sec.append(el('h2', ch.title), claimP(ch.moment, 'moment'));
@@ -73,6 +73,9 @@ function show() {
     where.textContent = `${ch.scenes.indexOf(scene) + 1} of ${ch.scenes.length}`;
   }
   if (id && nav.getBoundingClientRect().top < 0) nav.scrollIntoView();
+  // On a narrow screen the row of tabs scrolls sideways: keep the current one in sight.
+  const tab = nav.querySelector<HTMLElement>('[aria-current]')!;
+  nav.scrollLeft = tab.offsetLeft - nav.offsetLeft - (nav.clientWidth - tab.offsetWidth) / 2;
 }
 const step = (by: number) => flat[at + by] && (location.hash = flat[at + by].scene.id);
 window.addEventListener('hashchange', show);
