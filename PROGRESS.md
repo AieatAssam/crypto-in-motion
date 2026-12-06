@@ -4,12 +4,14 @@
 
 - [x] Foundation: toolchain, tokens, engine, scrubber, gate, claims registry, CI, Pages shell
 - [x] Vertical slice: RSA scenes 1 to 3 (built by Haiku, reviewed by a fresh Haiku session, fixed by the orchestrator)
-- [ ] Phase 1: journey spine, AES, RSA 4 to 5, key exchange, ML-KEM, trust
+- [x] Phase 1 built, deployed and smoke-tested live: journey spine, AES, RSA 1 to 5, key agreement, ML-KEM, trust (review fixes still landing)
 - [ ] Phase 2: remaining chapters
 
 ## Escalations
 
-None yet.
+| Task | From | To | Cause |
+| --- | --- | --- | --- |
+| ML-KEM scenes | Haiku | Opus | Passed its tests but failed review on checklist items 3 and 6, and the picture was too small and thin to carry the idea: on/off zones invisible, variable names as labels, a seed whose secret contained a zero so terms did not move the hand. A mechanism-level redesign of the picture, not a fix list. |
 
 ## Process changes after the slice
 
@@ -26,3 +28,13 @@ None yet.
 - `rsa-multiply`: the row-by-row picture contradicted "it takes one step". Claim reworded, a note added saying what the picture does, and the public-key sentence now cites RFC 8017.
 - `rsa-factor`: the zero-leftover count was drawn in the failed colour on the success frame. Fixed. Test now asserts the order of widths tried.
 - `rsa-cost`: "one step" was a typed constant. Replaced by a measured count of single-digit products from a real long multiplication. The 617-digit sentence now says it is arithmetic carried forward, not a measurement. The low-particle tier no longer drops the twelve-digit run that the prose cites.
+
+### Phase 1 chapters: all failed first review, fixes applied
+
+Every review ran in a fresh session from screenshots first, then code. Recurring findings:
+
+- Evidence that did not prove its sentence (a tautological test, a citation to the wrong section, a general claim tested on one case). Fixed by rewording to what is proven, changing evidence type, or adding the missing test.
+- The `public` role used as a generic "state" colour in AES. The block is now `message` until the final ciphertext.
+- Labels using variable names (ML-KEM), counts unlabelled (visited dots, clock size), the current object not marked. A `cursor` convention was added to the engine stylesheet.
+- A toy-size statement missing from RSA scene 4.
+- The screenshot script only captured two steps on a fixed port; it now captures five steps and a whole-section shot on a free port.

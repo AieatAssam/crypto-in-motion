@@ -228,3 +228,10 @@ nav li {
 .scene svg path.plain {
   stroke: var(--muted);
 }
+
+/* Convention: an El whose key starts with "cursor" is the outline around what the current step works on. */
+.scene svg [data-key^='cursor'] {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: var(--stroke);
+}
