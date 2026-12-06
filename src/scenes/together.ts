@@ -1,5 +1,6 @@
 import { x25519 } from '../crypto/dh';
 import { hkdfExtract } from '../crypto/kdf';
+import { flip } from '../crypto/fingerprints';
 import * as rfc from '../crypto/rfc8448';
 import { initAlice, initBob, kdfCk, keyPair, ratchetDecrypt, ratchetEncrypt, seededKeys, type Header, type KeyPair, type RatchetEvent, type State } from '../crypto/ratchet';
 import { sha256 } from '../crypto/sha2';
@@ -18,6 +19,10 @@ function assert(ok: boolean, what: string): asserts ok {
 const cat = (...parts: ArrayLike<number>[]) => Uint8Array.from(parts.flatMap((p) => Array.from(p)));
 const short = (hex: string) => hex.slice(0, 8);
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
+/** A 32-byte value written as two lines of 32 characters, so each line fits beside the other half. */
+const HALVES = (hex: string) => [hex.slice(0, 32), hex.slice(32)];
+/** A value written as lines of 64 characters, for the full-size line at the bottom of a step. */
+const LINES = (hex: string) => (hex.match(/.{1,64}/g) ?? []) as string[];
 
 // ---------- Drawing helpers ----------
 
@@ -59,77 +64,80 @@ interface S1 {
   bytes: number;
   scrambled: boolean;
   recordBytes: number;
-  clientWire: number;
-  serverWire: number;
+  /** Message bytes the browser has sent up to and including this message. */
+  clientSent: number;
+  serverSent: number;
+  /** Rows of the messages that share one record (the first and the last). */
+  recFirst: number;
+  recLast: number;
 }
 
 function order(): S1[] {
   const sent = tls.sent;
   assert(sent.length === 12 && sent.every((m, i) => m.name === NAMES[i]), 'message order');
   assert(tls.shared === toHex(x25519(fromHex(rfc.clientPrivate), fromHex(tls.serverShare))), 'shared secret');
-  const wire = { client: 0, server: 0 };
-  const seen = { client: new Set<string>(), server: new Set<string>() };
+  const sums = { client: 0, server: 0 };
+  const recFirst = sent.findIndex((m) => m.recordIndex === 0);
+  const recLast = sent.length - 1 - [...sent].reverse().findIndex((m) => m.recordIndex === 0);
   return sent.map((m, i) => {
-    // A record is counted once, however many messages it holds. A message with no record counts alone.
-    const rec = m.recordIndex < 0 ? `message ${i}` : `record ${m.recordIndex}`;
-    if (!seen[m.from].has(rec)) {
-      seen[m.from].add(rec);
-      wire[m.from] += m.recordBytes;
-    }
-    return { i, from: m.from, name: m.name, piece: PIECE[i], bytes: m.bytes, scrambled: m.scrambled, recordBytes: m.recordBytes, clientWire: wire.client, serverWire: wire.server };
+    // Each message adds its own bytes as it is drawn. The record it travelled in is shown separately.
+    sums[m.from] += m.bytes;
+    return { i, from: m.from, name: m.name, piece: PIECE[i], bytes: m.bytes, scrambled: m.scrambled, recordBytes: m.recordBytes, clientSent: sums.client, serverSent: sums.server, recFirst, recLast };
   });
 }
 const STEPS1 = order();
+const COUNT1 = STEPS1.length;
 
 export const togetherOrder: Scene<S1> = {
   id: 'together-order',
   title: 'Who sends what, in order',
   intro: ['together.order.source', 'together.order.sequence', 'together.order.scrambled'],
-  notes: ['together.order.sizes', 'together.order.note'],
-  view: [480, 460],
+  notes: ['together.order.sizes', 'together.order.record', 'together.order.note'],
+  view: [480, 536],
   trace: () => STEPS1,
   draw(s, i, all) {
     const els: El[] = [T('head-browser', 40, 20, 'browser', { size: 13 }), T('head-server', 320, 20, 'server', { size: 13 })];
     for (let j = 0; j <= s.i; j++) {
       const m = all[j];
-      const y = 50 + 32 * j;
-      const fromX = m.from === 'client' ? 40 : 320;
-      const toX = m.from === 'client' ? 320 : 40;
-      els.push(L(`arrow-${j}`, fromX, y, toX - fromX, 0, m.scrambled ? 'message' : 'public'));
-      els.push(T(`name-${j}`, 180, y - 6, m.name, { size: 12, at: 'middle' }));
-      els.push(T(`bytes-${j}`, 74, y + 12, m.bytes, { size: 11, at: 'end', k: j === i ? 'bytes' : undefined }));
-      els.push(T(`unit-${j}`, 77, y + 12, ' bytes', { size: 11 }));
-      els.push(T(`state-${j}`, 124, y + 12, m.scrambled ? 'scrambled' : 'in the clear', { size: 11 }));
-      els.push(T(`piece-${j}`, 214, y + 12, m.piece, { size: 11 }));
+      const y = 56 + 36 * j;
+      const [x0, x1] = m.from === 'client' ? [40, 320] : [320, 40];
+      const role: Role = m.scrambled ? 'message' : 'public';
+      els.push(L(`arrow-${j}`, x0, y, x1 - x0, 0, role));
+      // The arrowhead at the receiver's end, so every row shows its direction.
+      els.push(P(`head-${j}`, m.from === 'client' ? `M 314 ${y - 4} L 320 ${y} L 314 ${y + 4}` : `M 46 ${y - 4} L 40 ${y} L 46 ${y + 4}`, role));
+      els.push(T(`name-${j}`, 180, y - 8, m.name, { size: 12, at: 'middle' }));
+      els.push(T(`bytes-${j}`, 58, y + 14, m.bytes, { size: 11, at: 'end', k: j === i ? 'bytes' : undefined }));
+      els.push(T(`unit-${j}`, 62, y + 14, ' bytes', { size: 11 }));
+      els.push(T(`state-${j}`, 110, y + 14, m.scrambled ? 'scrambled' : 'in the clear', { size: 11 }));
+      els.push(T(`piece-${j}`, 225, y + 14, m.piece, { size: 11 }));
+      els.push(T(`from-${j}`, 370, y + 14, `from ${m.from === 'client' ? 'browser' : 'server'}`, { size: 11 }));
     }
-    if (i >= 5) {
-      // Messages 2 to 5 share one record, so the bracket and its size are drawn once.
-      els.push(P('record-0', 'M 336 108 H 344 V 216 H 336'));
-      els.push(T('record-a', 352, 150, 'one record of', { size: 11 }));
-      els.push(T('record-n', 352, 166, all[5].recordBytes, { size: 11, k: i === 5 ? 'recordBytes' : undefined }));
-      els.push(T('record-b', 352, 182, 'bytes', { size: 11 }));
+    if (i >= s.recLast && s.recLast > s.recFirst) {
+      els.push(T('record-a', 20, 486, 'the scrambled messages share one record of', { size: 11 }));
+      els.push(T('record-n', 306, 486, all[s.recFirst].recordBytes, { size: 11, k: i === s.recLast ? 'recordBytes' : undefined }));
+      els.push(T('record-b', 340, 486, 'bytes', { size: 11 }));
     }
-    els.push(T('cw', 40, 432, 'browser has sent', { size: 12 }));
-    els.push(T('cw-n', 176, 432, s.clientWire, { size: 12, k: 'clientWire' }));
-    els.push(T('cw-u', 214, 432, 'bytes', { size: 12 }));
-    els.push(T('sw', 40, 452, 'server has sent', { size: 12 }));
-    els.push(T('sw-n', 176, 452, s.serverWire, { size: 12, k: 'serverWire' }));
-    els.push(T('sw-u', 214, 452, 'bytes', { size: 12 }));
+    els.push(T('cw', 40, 508, 'browser has sent', { size: 12 }));
+    els.push(T('cw-n', 176, 508, s.clientSent, { size: 12, k: 'clientSent' }));
+    els.push(T('cw-u', 212, 508, 'bytes of messages', { size: 12 }));
+    els.push(T('sw', 40, 528, 'server has sent', { size: 12 }));
+    els.push(T('sw-n', 176, 528, s.serverSent, { size: 12, k: 'serverSent' }));
+    els.push(T('sw-u', 212, 528, 'bytes of messages', { size: 12 }));
     return els;
   },
   caption(s) {
-    if (s.i === 0) return `The browser sends ${s.name}: ${s.bytes} bytes, in the clear, carrying its key share.`;
-    if (s.i === 3) return `The server sends ${s.name}: ${s.bytes} bytes, scrambled, inside a ${s.recordBytes}-byte record.`;
-    if (s.i === 6) return `The browser sends ${s.name}: ${s.bytes} bytes, in a ${s.recordBytes}-byte record. The handshake is done.`;
     const who = s.from === 'client' ? 'browser' : 'server';
+    if (s.i === 0) return `The browser sends ${s.name}, its opening message: ${s.bytes} bytes, in the clear.`;
+    if (s.i === 3) return `The server sends ${s.name}: ${s.bytes} bytes, scrambled, in a ${s.recordBytes}-byte record.`;
+    if (s.i === 6) return `The browser sends ${s.name}: ${s.bytes} bytes, in a ${s.recordBytes}-byte record. The handshake is done.`;
     return s.scrambled ? `The ${who} sends ${s.name}: ${s.bytes} bytes, scrambled.` : `The ${who} sends ${s.name}: ${s.bytes} bytes, in the clear.`;
   },
   check: {
     label: 'Look up a message',
-    fields: [{ name: 'n', label: 'Message number, 1 to 12', value: '5' }],
+    fields: [{ name: 'n', label: `Message number, 1 to ${COUNT1}`, value: '5' }],
     run(v) {
       const raw = String(v.n ?? '').trim();
-      if (!/^\d+$/.test(raw) || +raw < 1 || +raw > 12) return 'Type a whole number from 1 to 12.';
+      if (!/^\d+$/.test(raw) || +raw < 1 || +raw > COUNT1) return `Type a whole number from 1 to ${COUNT1}.`;
       const m = tls.sent[+raw - 1];
       const who = m.from === 'client' ? 'browser' : 'server';
       const how = m.scrambled ? 'scrambled' : 'in the clear';
@@ -144,25 +152,25 @@ const POS: Record<string, [number, number]> = {
   early: [20, 40],
   derived1: [20, 90],
   handshake: [20, 140],
-  sHsTraffic: [120, 190],
-  sHsKey: [230, 190],
-  sHsIv: [320, 190],
+  sHsTraffic: [96, 190],
+  sHsKey: [216, 190],
+  sHsIv: [316, 190],
   sFinishedKey: [400, 190],
-  cHsTraffic: [120, 240],
-  cHsKey: [230, 240],
-  cHsIv: [320, 240],
+  cHsTraffic: [96, 240],
+  cHsKey: [216, 240],
+  cHsIv: [316, 240],
   cFinishedKey: [400, 240],
   derived2: [20, 290],
   master: [20, 340],
-  sApTraffic: [120, 390],
-  sApKey: [230, 390],
-  sApIv: [320, 390],
-  cApTraffic: [120, 440],
-  cApKey: [230, 440],
-  cApIv: [320, 440],
-  expMaster: [120, 490],
-  resMaster: [230, 490],
-  resumption: [320, 490],
+  sApTraffic: [96, 390],
+  sApKey: [216, 390],
+  sApIv: [316, 390],
+  cApTraffic: [96, 440],
+  cApKey: [216, 440],
+  cApIv: [316, 440],
+  expMaster: [96, 490],
+  resMaster: [216, 490],
+  resumption: [340, 490],
 };
 const LABEL: Record<string, string> = {
   early: 'start',
@@ -184,8 +192,8 @@ const LABEL: Record<string, string> = {
   sApIv: 'start value',
   cApKey: 'key',
   cApIv: 'start value',
-  expMaster: 'for exporting',
-  resMaster: 'for resuming',
+  expMaster: 'for other uses',
+  resMaster: 'for reconnecting',
   resumption: 'ticket key',
 };
 const NAME: Record<string, string> = {
@@ -208,24 +216,32 @@ const NAME: Record<string, string> = {
   sApIv: 'server page start value',
   cApKey: 'browser page key',
   cApIv: 'browser page start value',
-  expMaster: 'exporter secret',
-  resMaster: 'resumption secret',
+  expMaster: 'secret for other uses',
+  resMaster: 'secret for reconnecting',
   resumption: 'ticket key',
+};
+/** The messages a value is bound to, in words a reader can follow. */
+const MIX: Record<string, string> = {
+  'ClientHello to ServerHello': 'the hash of both hellos',
+  'ClientHello to server Finished': 'the hash of the messages so far',
+  'ClientHello to client Finished': 'the hash of the messages so far',
+  'ticket number': 'the ticket number',
 };
 
 interface S2 {
   i: number;
   id: string;
+  parentId: string;
   label: string;
   op: KeyNode['op'];
-  mixedIn: string;
+  mixed: string;
   bytes: number;
   short: string;
   value: string;
   parent: string;
-  from: string[];
   shown: Record<string, string>;
   made: number;
+  total: number;
 }
 
 function schedule(): S2[] {
@@ -238,16 +254,17 @@ function schedule(): S2[] {
     return {
       i,
       id: n.id,
+      parentId: n.from[0] ?? '',
       label: n.label,
       op: n.op,
-      mixedIn: n.mixedIn,
+      mixed: n.mixedIn === 'no messages' || n.mixedIn === 'nothing' ? '' : (MIX[n.mixedIn] ?? n.mixedIn),
       bytes: n.bytes,
       short: n.short,
       value: n.value,
       parent: n.from.length ? shown[n.from[0]] : '',
-      from: n.from,
       shown,
       made: i + 1,
+      total: nodes.length,
     };
   });
 }
@@ -258,40 +275,41 @@ export const togetherSchedule: Scene<S2> = {
   title: 'One secret, many keys',
   intro: ['together.schedule.tree', 'together.schedule.label', 'together.schedule.stages'],
   notes: ['together.schedule.rfc', 'together.schedule.short'],
-  view: [480, 572],
+  view: [480, 574],
   trace: () => STEPS2,
   draw(s, i, all) {
     const els: El[] = [];
     for (const n of all.slice(0, i + 1)) {
       const [x, y] = POS[n.id];
-      if (n.from.length) {
-        const [px, py] = POS[n.from[0]];
+      if (n.parentId) {
+        const [px, py] = POS[n.parentId];
         // Same row: run under the parent's value, then up to the child. Other rows: drop left of the column, across the gap, down to the child.
         const d = py === y ? `M ${px + 72} ${py + 8} H ${x - 6} V ${y - 20}` : `M ${px - 4} ${py + 8} V ${y - 30} H ${x - 6} V ${y - 20}`;
         els.push(P(`e-${n.id}`, d));
       }
-      els.push(T(`l-${n.id}`, x, y - 13, LABEL[n.id], { size: 10 }));
+      els.push(T(`l-${n.id}`, x, y - 16, LABEL[n.id], { size: 11 }));
       els.push(T(`v-${n.id}`, x, y, n.short, { role: 'secret', size: 14, k: `shown.${n.id}` }));
     }
     const [cx, cy] = POS[s.id];
-    els.push(R('cursor', cx - 6, cy - 22, 78, 34));
-    if (i >= 2) els.push(T('in-shared', 110, 140, 'shared secret', { role: 'secret', size: 11 }));
-    if (s.mixedIn.startsWith('ClientHello')) els.push(T('in-hash', cx, cy + 22, `hash of ${s.mixedIn}`, { role: 'public', size: 10 }));
-    els.push(T('made', 20, 542, s.made, { size: 13, k: 'made' }));
-    els.push(T('made-txt', 42, 542, 'of 22 values', { size: 13 }));
-    els.push(T('real', 20, 562, s.value, { size: 10, k: 'value', real: true }));
+    els.push(R('cursor', cx - 6, cy - 22, 70, 34));
+    if (i >= 2) els.push(T('in-shared', 100, 140, 'shared secret', { role: 'secret', size: 11 }));
+    if (s.mixed) els.push(T('in-hash', cx, cy + 22, s.mixed, { size: 11 }));
+    els.push(T('made', 20, 538, s.made, { size: 13, k: 'made' }));
+    els.push(T('made-txt', 42, 538, `of ${s.total} values`, { size: 13 }));
+    els.push(T('real', 20, 560, s.value, { size: 11, real: true, k: 'value' }));
     return els;
   },
   caption(s) {
     if (s.i === 0) return `Early secret ${s.short}: the first step, with no earlier value.`;
-    if (s.op === 'extract') return `${cap(NAME[s.id])} ${s.short}: the ${s.mixedIn} mixed into the step value ${s.parent}.`;
-    if (s.mixedIn.startsWith('ClientHello')) return `Label ${s.label} and the hash of ${s.mixedIn} give ${NAME[s.id]} ${s.short}.`;
-    if (['key', 'iv', 'finished'].includes(s.label)) return `The ${NAME[s.id]} is ${s.short}, ${s.bytes} bytes, made from ${NAME[s.from[0]]} ${s.parent}.`;
-    return `Label ${s.label} and ${s.mixedIn} give ${NAME[s.id]} ${s.short}.`;
+    const parent = NAME[s.parentId];
+    if (s.op === 'extract') return `${cap(NAME[s.id])} ${s.short}: ${s.mixed} mixed into ${parent} ${s.parent}.`;
+    if (['key', 'iv', 'finished'].includes(s.label)) return `The ${NAME[s.id]} is ${s.short}, ${s.bytes} bytes, made from ${parent} ${s.parent}.`;
+    if (!s.mixed) return `${cap(NAME[s.id])} ${s.short}, made from ${parent} ${s.parent}.`;
+    return `${cap(NAME[s.id])} ${s.short}, from ${parent} ${s.parent} and ${s.mixed}.`;
   },
   check: {
-    label: 'Try a label',
-    fields: [{ name: 'label', label: 'Label', value: 'c hs traffic' }],
+    label: 'Work out a key from a label',
+    fields: [{ name: 'label', label: 'Label to try, letters or digits', value: 'browser' }],
     run(v) {
       const label = String(v.label ?? '').trim();
       if (!label || label.length > 40 || !/^[A-Za-z0-9 ]+$/.test(label)) return 'Type a label of up to 40 letters, digits or spaces.';
@@ -308,126 +326,128 @@ interface S3 {
   position: number;
   transcriptBytes: number;
   parts: number[];
-  hash?: string;
-  hashFull?: string;
+  serverHash: string;
+  serverHashFull: string;
+  browserHash: string;
+  browserHashFull: string;
   key?: string;
   keyFull?: string;
   serverMac?: string;
   serverMacFull?: string;
   browserMac?: string;
   browserMacFull?: string;
-  match?: boolean;
   before?: string;
   after?: string;
-  serverHash?: string;
-  browserHash?: string;
 }
 
 const T3 = tls.schedule.transcriptToVerify;
 const SK3 = fromHex(tls.schedule.value.sHsTraffic);
 const GOOD = finished(SK3, T3);
 assert(GOOD.mac === toHex(tls.schedule.serverFinished.slice(4)), 'closing check value');
-const BAD = Uint8Array.from(T3);
-BAD[6] ^= 1;
+/** Byte 6 is the first byte of the ClientHello random. flip() turns its lowest bit, as the tests do. */
+const AT = 6;
+const BAD = flip(T3, AT * 8 + 7);
+assert(BAD[AT] === (T3[AT] ^ 1), 'one bit changed');
 const FORGED = finished(SK3, BAD);
+const LAST3 = T3.length - 1;
 
 function closingSteps(): S3[] {
   const parts = tls.sent.slice(0, 5).map((m) => m.bytes);
   assert(parts.reduce((a, b) => a + b, 0) === T3.length, 'parts add up to the transcript');
-  const base = { position: 6, transcriptBytes: T3.length, parts };
+  const base = { position: AT, transcriptBytes: T3.length, parts, serverHash: '', serverHashFull: '', browserHash: '', browserHashFull: '' };
   const s0: S3 = { ...base, phase: 'messages' };
-  const s1: S3 = { ...s0, phase: 'hash', hash: short(GOOD.hash), hashFull: GOOD.hash };
+  const s1: S3 = { ...s0, phase: 'hash', serverHash: short(GOOD.hash), serverHashFull: GOOD.hash, browserHash: short(GOOD.hash), browserHashFull: GOOD.hash };
   const s2: S3 = { ...s1, phase: 'key', key: short(GOOD.key), keyFull: GOOD.key };
   const s3: S3 = { ...s2, phase: 'send', serverMac: short(GOOD.mac), serverMacFull: GOOD.mac };
-  const s4: S3 = { ...s3, phase: 'compare', browserMac: short(GOOD.mac), browserMacFull: GOOD.mac, match: true };
-  const s5: S3 = { ...s4, phase: 'tamper', before: toHex([T3[6]]), after: toHex([BAD[6]]) };
-  const s6: S3 = { ...s5, phase: 'rehash', serverHash: short(FORGED.hash), browserHash: short(GOOD.hash) };
-  const s7: S3 = { ...s6, phase: 'result', serverMac: short(FORGED.mac), serverMacFull: FORGED.mac, match: false };
+  const s4: S3 = { ...s3, phase: 'compare', browserMac: short(GOOD.mac), browserMacFull: GOOD.mac };
+  const s5: S3 = { ...s4, phase: 'tamper', before: toHex([T3[AT]]), after: toHex([BAD[AT]]) };
+  const s6: S3 = { ...s5, phase: 'rehash', serverHash: short(FORGED.hash), serverHashFull: FORGED.hash };
+  const s7: S3 = { ...s6, phase: 'result', serverMac: short(FORGED.mac), serverMacFull: FORGED.mac };
   return [s0, s1, s2, s3, s4, s5, s6, s7];
 }
 const STEPS3 = closingSteps();
 const NAMES5 = tls.sent.slice(0, 5).map((m) => m.name);
-const HALVES = (hex: string) => [hex.slice(0, 32), hex.slice(32)];
 
 export const togetherFinished: Scene<S3> = {
   id: 'together-finished',
   title: 'The closing check',
   intro: ['together.finished.mac', 'together.finished.tamper', 'together.finished.abort'],
   notes: ['together.finished.note', 'together.finished.key', 'together.finished.order'],
-  view: [480, 370],
+  view: [480, 440],
   trace: () => STEPS3,
   draw(s, i) {
     const els: El[] = [];
     let x = 20;
     s.parts.forEach((p, j) => {
-      const w = (p * 440) / 907;
-      els.push(R(`part-${j}`, x, 40, w, 30, 'public'));
-      if (j > 0) els.push(L(`edge-${j}`, x, 40, 0, 30));
+      const w = (p * 440) / s.transcriptBytes;
+      els.push(R(`part-${j}`, x, 30, w, 28, 'public'));
       x += w;
     });
     NAMES5.forEach((name, j) => {
-      els.push(T(`row-${j}`, 20, 92 + 16 * j, name, { size: 11 }));
-      els.push(T(`bytes-${j}`, 200, 92 + 16 * j, s.parts[j], { size: 11, at: 'end', k: `parts.${j}` }));
-      els.push(T(`unit-${j}`, 204, 92 + 16 * j, 'bytes', { size: 11 }));
+      const y = 84 + 18 * j;
+      els.push(T(`row-${j}`, 20, y, name, { size: 11 }));
+      els.push(T(`bytes-${j}`, 170, y, s.parts[j], { size: 11, at: 'end', k: `parts.${j}` }));
+      els.push(T(`unit-${j}`, 174, y, 'bytes', { size: 11 }));
     });
-    els.push(T('tb-n', 260, 92, s.transcriptBytes, { size: 14, k: 'transcriptBytes' }));
-    els.push(T('tb-u', 296, 92, 'bytes in all', { size: 11 }));
-    if (i >= 1) {
-      els.push(T('hash-l', 20, 190, 'hash of all of it', { size: 11 }));
-      els.push(T('hash-v', 150, 190, s.hash ?? '', { size: 14, k: 'hash' }));
-      HALVES(s.hashFull ?? '').forEach((h, j) => els.push(T(`hash-r${j}`, 20, 202 + 10 * j, h, { size: 8, real: true })));
+    els.push(T('tb-n', 250, 96, s.transcriptBytes, { size: 14, k: 'transcriptBytes' }));
+    els.push(T('tb-u', 282, 96, 'bytes in all', { size: 11 }));
+    if (s.phase !== 'messages') {
+      els.push(T('sh-l', 20, 188, "server's hash", { size: 11 }));
+      els.push(T('sh-v', 20, 206, s.serverHash, { size: 14, k: 'serverHash' }));
+      HALVES(s.serverHashFull).forEach((h, j) => els.push(T(`sh-r${j}`, 20, 222 + 12 * j, h, { size: 11, real: true })));
+      els.push(T('bh-l', 250, 188, "browser's hash", { size: 11 }));
+      els.push(T('bh-v', 250, 206, s.browserHash, { size: 14, k: 'browserHash' }));
+      HALVES(s.browserHashFull).forEach((h, j) => els.push(T(`bh-r${j}`, 250, 222 + 12 * j, h, { size: 11, real: true })));
     }
-    if (i >= 2) {
-      els.push(T('key-l', 20, 222, 'check key, from the server handshake secret', { size: 11 }));
-      els.push(T('key-v', 20, 240, s.key ?? '', { role: 'secret', size: 14, k: 'key' }));
-      HALVES(s.keyFull ?? '').forEach((h, j) => els.push(T(`key-r${j}`, 20, 252 + 10 * j, h, { size: 8, real: true })));
+    if (s.key !== undefined) {
+      els.push(T('key-l', 20, 256, 'check key, from the server handshake secret', { size: 11 }));
+      els.push(T('key-v', 20, 274, s.key, { role: 'secret', size: 14, k: 'key' }));
+      HALVES(s.keyFull ?? '').forEach((h, j) => els.push(T(`key-r${j}`, 20, 290 + 12 * j, h, { size: 11, real: true })));
     }
-    if (i >= 3) {
-      els.push(T('sv-l', 20, 272, "server's value", { size: 11 }));
-      els.push(T('sv', 20, 290, s.serverMac ?? '', { role: 'public', size: 14, k: 'serverMac' }));
-      HALVES(s.serverMacFull ?? '').forEach((h, j) => els.push(T(`sv-r${j}`, 20, 302 + 10 * j, h, { size: 8, real: true })));
-      if (s.browserMac !== undefined) {
-        els.push(T('bv-l', 250, 272, "browser's value", { size: 11 }));
-        els.push(T('bv', 250, 290, s.browserMac, { role: 'public', size: 14, k: 'browserMac' }));
-        HALVES(s.browserMacFull ?? '').forEach((h, j) => els.push(T(`bv-r${j}`, 250, 302 + 10 * j, h, { size: 8, real: true })));
-      }
+    if (s.serverMac !== undefined) {
+      els.push(T('sv-l', 20, 322, "server's check value, sent", { size: 11 }));
+      els.push(T('sv', 20, 340, s.serverMac, { role: 'public', size: 14, k: 'serverMac' }));
+      HALVES(s.serverMacFull ?? '').forEach((h, j) => els.push(T(`sv-r${j}`, 20, 356 + 12 * j, h, { size: 11, real: true })));
     }
-    if (s.phase === 'compare') els.push(T('match', 20, 336, 'match', { role: 'ok', size: 14 }));
-    if (s.phase === 'result') els.push(T('nomatch', 20, 336, 'no match: connection ends', { role: 'fail', size: 14 }));
-    if (i >= 6) {
-      els.push(T('sh-l', 250, 190, "server's hash", { size: 11 }));
-      els.push(T('sh-v', 340, 190, s.serverHash ?? '', { size: 14, k: 'serverHash' }));
+    if (s.browserMac !== undefined) {
+      els.push(T('bv-l', 250, 322, "browser's check value, its own", { size: 11 }));
+      els.push(T('bv', 250, 340, s.browserMac, { size: 14, k: 'browserMac' }));
+      HALVES(s.browserMacFull ?? '').forEach((h, j) => els.push(T(`bv-r${j}`, 250, 356 + 12 * j, h, { size: 11, real: true })));
     }
+    if (s.phase === 'compare') els.push(T('match', 20, 386, 'match', { role: 'ok', size: 14 }));
+    if (s.phase === 'result') els.push(T('nomatch', 20, 386, 'no match: connection ends', { role: 'fail', size: 14 }));
     if (i >= 5) {
-      els.push(R('pos', 20 + (6 * 440) / 907, 34, 3, 42, 'attacker'));
-      els.push(T('before', 20, 356, s.before ?? '', { role: 'attacker', size: 13, k: 'before' }));
-      els.push(T('became', 58, 356, 'became', { size: 12 }));
-      els.push(T('after', 124, 356, s.after ?? '', { role: 'attacker', size: 13, k: 'after' }));
-      els.push(T('byte-l', 160, 356, `byte ${s.position} of ClientHello`, { size: 11 }));
+      const x0 = 20 + (s.position * 440) / s.transcriptBytes;
+      els.push(R('pos', x0, 26, 3, 36, 'fail'));
+      els.push(T('before', 20, 408, s.before ?? '', { size: 13, k: 'before' }));
+      els.push(T('became', 52, 408, 'became', { size: 11 }));
+      els.push(T('after', 118, 408, s.after ?? '', { size: 13, k: 'after' }));
+      els.push(T('byte-l', 150, 408, `byte ${s.position} of ClientHello`, { size: 11 }));
     }
+    els.push(T('short-note', 20, 432, 'Short values are their first 4 bytes, 8 characters.', { size: 11 }));
     return els;
   },
   caption(s) {
-    if (s.phase === 'messages') return `The same five messages, ${s.transcriptBytes} bytes in all, are checked.`;
-    if (s.phase === 'hash') return `Both sides hash all ${s.transcriptBytes} bytes said so far. The hash starts ${s.hash}.`;
-    if (s.phase === 'key') return `Both sides make a check key from the server handshake secret: ${s.key}.`;
-    if (s.phase === 'send') return `The server sends check value ${s.serverMac}, made with a key only both sides hold.`;
+    if (s.phase === 'messages') return `The messages so far, ${s.transcriptBytes} bytes in all, are checked.`;
+    if (s.phase === 'hash') return `Each side hashes all ${s.transcriptBytes} bytes said so far. Both hashes start ${s.serverHash}.`;
+    if (s.phase === 'key') return `Both sides make the check key from the server handshake secret: ${s.key}.`;
+    if (s.phase === 'send') return `The server sends check value ${s.serverMac}, made with the check key.`;
     if (s.phase === 'compare') return `The browser makes its own check value, ${s.browserMac}, and the two match.`;
     if (s.phase === 'tamper') return `The copies differ: byte ${s.position} is ${s.before} in one and ${s.after} in the other.`;
     if (s.phase === 'rehash') return `The server hashes its copy again and gets ${s.serverHash}, not ${s.browserHash}.`;
     return `One byte differs: the server's value is ${s.serverMac}, the browser expects ${s.browserMac}.`;
   },
   check: {
-    label: 'Change one byte',
+    label: 'Change one byte and run the check',
     fields: [
-      { name: 'pos', label: 'Byte position, 0 to 906', value: '6' },
-      { name: 'val', label: 'New value, 0 to 255', value: '202' },
+      { name: 'pos', label: `Byte position, 0 to ${LAST3}`, value: String(AT) },
+      { name: 'val', label: 'New value, 0 to 255', value: String(BAD[AT]) },
     ],
     run(v) {
       const p = String(v.pos ?? '').trim();
       const q = String(v.val ?? '').trim();
-      const ok = /^\d+$/.test(p) && /^\d+$/.test(q) && +p <= 906 && +q <= 255;
-      if (!ok) return 'Type a position from 0 to 906 and a value from 0 to 255.';
+      const ok = /^\d+$/.test(p) && /^\d+$/.test(q) && +p <= LAST3 && +q <= 255;
+      if (!ok) return `Type a position from 0 to ${LAST3} and a value from 0 to 255.`;
       const pos = +p;
       const val = +q;
       const copy = Uint8Array.from(T3);
@@ -517,27 +537,45 @@ const CHAT = chat();
 
 // ---------- Scene 4: a chain that only turns forward ----------
 
+const WORDS = ['one', 'two', 'three'];
+const STEAL_CAP = 2000;
+
 interface S4 {
   phase: string;
-  chain: string;
-  chainFull: string;
-  cur: number;
-  keys: Record<string, string>;
+  words: string[];
+  /** The message this step makes or opens, as a word ('' if none). */
+  word: string;
+  /** Messages Alice has sent so far. */
+  sent: number;
+  /** Message numbers (indexes into words) Bob has opened so far. */
+  opened: number[];
+  /** Alice's live chain key, and how many of her chain boxes are drawn (the live one is the last). */
+  alice: string;
+  aliceBoxes: number;
+  /** Bob's live chain key, and how many of his chain boxes are drawn. */
+  bob: string;
+  bobBoxes: number;
+  /** The message key made or used in this step, and which message it is for. */
+  mk: string;
+  mkWord: string;
+  /** A key Bob kept for a message that has not arrived yet. */
+  kept: string;
+  keptWord: string;
   held: number;
-  opened: string;
-  n?: number;
-  mk?: string;
-  skipped?: string;
-  stolen?: string;
-  next?: string;
-  earlier?: string[];
+  /** The full live chain key, for the line at the bottom. */
+  full: string;
+  stolen: string;
+  next: string;
+  /** How many of the earlier message keys are drawn as deleted. */
+  earlier: number;
 }
 
-function chainSteps(): { steps: S4[]; boxes: string[]; stolenFull: string } {
+function chainSteps(): S4[] {
   const c = CHAT;
   const start = rootOf(c.aliceInit, 'send').ck;
+  // Bob's first chain key is the one Alice started with: both sides derive it from the same shared secret.
+  assert(rootOf(c.rOne.ev, 'receive').ck === start, 'both sides start the chain at the same key');
   const sends = [c.one, c.two, c.three].map((s) => chainOf(s.ev, 'send'));
-  const boxes = [start, ...sends.map((s) => s.ck)];
   const rcvOne = chainOf(c.rOne.ev, 'receive');
   const rcvThree = chainOf(c.rThree.ev, 'receive');
   const skipped = c.rThree.ev.find((x): x is Skip => x.kind === 'skip');
@@ -547,134 +585,120 @@ function chainSteps(): { steps: S4[]; boxes: string[]; stolenFull: string } {
   const mk1 = skipped.mk;
   const mk2 = rcvThree.mk;
   assert(reused.mk === mk1, 'the reused key is the skipped one');
+  assert(sends[0].mk === mk0, 'Bob and Alice make the same first message key');
   const stolenFull = rcvThree.ck;
-  const nextKey = toHex(kdfCk(fromHex(stolenFull))[1]);
+  const next = toHex(kdfCk(fromHex(stolenFull))[1]);
+  const base = { words: WORDS, sent: 0, opened: [] as number[], alice: '', aliceBoxes: 0, bob: '', bobBoxes: 0, mk: '', mkWord: '', kept: '', keptWord: '', held: 0, full: '', stolen: '', next: '', earlier: 0 };
   const steps: S4[] = [];
-  steps.push({ phase: 'start', chain: short(start), chainFull: start, cur: 0, keys: {}, held: 0, opened: '' });
+  steps.push({ ...base, phase: 'start', word: '', alice: short(start), aliceBoxes: 1, full: start });
   sends.forEach((s, n) => {
-    const keys = Object.fromEntries(sends.slice(0, n + 1).map((x, j) => [String(j), short(x.mk)]));
-    steps.push({ phase: 'send', n, chain: short(s.ck), chainFull: s.ck, cur: n + 1, mk: short(s.mk), keys, held: 0, opened: '' });
+    steps.push({ ...base, phase: 'send', word: WORDS[n], sent: n + 1, alice: short(s.ck), aliceBoxes: n + 2, mk: short(s.mk), mkWord: WORDS[n], full: s.ck });
   });
-  steps.push({ phase: 'receive', chain: short(rcvOne.ck), chainFull: rcvOne.ck, cur: 1, mk: short(mk0), keys: { 0: short(mk0) }, held: 0, opened: '0' });
-  steps.push({ phase: 'skip', chain: short(rcvThree.ck), chainFull: rcvThree.ck, cur: 3, mk: short(mk2), skipped: short(mk1), keys: { 0: short(mk0), 2: short(mk2) }, held: 1, opened: '0 2' });
-  steps.push({ phase: 'late', chain: short(rcvThree.ck), chainFull: rcvThree.ck, cur: 3, mk: short(mk1), keys: { 0: short(mk0), 1: short(mk1), 2: short(mk2) }, held: 0, opened: '0 2 1' });
-  steps.push({
-    phase: 'steal',
-    chain: short(rcvThree.ck),
-    chainFull: rcvThree.ck,
-    cur: 3,
-    keys: { 0: short(mk0), 1: short(mk1), 2: short(mk2) },
-    held: 0,
-    opened: '0 2 1',
-    stolen: short(stolenFull),
-    next: short(nextKey),
-    earlier: [short(mk0), short(mk1), short(mk2)],
-  });
-  assert(steps[7].next === short(toHex(kdfCk(fromHex(stolenFull))[1])), 'next key');
-  return { steps, boxes: boxes.map(short), stolenFull: boxes[3] };
+  const sentAll = { ...base, sent: 3, alice: short(sends[2].ck), aliceBoxes: 4 };
+  steps.push({ ...sentAll, phase: 'receive', word: WORDS[0], opened: [0], bob: short(rcvOne.ck), bobBoxes: 1, mk: short(mk0), mkWord: WORDS[0], full: rcvOne.ck });
+  steps.push({ ...sentAll, phase: 'skip', word: WORDS[2], opened: [0, 2], bob: short(rcvThree.ck), bobBoxes: 2, mk: short(mk2), mkWord: WORDS[2], kept: short(mk1), keptWord: WORDS[1], held: 1, full: rcvThree.ck });
+  steps.push({ ...sentAll, phase: 'late', word: WORDS[1], opened: [0, 2, 1], bob: short(rcvThree.ck), bobBoxes: 2, mk: short(mk1), mkWord: WORDS[1], full: rcvThree.ck });
+  steps.push({ ...sentAll, phase: 'steal', word: '', opened: [0, 2, 1], bob: short(rcvThree.ck), bobBoxes: 2, stolen: short(stolenFull), next: short(toHex(kdfCk(fromHex(stolenFull))[1])), earlier: 3, full: stolenFull });
+  assert(steps[7].next === short(next), 'next key');
+  return steps;
 }
-const CHAIN = chainSteps();
-const CHAIN_STEPS = CHAIN.steps;
-const BOX_X = (j: number) => 20 + 115 * j;
-/** Drawn under the chain box of the same index. Message 2 is drawn at its own index too. */
-const ARRIVE: Record<number, number> = { 0: 4, 2: 5, 1: 6 };
-const ARRIVAL_SLOT: Record<number, number> = { 0: 0, 2: 1, 1: 2 };
-const EACH = ['one', 'two', 'three'];
+const CHAIN_STEPS = chainSteps();
+const EARLIER = [chainOf(CHAT.rOne.ev, 'receive').mk, (CHAT.rTwo.ev.find((x): x is Reused => x.kind === 'used-skipped') as Reused).mk, chainOf(CHAT.rThree.ev, 'receive').mk];
 
 export const togetherChain: Scene<S4> = {
   id: 'together-chain',
   title: 'A chain that only turns forward',
   intro: ['together.chain.context', 'together.chain.step', 'together.chain.back'],
   notes: ['together.chain.order', 'together.chain.vectors'],
-  view: [480, 420],
+  view: [480, 440],
   trace: () => CHAIN_STEPS,
-  draw(s, i) {
+  draw(s) {
     const els: El[] = [];
-    for (let j = 0; j <= s.cur; j++) {
-      const x = BOX_X(j);
-      const live = j === s.cur;
-      els.push(R(`ck-${j}`, x, 40, 100, 50, live ? 'secret' : 'plain'));
-      els.push(T(`ckv-${j}`, x + 8, 60, CHAIN.boxes[j], { size: 12, k: live ? 'chain' : undefined }));
-      els.push(T(`ckl-${j}`, x + 8, 80, live ? 'chain key' : 'deleted', { size: 10 }));
-      if (j >= 1) {
-        els.push(L(`ca-${j}`, x - 15, 65, 15, 0, 'secret'));
-        els.push(T(`hm2-${j}`, x - 57, 30, 'HMAC with byte 2', { size: 10, at: 'middle' }));
-      }
+    // Alice's row: each chain key is drawn once. Only the live one shows its value; older ones are marked deleted.
+    els.push(T('alice-title', 20, 16, "Alice's sending chain", { size: 12 }));
+    for (let j = 0; j < s.aliceBoxes; j++) {
+      const x = 20 + 116 * j;
+      const live = j === s.aliceBoxes - 1;
+      els.push(R(`ak-${j}`, x, 24, 100, 40));
+      if (live) els.push(T(`ak-v-${j}`, x + 6, 41, s.alice, { role: 'secret', size: 12, k: 'alice' }));
+      els.push(T(`ak-l-${j}`, x + 6, 58, live ? 'chain key' : 'deleted', { size: 11 }));
     }
-    for (const key of Object.keys(s.keys)) {
-      const j = +key;
-      const x = BOX_X(j);
-      els.push(L(`ma-${j}`, x + 50, 90, 0, 30));
-      els.push(T(`hm1-${j}`, x + 56, 110, 'HMAC with byte 1', { size: 10 }));
-      els.push(R(`mk-${j}`, x, 120, 100, 40, 'secret'));
-      els.push(T(`mkv-${j}`, x + 8, 140, s.keys[key], { size: 12 }));
-      els.push(T(`mkl-${j}`, x + 8, 154, 'message key', { size: 10 }));
+    if (s.mk) {
+      els.push(R('mk', 20, 84, 220, 40));
+      els.push(T('mk-l', 26, 100, `message key for ${s.mkWord}`, { size: 11 }));
+      els.push(T('mk-v', 26, 116, s.mk, { role: 'secret', size: 12, k: 'mk' }));
     }
-    for (let j = 0; j < 3; j++) {
-      if (i <= j) continue;
-      const arrived = i >= ARRIVE[j];
-      const x = arrived ? 320 : 20;
-      const y = 196 + 32 * (arrived ? ARRIVAL_SLOT[j] : j);
-      els.push(R(`msg-${j}`, x, y, 100, 26, 'message'));
-      els.push(T(`msg-t-${j}`, x + 8, y + 17, EACH[j], { size: 12 }));
+    if (s.held) {
+      els.push({ ...R('held', 260, 84, 200, 40), n: 'held' });
+      els.push(T('held-l', 266, 100, `kept for message ${s.keptWord}`, { size: 11 }));
+      els.push(T('held-v', 266, 116, s.kept, { role: 'secret', size: 12 }));
     }
-    if (i >= 1) {
-      els.push(T('sent-l', 20, 182, 'sent by Alice', { size: 11 }));
-      els.push(T('got-l', 320, 182, 'received by Bob', { size: 11 }));
+    // Messages: sent on Alice's side, moved to Bob's side when opened.
+    for (let j = 0; j < s.sent; j++) {
+      const got = s.opened.includes(j);
+      const x = got ? 300 : 20;
+      const y = 150 + 24 * j;
+      els.push(R(`msg-${j}`, x, y, 14, 14, 'message'));
+      els.push(T(`msg-t-${j}`, x + 22, y + 12, `message ${s.words[j]}, ${got ? 'arrived' : 'sent'}`, { size: 11 }));
     }
-    if (s.held === 1) {
-      els.push({ ...R('held', 320, 292, 150, 26, 'secret'), n: 'held' });
-      els.push(T('held-t', 328, 309, 'kept for message 1', { size: 11 }));
+    els.push(T('bob-title', 20, 236, "Bob's receiving chain", { size: 12 }));
+    for (let j = 0; j < s.bobBoxes; j++) {
+      const x = 20 + 116 * j;
+      const live = j === s.bobBoxes - 1;
+      els.push(R(`bk-${j}`, x, 244, 100, 40));
+      if (live) els.push(T(`bk-v-${j}`, x + 6, 261, s.bob, { role: 'secret', size: 12 }));
+      els.push(T(`bk-l-${j}`, x + 6, 278, live ? 'chain key' : 'deleted', { size: 11 }));
     }
     if (s.phase === 'steal') {
-      els.push(R('thief', 20, 300, 170, 52, 'attacker'));
-      els.push(T('thief-t', 28, 318, 'thief has', { size: 11 }));
-      els.push(T('stolen', 28, 338, s.stolen ?? '', { role: 'attacker', size: 12, k: 'stolen' }));
-      els.push(L('can-make', 190, 326, 70, 0, 'attacker'));
-      els.push(T('can-make-t', 196, 318, 'can make', { role: 'attacker', size: 10 }));
-      els.push(R('next-box', 270, 300, 150, 52, 'attacker'));
-      els.push(T('next-t', 278, 318, 'next key', { size: 11 }));
-      els.push(T('next-val', 278, 338, s.next ?? '', { role: 'attacker', size: 12, k: 'next' }));
-      els.push(T('back-t', 20, 370, 'cannot go back to these', { role: 'fail', size: 11 }));
-      (s.earlier ?? []).forEach((e, j) => {
-        els.push(R(`earlier-${j}`, 20 + 120 * j, 378, 110, 22, 'fail'));
-        els.push(T(`earlier-t-${j}`, 28 + 120 * j, 393, e, { role: 'fail', size: 11 }));
-      });
+      els.push(R('thief', 20, 304, 210, 52));
+      els.push(T('thief-t', 28, 321, 'thief has this chain key', { size: 11 }));
+      els.push(T('stolen', 28, 344, s.stolen, { role: 'attacker', size: 12, k: 'stolen' }));
+      els.push(L('can-make', 230, 330, 60, 0, 'attacker'));
+      els.push(T('can-make-t', 236, 322, 'can make', { role: 'attacker', size: 11 }));
+      els.push(R('next-box', 296, 304, 170, 52));
+      els.push(T('next-t', 304, 321, 'next message key', { size: 11 }));
+      els.push(T('next-val', 304, 344, s.next, { role: 'attacker', size: 12, k: 'next' }));
+      els.push(T('back-t', 20, 376, 'thief cannot go back to these', { role: 'attacker', size: 11 }));
+      for (let j = 0; j < s.earlier; j++) {
+        els.push(R(`earlier-${j}`, 20 + 116 * j, 384, 100, 26));
+        els.push(T(`earlier-t-${j}`, 26 + 116 * j, 401, 'deleted key', { size: 11 }));
+      }
     }
-    els.push(T('real', 20, 414, s.chainFull, { size: 9, real: true }));
+    // The cursor marks the box the step works on. Same key every step, so it slides.
+    if (s.phase === 'steal') els.push(R('cursor', 16, 300, 218, 60));
+    else if (s.bobBoxes > 0 && s.phase !== 'send') els.push(R('cursor', 20 + 116 * (s.bobBoxes - 1) - 4, 240, 112, 48));
+    else els.push(R('cursor', 20 + 116 * (s.aliceBoxes - 1) - 4, 20, 108, 48));
+    els.push(T('real', 20, 428, s.full, { size: 11, real: true }));
     return els;
   },
   caption(s, i, all) {
-    if (s.phase === 'start') return `Alice starts with chain key ${s.chain}. Bob reaches the same value.`;
-    if (s.phase === 'send') {
-      const prev = all[i - 1].chain;
-      return `Chain key ${prev} gives message key ${s.mk} for message ${EACH[s.n ?? 0]}, then is deleted.`;
-    }
-    if (s.phase === 'receive') return `Bob opens message one with key ${s.mk}, and the chain moves on to ${s.chain}.`;
-    if (s.phase === 'skip') return `Message three arrives before two. Bob makes key ${s.skipped} for two and keeps it.`;
-    if (s.phase === 'late') return `Message two arrives last. Bob opens it with the kept key ${s.mk}.`;
+    if (s.phase === 'start') return `Alice starts with chain key ${s.alice}. Bob reaches the same key.`;
+    if (s.phase === 'send') return `Chain key ${all[i - 1].alice} gives message key ${s.mk} for ${s.mkWord}, then is thrown away.`;
+    if (s.phase === 'receive') return `Bob opens message ${s.word} with key ${s.mk}, and his chain moves on to ${s.bob}.`;
+    if (s.phase === 'skip') return `Message ${s.word} arrives before ${s.keptWord}. Bob makes key ${s.kept} for ${s.keptWord} and keeps it.`;
+    if (s.phase === 'late') return `Message ${s.word} arrives last. Bob opens it with the kept key ${s.mk}.`;
     return `A thief with chain key ${s.stolen} can make ${s.next} next, but not the earlier keys.`;
   },
   check: {
-    label: 'Steal and run forward',
-    fields: [{ name: 'steps', label: 'Steps forward, 1 to 2000', value: '2000' }],
+    label: "Run the thief's copy forward",
+    fields: [{ name: 'steps', label: `Steps forward, 1 to ${STEAL_CAP}`, value: String(STEAL_CAP) }],
     run(v) {
       const raw = String(v.steps ?? '').trim();
-      if (!/^\d+$/.test(raw) || +raw < 1 || +raw > 2000) return 'Type a whole number from 1 to 2000.';
+      if (!/^\d+$/.test(raw) || +raw < 1 || +raw > STEAL_CAP) return `Type a whole number from 1 to ${STEAL_CAP}.`;
       const steps = +raw;
-      const earlier = new Set(CHAT_EARLIER);
-      let ck: Uint8Array = fromHex(CHAIN.stolenFull);
+      const earlier = new Set(EARLIER);
+      let ck: Uint8Array = fromHex(CHAT_STOLEN_FULL);
       let found = 0;
       for (let k = 0; k < steps; k++) {
         const [next, mk] = kdfCk(ck);
         ck = next;
         if (earlier.has(toHex(mk))) found++;
       }
-      return `${steps} steps forward made ${steps} new keys. ` + `Earlier keys found among them: ${found} of 3.`;
+      return `${steps} steps forward made ${steps} new keys. ` + `Earlier keys found among them: ${found} of ${EARLIER.length}.`;
     },
   },
 };
-const CHAT_EARLIER = [chainOf(CHAT.rOne.ev, 'receive').mk, (CHAT.rTwo.ev.find((x): x is Reused => x.kind === 'used-skipped') as Reused).mk, chainOf(CHAT.rThree.ev, 'receive').mk];
+const CHAT_STOLEN_FULL = chainOf(CHAT.rThree.ev, 'receive').ck;
 
 // ---------- Scene 5: a fresh key agreement on every reply ----------
 
@@ -684,15 +708,13 @@ interface S5 {
   alicePub: string;
   bobPub: string;
   dh?: string;
-  dhFull?: string;
   chain?: string;
   mk?: string;
-  mkFull?: string;
-  headerKey?: string;
-  thiefDh?: string;
-  thiefOpens?: string;
-  thiefMisses?: string;
-  reachable?: boolean;
+  /** The sender's new public key, sent with the message. */
+  sentKey?: string;
+  body?: string;
+  bodyFour: string;
+  bodyFive: string;
   full?: string;
 }
 
@@ -720,8 +742,7 @@ function replySteps(): S5[] {
   const opened: RatchetEvent[] = [];
   const pt = dec.decode(ratchetDecrypt(thief, c.four.header, c.four.ciphertext, AD, guess, (e) => opened.push(e)));
   assert(pt === 'four', 'the thief opens four');
-  const thiefOpens = chainOf(opened, 'receive').mk;
-  assert(thiefOpens === aliceRecvChain.mk, 'the thief makes the same key as Alice');
+  assert(chainOf(opened, 'receive').mk === aliceRecvChain.mk, 'the thief makes the same key as Alice');
   let locked = false;
   try {
     ratchetDecrypt(thief, c.five.header, c.five.ciphertext, AD, guess);
@@ -731,14 +752,16 @@ function replySteps(): S5[] {
   assert(locked, 'the thief cannot open five');
   assert(toHex(x25519(stolen.DHs.priv, fromHex(aliceSend.myPub))) !== aliceSend.dhOut, 'the thief cannot redo the new agreement');
 
-  const base = { root: short(init.rk), alicePub: short(init.myPub), bobPub: short(init.theirPub) };
+  const bodyFour = c.rFour.pt;
+  const bodyFive = c.rFive.pt;
+  const base = { root: short(init.rk), alicePub: short(init.myPub), bobPub: short(init.theirPub), bodyFour, bodyFive };
   const s0: S5 = { ...base, phase: 'start' };
-  const s1: S5 = { ...s0, phase: 'bobNew', root: short(bobSend.rk), bobPub: short(bobSend.myPub), dh: short(bobSend.dhOut), dhFull: bobSend.dhOut, chain: short(bobSend.ck), full: bobSend.dhOut };
-  const s2: S5 = { ...s1, phase: 'bobSends', mk: short(fourSend.mk), mkFull: fourSend.mk, headerKey: short(toHex(c.four.header.dh)), full: fourSend.mk, dh: undefined, dhFull: undefined, chain: undefined };
-  const s3: S5 = { ...s2, phase: 'aliceReceives', root: short(aliceRecv.rk), dh: short(aliceRecv.dhOut), dhFull: aliceRecv.dhOut, chain: undefined, headerKey: undefined, mk: short(aliceRecvChain.mk), mkFull: aliceRecvChain.mk, full: aliceRecv.dhOut };
-  const s4: S5 = { ...s3, phase: 'aliceNew', root: short(aliceSend.rk), alicePub: short(aliceSend.myPub), dh: short(aliceSend.dhOut), dhFull: aliceSend.dhOut, chain: short(aliceSend.ck), mk: undefined, mkFull: undefined, full: aliceSend.dhOut };
-  const s5: S5 = { ...s4, phase: 'aliceSends', mk: short(fiveSend.mk), mkFull: fiveSend.mk, headerKey: short(toHex(c.five.header.dh)), dh: undefined, dhFull: undefined, chain: undefined, full: fiveSend.mk };
-  const s6: S5 = { ...s5, phase: 'thief', mk: undefined, mkFull: undefined, headerKey: undefined, full: undefined, thiefDh: short(thiefDh), thiefOpens: short(thiefOpens), thiefMisses: short(fiveSend.mk), reachable: false };
+  const s1: S5 = { ...s0, phase: 'bobNew', root: short(bobSend.rk), bobPub: short(bobSend.myPub), dh: short(bobSend.dhOut), chain: short(bobSend.ck), full: bobSend.dhOut };
+  const s2: S5 = { ...s1, phase: 'bobSends', body: c.rFour.pt, mk: short(fourSend.mk), sentKey: short(toHex(c.four.header.dh)), dh: undefined, chain: undefined, full: fourSend.mk };
+  const s3: S5 = { ...s2, phase: 'aliceReceives', body: c.rFour.pt, root: short(aliceRecv.rk), dh: short(aliceRecv.dhOut), chain: undefined, mk: short(aliceRecvChain.mk), sentKey: undefined, full: aliceRecv.dhOut };
+  const s4: S5 = { ...s3, phase: 'aliceNew', root: short(aliceSend.rk), alicePub: short(aliceSend.myPub), dh: short(aliceSend.dhOut), chain: short(aliceSend.ck), mk: undefined, body: undefined, full: aliceSend.dhOut };
+  const s5: S5 = { ...s4, phase: 'aliceSends', body: c.rFive.pt, mk: short(fiveSend.mk), sentKey: short(toHex(c.five.header.dh)), dh: undefined, chain: undefined, full: fiveSend.mk };
+  const s6: S5 = { ...s5, phase: 'thief', mk: undefined, body: undefined, sentKey: undefined, full: undefined };
   return [s0, s1, s2, s3, s4, s5, s6];
 }
 const REPLY_STEPS = replySteps();
@@ -756,7 +779,7 @@ export const togetherReply: Scene<S5> = {
   title: 'A fresh key agreement on every reply',
   intro: ['together.reply.dh', 'together.reply.heal'],
   notes: ['together.reply.limit'],
-  view: [480, 400],
+  view: [480, 410],
   trace: () => REPLY_STEPS,
   draw(s) {
     const els: El[] = [
@@ -767,66 +790,65 @@ export const togetherReply: Scene<S5> = {
       T('alicePub', 40, 62, s.alicePub, { role: 'public', size: 14, k: 'alicePub' }),
       T('bobPub', 360, 62, s.bobPub, { role: 'public', size: 14, k: 'bobPub' }),
       R('priv-a', 40, 80, 110, 24),
-      T('priv-a-t', 50, 97, 'private', { role: 'secret', size: 11 }),
+      T('priv-a-t', 48, 97, 'private key', { size: 11 }),
       R('priv-b', 360, 80, 110, 24),
-      T('priv-b-t', 370, 97, 'private', { role: 'secret', size: 11 }),
-      R('root-box', 150, 150, 150, 46, 'secret'),
-      T('root-l', 160, 166, 'root key', { size: 11 }),
-      T('root-v', 160, 186, s.root, { size: 14, k: 'root' }),
+      T('priv-b-t', 368, 97, 'private key', { size: 11 }),
+      R('root-box', 150, 150, 150, 50),
+      T('root-l', 158, 166, 'root key', { size: 11 }),
+      T('root-v', 158, 188, s.root, { role: 'secret', size: 14, k: 'root' }),
     ];
     if (s.dh !== undefined) {
       els.push(L('dh-in-a', 95, 104, 55, 122));
       els.push(L('dh-in-b', 400, 104, -100, 122));
-      els.push(R('dh-box', 150, 226, 150, 44, 'secret'));
-      els.push(T('dh-l', 158, 240, 'fresh key agreement', { size: 10 }));
-      els.push(T('dh-v', 158, 262, s.dh, { size: 14, k: 'dh' }));
-      els.push(L('dh-up', 225, 226, 0, -30));
+      els.push(R('dh-box', 150, 226, 150, 44));
+      els.push(T('dh-l', 158, 240, 'fresh key agreement', { size: 11 }));
+      els.push(T('dh-v', 158, 262, s.dh, { role: 'secret', size: 14, k: 'dh' }));
+      els.push(L('dh-up', 225, 226, 0, -26));
       if (s.chain !== undefined) {
-        els.push(R('chain-box', 150, 300, 150, 44, 'secret'));
-        els.push(T('chain-l', 158, 314, 'new chain', { size: 10 }));
-        els.push(T('chain-v', 158, 334, s.chain, { size: 14, k: 'chain' }));
+        els.push(R('chain-box', 150, 300, 150, 44));
+        els.push(T('chain-l', 158, 314, 'new chain', { size: 11 }));
+        els.push(T('chain-v', 158, 334, s.chain, { role: 'secret', size: 14, k: 'chain' }));
         els.push(L('dh-down', 225, 270, 0, 30));
       }
     }
-    if (s.headerKey !== undefined) {
-      const body = s.phase === 'bobSends' ? 'four' : 'five';
-      els.push(R('envelope', 150, 236, 110, 28, 'message'));
-      els.push(T('envelope-t', 160, 255, body, { size: 13 }));
-      els.push(T('header-l', 150, 284, 'header key', { size: 11 }));
-      els.push(T('headerKey', 150, 302, s.headerKey, { role: 'public', size: 14, k: 'headerKey' }));
+    if (s.sentKey !== undefined) {
+      els.push(R('envelope', 40, 236, 22, 14, 'message'));
+      els.push(T('envelope-t', 68, 248, s.body ?? '', { size: 13, k: undefined }));
+      els.push(T('header-l', 40, 272, 'public key sent with it', { size: 11 }));
+      els.push(T('sentKey', 40, 290, s.sentKey, { role: 'public', size: 14, k: 'sentKey' }));
     }
     if (s.mk !== undefined) {
       els.push(T('mk-l', 320, 236, 'message key', { size: 11 }));
       els.push(T('mk', 320, 254, s.mk, { role: 'secret', size: 14, k: 'mk' }));
     }
     if (s.phase === 'thief') {
-      els.push(R('thief', 20, 240, 120, 64, 'attacker'));
-      els.push(T('thief-l1', 28, 256, 'copy of', { size: 11 }));
-      els.push(T('thief-l2', 28, 270, "Alice's state", { size: 11 }));
-      els.push(R('four-box', 300, 236, 110, 26, 'message'));
-      els.push(T('four-t', 312, 254, 'four', { size: 13 }));
-      els.push(R('five-box', 300, 290, 110, 26, 'message'));
-      els.push(T('five-t', 312, 308, 'five', { size: 13 }));
-      els.push(L('opens', 140, 262, 160, -13, 'attacker'));
-      els.push(T('opens-t', 180, 246, 'opens', { role: 'attacker', size: 11 }));
-      els.push(L('locked', 140, 284, 160, 19, 'fail'));
-      els.push(T('locked-t', 200, 320, 'locked out', { role: 'fail', size: 11 }));
+      els.push(R('thief', 20, 240, 120, 64));
+      els.push(T('thief-l1', 28, 258, 'copy of', { role: 'attacker', size: 11 }));
+      els.push(T('thief-l2', 28, 274, "Alice's state", { role: 'attacker', size: 11 }));
+      els.push(R('four-box', 300, 236, 20, 14, 'message'));
+      els.push(T('four-t', 328, 248, s.bodyFour, { size: 13 }));
+      els.push(R('five-box', 300, 290, 20, 14, 'message'));
+      els.push(T('five-t', 328, 302, s.bodyFive, { size: 13 }));
+      els.push(L('opens', 140, 262, 160, -14, 'attacker'));
+      els.push(T('opens-t', 170, 236, 'opens', { role: 'attacker', size: 11 }));
+      els.push(L('locked', 140, 296, 160, 0, 'attacker'));
+      els.push(T('locked-t', 170, 318, 'locked out', { role: 'attacker', size: 11 }));
     }
-    if (s.full !== undefined) els.push(T('real', 20, 380, s.full, { size: 9, real: true }));
+    if (s.full !== undefined) els.push(T('real', 20, 380, s.full, { size: 11, real: true }));
     return els;
   },
   caption(s) {
     if (s.phase === 'start') return `Both sides start from root key ${s.root}, with their first public keys.`;
     if (s.phase === 'bobNew') return `Bob makes a new key pair, public part ${s.bobPub}, and agrees ${s.dh} with Alice.`;
-    if (s.phase === 'bobSends') return `Bob seals four with message key ${s.mk} and sends it with header key ${s.headerKey}.`;
-    if (s.phase === 'aliceReceives') return `Alice opens four: a fresh agreement ${s.dh} gives her chain key and message key ${s.mk}.`;
+    if (s.phase === 'bobSends') return `Bob encrypts ${s.body} with key ${s.mk} and sends it with public key ${s.sentKey}.`;
+    if (s.phase === 'aliceReceives') return `Alice opens ${s.body}. Her fresh agreement ${s.dh} gives message key ${s.mk}.`;
     if (s.phase === 'aliceNew') return `Alice makes new key pair ${s.alicePub}. Fresh result ${s.dh} starts her new chain.`;
-    if (s.phase === 'aliceSends') return `Alice seals five with message key ${s.mk}, under her new public key ${s.headerKey}.`;
-    return "The thief's copy opens four, not five: Alice's new private key was never copied.";
+    if (s.phase === 'aliceSends') return `Alice encrypts ${s.body} with key ${s.mk} and sends it with public key ${s.sentKey}.`;
+    return `The thief's copy opens ${s.bodyFour}, but not ${s.bodyFive}: Alice's new private key was never copied.`;
   },
   check: {
-    label: 'Send a reply',
-    fields: [{ name: 'text', label: "Bob's reply", value: 'four' }],
+    label: 'Send a reply after five',
+    fields: [{ name: 'text', label: "Bob's reply, up to 40 characters", value: 'four' }],
     run(v) {
       const text = String(v.text ?? '').trim();
       if (!text || text.length > 40) return 'Type a reply of up to 40 characters.';
@@ -846,20 +868,12 @@ interface S6 {
   serverBytes: number;
   serverKem: number;
   serverX: number;
-  ek?: string;
-  xPub?: string;
-  ct?: string;
-  sPub?: string;
   kem?: string;
   ecdh?: string;
-  agree?: boolean;
   joined?: number;
-  first?: string;
-  second?: string;
   handshake?: string;
   known?: string;
   unknown?: number;
-  reachable?: boolean;
   full?: string;
 }
 
@@ -874,16 +888,14 @@ function hybridSteps(): S6[] {
   const clientX = client.share.slice(1184).length;
   const serverKem = server.share.slice(0, 1088).length;
   const serverX = server.share.slice(1088).length;
-  const agree = toHex(done.secret) === toHex(server.secret);
-  // A listener who knows the X25519 half, and guesses the ML-KEM half as zeros, gets a different handshake secret.
   const guess = keySchedule(cat(new Uint8Array(32), server.ecdh), tls.messages).value.handshake;
+  assert(guess !== hs, 'a guessed ML-KEM half gives another handshake secret');
   const base = { clientBytes: client.share.length, clientKem, clientX, serverBytes: server.share.length, serverKem, serverX };
-  const s0: S6 = { ...base, phase: 'browserShare', ek: toHex(client.share.slice(0, 4)), xPub: toHex(client.share.slice(1184, 1188)) };
-  const s1: S6 = { ...s0, phase: 'serverShare', ct: toHex(server.share.slice(0, 4)), sPub: toHex(server.share.slice(1088, 1092)), kem: short(toHex(server.kem)), ecdh: short(toHex(server.ecdh)), full: toHex(server.kem) };
-  const s2: S6 = { ...s1, phase: 'browserOpens', kem: short(toHex(done.kem)), ecdh: short(toHex(done.ecdh)), agree, full: toHex(done.kem) };
-  const s3: S6 = { ...s2, phase: 'join', joined: done.secret.length, first: short(toHex(done.kem)), second: short(toHex(done.ecdh)), handshake: short(hs), full: toHex(done.secret) };
-  const s4: S6 = { ...s3, phase: 'quantum', known: short(toHex(server.ecdh)), unknown: server.kem.length, reachable: guess === hs, full: toHex(server.ecdh) };
-  assert(!s4.reachable, 'the listener cannot reach the handshake secret');
+  const s0: S6 = { ...base, phase: 'browserShare' };
+  const s1: S6 = { ...base, phase: 'serverShare', kem: short(toHex(server.kem)), ecdh: short(toHex(server.ecdh)), full: toHex(server.kem) };
+  const s2: S6 = { ...base, phase: 'browserOpens', kem: short(toHex(done.kem)), ecdh: short(toHex(done.ecdh)), full: toHex(done.kem) };
+  const s3: S6 = { ...base, phase: 'join', kem: s2.kem, ecdh: s2.ecdh, joined: done.secret.length, handshake: short(hs), full: toHex(done.secret) };
+  const s4: S6 = { ...s3, phase: 'quantum', known: short(toHex(server.ecdh)), unknown: server.kem.length, full: toHex(server.ecdh) };
   return [s0, s1, s2, s3, s4];
 }
 const HYBRID = hybridSteps();
@@ -893,90 +905,82 @@ export const togetherHybrid: Scene<S6> = {
   title: 'Two key agreements side by side',
   intro: ['together.hybrid.forward', 'together.hybrid.std', 'together.hybrid.shares', 'together.hybrid.join'],
   notes: ['together.hybrid.either', 'together.hybrid.quantum', 'together.hybrid.half', 'together.hybrid.checked'],
-  view: [480, 412],
+  view: [480, 536],
   trace: () => HYBRID,
   draw(s, i) {
+    const W = (n: number, total: number) => (n * 440) / total;
     const els: El[] = [
-      T('browser-l', 20, 22, 'browser sends', { size: 12 }),
-      T('cb-kem-l', 20, 40, 'ML-KEM', { size: 10 }),
-      T('cb-x-l', 408, 40, 'X25519', { size: 10 }),
-      R('cb-kem', 20, 46, 426.24, 26, 'public'),
-      R('cb-x', 446.24, 46, 11.52, 26, 'public'),
-      T('cb-kem-k', 20, 90, 'ML-KEM key', { size: 11 }),
-      T('clientKem', 110, 90, s.clientKem, { size: 11, k: 'clientKem' }),
-      T('cb-kem-u', 140, 90, 'bytes', { size: 11 }),
-      T('cb-x-k', 20, 108, 'X25519 key', { size: 11 }),
-      T('clientX', 110, 108, s.clientX, { size: 11, k: 'clientX' }),
-      T('cb-x-u', 140, 108, 'bytes', { size: 11 }),
-      T('server-l', 20, 150, 'server answers', { size: 12 }),
-      T('sv-kem-l', 20, 166, 'ML-KEM', { size: 10 }),
-      T('sv-x-l', 408, 166, 'X25519', { size: 10 }),
-      R('sv-kem', 20, 172, 391.68, 26, 'public'),
-      R('sv-x', 411.68, 172, 11.52, 26, 'public'),
-      T('sv-kem-k', 20, 216, 'ML-KEM key', { size: 11 }),
-      T('serverKem', 110, 216, s.serverKem, { size: 11, k: 'serverKem' }),
-      T('sv-kem-u', 140, 216, 'bytes', { size: 11 }),
-      T('sv-x-k', 20, 234, 'X25519 key', { size: 11 }),
-      T('serverX', 110, 234, s.serverX, { size: 11, k: 'serverX' }),
-      T('sv-u', 140, 234, 'bytes', { size: 11 }),
+      T('browser-l', 20, 16, "browser's key share", { size: 12 }),
+      T('cb-kem-l', 20, 28, 'ML-KEM', { size: 11 }),
+      T('cb-x-l', 460, 28, 'X25519', { size: 11, at: 'end' }),
+      R('cb-kem', 20, 32, W(s.clientKem, s.clientBytes), 22, 'public'),
+      R('cb-x', 20 + W(s.clientKem, s.clientBytes), 32, W(s.clientX, s.clientBytes), 22, 'public'),
+      T('cb-kem-k', 20, 72, 'ML-KEM key,', { size: 11 }),
+      T('clientKem', 110, 72, s.clientKem, { size: 11, k: 'clientKem' }),
+      T('cb-kem-u', 150, 72, 'bytes', { size: 11 }),
+      T('cb-x-k', 20, 90, 'X25519 key,', { size: 11 }),
+      T('clientX', 110, 90, s.clientX, { size: 11, k: 'clientX' }),
+      T('cb-x-u', 150, 90, 'bytes', { size: 11 }),
+      T('server-l', 20, 118, 'server answers', { size: 12 }),
+      T('sv-kem-l', 20, 130, 'ML-KEM', { size: 11 }),
+      T('sv-x-l', 460, 130, 'X25519', { size: 11, at: 'end' }),
+      R('sv-kem', 20, 134, W(s.serverKem, s.serverBytes), 22, 'public'),
+      R('sv-x', 20 + W(s.serverKem, s.serverBytes), 134, W(s.serverX, s.serverBytes), 22, 'public'),
+      T('sv-kem-k', 20, 174, 'ML-KEM answer,', { size: 11 }),
+      T('serverKem', 130, 174, s.serverKem, { size: 11, k: 'serverKem' }),
+      T('sv-kem-u', 170, 174, 'bytes', { size: 11 }),
+      T('sv-x-k', 20, 192, 'X25519 key,', { size: 11 }),
+      T('serverX', 130, 192, s.serverX, { size: 11, k: 'serverX' }),
+      T('sv-u', 170, 192, 'bytes', { size: 11 }),
     ];
-    if (i >= 1) {
-      els.push(R('sv-half-kem', 200, 210, 120, 34, 'secret'));
-      els.push(T('sv-half-kem-l', 206, 224, 'ML-KEM half', { size: 10 }));
-      els.push(T('sv-half-kem-v', 206, 238, s.kem ?? '', { size: 12, k: 'kem' }));
-      els.push(R('sv-half-x', 330, 210, 120, 34, 'secret'));
-      els.push(T('sv-half-x-l', 336, 224, 'X25519 half', { size: 10 }));
-      els.push(T('sv-half-x-v', 336, 238, s.ecdh ?? '', { size: 12, k: 'ecdh' }));
-    }
+    // Each half is a plain box with its label and value beside it, so the value text is never inside a coloured box.
+    const halves = (y: number, kem: string, ecdh: string) => [
+      R(`${y}-kem-box`, 20, y, 210, 46),
+      T(`${y}-kem-l`, 28, y + 16, 'ML-KEM half', { size: 11 }),
+      T(`${y}-kem-v`, 28, y + 36, kem, { role: 'secret', size: 14, k: 'kem' }),
+      R(`${y}-x-box`, 250, y, 210, 46),
+      T(`${y}-x-l`, 258, y + 16, 'X25519 half', { size: 11 }),
+      T(`${y}-x-v`, 258, y + 36, ecdh, { role: 'secret', size: 14, k: 'ecdh' }),
+    ];
+    if (i >= 1) els.push(...halves(212, s.kem ?? '', s.ecdh ?? ''));
     if (i >= 2) {
-      els.push(R('cb-half-kem', 200, 84, 120, 34, 'secret'));
-      els.push(T('cb-half-kem-l', 206, 98, 'ML-KEM half', { size: 10 }));
-      els.push(T('cb-half-kem-v', 206, 112, s.kem ?? '', { size: 12, k: 'kem' }));
-      els.push(R('cb-half-x', 330, 84, 120, 34, 'secret'));
-      els.push(T('cb-half-x-l', 336, 98, 'X25519 half', { size: 10 }));
-      els.push(T('cb-half-x-v', 336, 112, s.ecdh ?? '', { size: 12, k: 'ecdh' }));
-      els.push(T('same', 200, 262, 'same on both sides', { role: 'ok', size: 12 }));
+      els.push(...halves(286, s.kem ?? '', s.ecdh ?? ''));
+      els.push(T('same', 20, 348, 'same on both sides', { role: 'ok', size: 12 }));
     }
-    if (i === 3) {
-      els.push(R('joined-box', 20, 280, 300, 30, 'secret'));
-      els.push(T('joined-l', 28, 300, 'joined secret,', { size: 11 }));
-      els.push(T('joined-v', 140, 300, s.joined ?? 0, { size: 11, k: 'joined' }));
-      els.push(T('joined-u', 164, 300, 'bytes', { size: 11 }));
-      els.push(L('to-key', 60, 310, 0, 24));
-      els.push(T('hs-l', 20, 346, 'handshake secret', { size: 11 }));
-      els.push(T('handshake', 20, 364, s.handshake ?? '', { size: 14, k: 'handshake' }));
-      els.push(T('hs-note', 150, 364, 'key schedule, as in scene 2', { size: 11 }));
+    // Full values: under the server halves at steps 1 and 2, under the joined secret at step 3, under the listener half at step 4.
+    const realAt = i <= 2 ? 270 : i === 3 ? 392 : 522;
+    if (s.full !== undefined && i >= 1) LINES(s.full).forEach((line, j) => els.push(T(`real-${j}`, 20, realAt + 12 * j, line, { size: 11, real: true })));
+    if (i >= 3) {
+      els.push(T('joined-l', 20, 380, 'joined secret,', { size: 11 }));
+      els.push(T('joined-v', 124, 380, s.joined ?? 0, { role: 'secret', size: 11, k: 'joined' }));
+      els.push(T('joined-u', 148, 380, 'bytes, ML-KEM half first', { size: 11 }));
+      els.push(T('handshake-l', 20, 434, 'handshake secret', { size: 11 }));
+      els.push(T('handshake', 130, 434, s.handshake ?? '', { role: 'secret', size: 14, k: 'handshake' }));
+      els.push(T('hs-note', 20, 456, "key schedule, from 'One secret, many keys'", { size: 11 }));
     }
-    if (i === 4) {
-      els.push(R('listener', 20, 280, 200, 46, 'attacker'));
-      els.push(T('listener-l', 28, 298, 'listener has', { size: 11 }));
-      els.push(T('known', 28, 316, s.known ?? '', { size: 12, k: 'known' }));
-      els.push(R('unknown-box', 240, 280, 220, 46, 'fail'));
-      els.push(T('unknown-l', 248, 298, 'ML-KEM half', { role: 'fail', size: 11 }));
-      els.push(T('unknown-t', 248, 316, 'unknown,', { role: 'fail', size: 11 }));
-      els.push(T('unknown-v', 318, 316, s.unknown ?? 0, { role: 'fail', size: 11, k: 'unknown' }));
-      els.push(T('unknown-u', 344, 316, 'bytes', { role: 'fail', size: 11 }));
-      els.push(T('out-of-reach', 20, 346, 'handshake secret out of reach', { role: 'fail', size: 11 }));
+    if (i >= 4) {
+      els.push(T('out-of-reach', 250, 434, 'out of reach for the listener', { role: 'attacker', size: 11 }));
+      els.push(R('listener', 20, 470, 210, 40));
+      els.push(T('listener-l', 28, 486, 'listener has', { role: 'attacker', size: 11 }));
+      els.push(T('known', 28, 504, s.known ?? '', { role: 'attacker', size: 12, k: 'known' }));
+      els.push(R('unknown-box', 250, 470, 210, 40));
+      els.push(T('unknown-l', 258, 486, 'ML-KEM half, unknown:', { role: 'attacker', size: 11 }));
+      els.push(T('unknown-v', 258, 504, s.unknown ?? 0, { role: 'attacker', size: 12, k: 'unknown' }));
+      els.push(T('unknown-u', 300, 504, 'bytes', { role: 'attacker', size: 11 }));
     }
-    if (s.full !== undefined) {
-      // One half is 64 hex characters; the joined 64 bytes are 128, so they take two lines.
-      const a = s.full.slice(0, 64);
-      const b = s.full.slice(64);
-      els.push(T('real-a', 20, 392, a, { size: 9, real: true }));
-      if (b) els.push(T('real-b', 20, 404, b, { size: 9, real: true }));
-    }
+    els.push(T('short-note', 200, 16, 'Short values: first 4 bytes, 8 characters.', { size: 11 }));
     return els;
   },
   caption(s) {
     if (s.phase === 'browserShare') return `The browser sends ${s.clientBytes} bytes: a ${s.clientKem}-byte ML-KEM key, then a ${s.clientX}-byte X25519 key.`;
     if (s.phase === 'serverShare') return `The server answers with ${s.serverBytes} bytes and gets two halves, ${s.kem} and ${s.ecdh}.`;
-    if (s.phase === 'browserOpens') return 'The browser opens the server share and gets the same two halves.';
+    if (s.phase === 'browserOpens') return 'The browser opens the server answer and gets the same two halves.';
     if (s.phase === 'join') return `Joined, the halves make ${s.joined} bytes for the key schedule.`;
     return 'A quantum listener could find the X25519 half, but not the ML-KEM half.';
   },
   check: {
-    label: 'Run both',
-    fields: [{ name: 'seed', label: 'Any word', value: 'hello' }],
+    label: 'Run both key agreements with this word',
+    fields: [{ name: 'seed', label: 'Word to seed the test keys', value: 'hello' }],
     run(v) {
       const seed = String(v.seed ?? '').trim().slice(0, 40);
       if (!seed) return 'Type a word first.';

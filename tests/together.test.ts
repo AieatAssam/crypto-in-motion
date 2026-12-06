@@ -477,3 +477,25 @@ test('ratchet: seeded key pairs are real X25519 key pairs (public key checked by
 test('HMAC from kdf.ts is the one the TLS and ratchet code use', () => {
   expect(toHex(hmacSha256([1], [2]))).toBe(createHmac('sha256', Buffer.from([1])).update(Buffer.from([2])).digest('hex'));
 });
+
+// ---------- Added for the together review fixes ----------
+
+test('RFC 8448: a record holds its messages plus 22 bytes of wrapping, so the 657 bytes of messages make the 679-byte record', () => {
+  const inFirst = run.sent.filter((s) => s.recordIndex === 0);
+  expect(inFirst.map((s) => s.name)).toEqual(['EncryptedExtensions', 'Certificate', 'CertificateVerify', 'Finished']);
+  expect(inFirst.reduce((a, s) => a + s.bytes, 0)).toBe(657);
+  expect(recordBytes(0)).toBe(22);
+  expect(recordBytes(657)).toBe(679);
+  expect(run.sent[2].recordBytes).toBe(679);
+});
+
+test('schedule: a different label gives a different result, and only the early, handshake and main secret steps have no label', () => {
+  const hs = fromHex(v.handshake);
+  const context = sha256(cat(run.messages.clientHello, run.messages.serverHello));
+  const browser = expandLabel(hs, 'c hs traffic', context, 32);
+  const server = expandLabel(hs, 's hs traffic', context, 32);
+  expect(toHex(browser)).toBe(v.cHsTraffic);
+  expect(toHex(server)).toBe(v.sHsTraffic);
+  expect(toHex(browser)).not.toBe(toHex(server));
+  expect(run.schedule.nodes.filter((n) => n.label === '').map((n) => n.id)).toEqual(['early', 'handshake', 'master']);
+});
