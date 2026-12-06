@@ -7,6 +7,7 @@ import { clockFace, clockPoint, CX, CY, RIM, txt } from './exchange';
 function row(key: string, y: number, value: string | number | bigint, label: string, role: Role = 'plain', k?: string): El[] {
   return [{ key, tag: 'text', role, x: 110, y, text: value, k, a: { 'font-size': 14, 'text-anchor': 'end', 'font-weight': 700 } }, txt(`${key}-label`, 120, y, label)];
 }
+const count = (n: number | bigint, one: string, many = `${one}s`) => `${n} ${BigInt(n) === 1n ? one : many}`;
 const whole = (v: string, max: bigint) => {
   const n = BigInt(v);
   if (n < 0n || n > max) throw new Error(`use a whole number from 0 to ${max}`);
@@ -43,7 +44,7 @@ export const mathsRemainder: Scene<CountStep> = {
     ];
   },
   caption(s) {
-    return `Counted ${s.counted}. That is ${s.laps} full laps of ${s.hours} and ${s.at} left over.`;
+    return `Counted ${s.counted}. That is ${count(s.laps, 'full lap')} of ${s.hours} and ${s.at} left over.`;
   },
   check: {
     label: 'Divide',
@@ -182,7 +183,8 @@ export const mathsSwap: Scene<SwapStep> = {
   caption(s) {
     const line = s.who === 'browser' ? `Row ${s.lines} of ${s.a}` : `Column ${s.lines} of ${s.b}`;
     const same = s.server === null ? '' : ` Both hold ${s.value}.`;
-    return `${line}: multiply by ${s.sent}. On a clock of ${s.p} the ${s.who} has ${s.value}.` + same;
+    const tiles = s.who === 'browser' ? s.b : s.a;
+    return `${line}: its ${tiles} tiles of ${s.g} multiply to ${s.sent}` + ` on a clock of ${s.p}.` + ` Multiplying by ${s.sent}, the ${s.who} now has ${s.value}.` + same;
   },
   check: {
     label: 'Multiply both ways',
@@ -208,7 +210,7 @@ interface EuclidStep {
   over: bigint;
 }
 
-const lotsOf = (s: EuclidStep) => `${s.lots} ${s.lots === 1n ? 'lot' : 'lots'} of ${s.small}`;
+const lotsOf = (s: EuclidStep) => `${count(s.lots, 'lot')} of ${s.small}`;
 
 // The numbers the RSA scenes use: primes 7 and 11, public number 7.
 const RSA = keygen(7n, 11n, 7n);
@@ -249,7 +251,7 @@ export const mathsEuclid: Scene<EuclidStep> = {
       if (!a || !b) return 'Use two numbers above 0.';
       const steps = euclid(a, b);
       const answer = steps.at(-1)!.small;
-      return `${steps.length} divisions. The largest number dividing both is ${answer}.` + (answer === 1n ? ' They share no factor.' : '');
+      return `${steps.length} divisions. The largest number dividing both is ${answer}.` + (answer === 1n ? ' They share no factor other than 1.' : '');
     },
   },
 };
@@ -287,7 +289,7 @@ export const mathsUndo: Scene<UndoStep> = {
     });
     return [
       txt('h-loops', cols[0], 30, `lots of ${s.loop}`, 'plain', undefined, 700),
-      txt('h-total', cols[1], 30, 'and 1 more', 'plain', undefined, 700),
+      txt('h-total', cols[1], 30, 'plus 1 makes', 'plain', undefined, 700),
       txt('h-over', cols[2], 30, `over, in lots of ${s.e}`, 'plain', undefined, 700),
       ...table,
       ...(s.d === null ? [] : row('d', 206, s.d, `private number, since ${s.e} times ${s.d} is ${s.total}`, 'secret', 'd')),
@@ -295,7 +297,7 @@ export const mathsUndo: Scene<UndoStep> = {
   },
   caption(s) {
     const tail = s.d === null ? ` Split into lots of ${s.e}, ${s.over} are left over.` : ` That is ${s.e} times ${s.d}, nothing over.`;
-    return `${s.loops} lots of ${s.loop} and 1 more makes ${s.total}.` + tail;
+    return `${count(s.loops, 'lot')} of ${s.loop} and 1 more makes ${s.total}.` + tail;
   },
   check: {
     label: 'Find the partner',
@@ -419,8 +421,9 @@ export const mathsDoubling: Scene<DoubleStep> = {
     ];
   },
   caption(s) {
-    if (s.settings > DRAWN) return `${s.switches} switches: the number of settings is ${s.digits} digits long.`;
-    return `${s.switches} switches: ${s.settings} settings. The fainter half is new, with the last switch on.`;
+    const switches = count(s.switches, 'switch', 'switches');
+    if (s.settings > DRAWN) return `${switches}: the number of settings is ${s.digits} digits long.`;
+    return `${switches}: ${s.settings} settings. The fainter half is new, with the last switch on.`;
   },
   check: {
     label: 'Count the settings',

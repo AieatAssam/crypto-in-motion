@@ -1285,22 +1285,22 @@
   pointer: tests/maths.test.ts
 
 - id: maths.remainder.clock
-  text: A clock shows the same thing. Count round a clock with 7 hours, numbered from 0. Each time the hand passes the top it has done one full lap, and where it stops is the remainder. Counting to 17 takes 2 laps and stops on 3.
+  text: A clock shows the same thing. Count round a clock with 7 hours, numbered from 0. Each time the hand reaches the top it has done one full lap, and where it stops is the remainder. Counting to 17 takes 2 laps and stops on 3.
   evidence: test
   pointer: tests/maths.test.ts
 
 - id: maths.remainder.used
-  text: The key agreement and RSA scenes do all their multiplying on a clock like this one, only far larger. After each multiplication they keep the remainder and drop the laps.
+  text: The key agreement and RSA scenes do their agreeing, locking and opening multiplications on a clock like this one, only far larger. After each multiplication they keep the remainder and drop the laps.
   evidence: test
   pointer: tests/maths.test.ts
 
 - id: maths.powers.idea
-  text: A power is one number multiplied by itself again and again. On a clock, take the remainder after every multiplication. The numbers then never grow past the size of the clock, however many times you multiply.
+  text: A power is one number multiplied by itself again and again. On a clock, take the remainder after every multiplication. The number you keep is then always smaller than the number of hours, however many times you multiply.
   evidence: test
   pointer: tests/maths.test.ts
 
 - id: maths.powers.loop
-  text: The hand does not go round in order. It jumps. But on a clock with a prime number of hours it always comes back to 1, as long as the number you multiply by is not a multiple of the hours. The count of multiplications that takes always divides one less than the number of hours. On this clock of 7 it is 6. This is called Fermat's little theorem.
+  text: The hand does not go round in order. It jumps. But on a clock with a prime number of hours it always comes back to 1, as long as the number you multiply by is not a multiple of the hours. Fermat's little theorem says the hand is back on 1 after one less than the number of hours. It can get there sooner, and then the count divides that number. Multiplying by 3 on this clock of 7 takes the full 6.
   evidence: test
   pointer: tests/maths.test.ts
 
@@ -1315,7 +1315,7 @@
   pointer: tests/maths.test.ts
 
 - id: maths.swap.sides
-  text: This is why key agreement works. The server multiplied one row in private and sent only the result. The browser did the same with one column. Each side then multiplies by the number it received, its own secret number of times. Both have multiplied the same twelve twos, so both hold the same number.
+  text: This is why key agreement works. The server's secret is 4, the length of a row. It multiplied one row in private and sent only the result. The browser's secret is 3, the length of a column, and it did the same with one column. Each side then multiplies by the number it received, its own secret number of times. Both have multiplied the same twelve twos, so both hold the same number.
   evidence: test
   pointer: tests/maths.test.ts
 
@@ -1330,7 +1330,7 @@
   pointer: tests/maths.test.ts
 
 - id: maths.euclid.one
-  text: When the answer is 1, the two numbers share no factor. RSA needs this of its public number and the remaining count. Here they are 7 and 60, the numbers from the RSA scenes.
+  text: When the answer is 1, the two numbers share no factor other than 1. RSA needs this of its public number and the remaining count. Here they are 7 and 60, the numbers from the RSA scenes.
   evidence: test
   pointer: tests/maths.test.ts
 
@@ -1345,7 +1345,7 @@
   pointer: tests/maths.test.ts
 
 - id: maths.undo.find
-  text: RSA wants a public number and a private number that multiply to some lots of 60 and exactly 1 more. Locking and then opening is a walk of that many multiplications by the message. The lots of 60 change nothing and the 1 more is the message itself. With the public number 7, try 61, then 121, then 181, until one splits into sevens with nothing over.
+  text: RSA wants a public number and a private number that multiply to some lots of 60 and exactly 1 more. Locking and then opening comes to the same as a walk of that many multiplications by the message, as the rows and columns showed. The first multiplication lands on the message, and each lot of 60 after it brings the hand back there. With the public number 7, try 61, then 121, then 181, until one splits into sevens with nothing over.
   evidence: test
   pointer: tests/maths.test.ts
 
@@ -1360,7 +1360,7 @@
   pointer: tests/maths.test.ts
 
 - id: maths.xor.twice
-  text: Flipping a switch twice puts it back, so going along the locked row with the same key returns the message. If every key switch was picked by a fair coin, each locked switch is equally likely to be 0 or 1 whatever the message was. The locked row alone then tells a listener nothing.
+  text: Flipping a switch twice puts it back, so going along the locked row with the same key returns the message. If every key switch was picked by a fair coin and the key is used for this one message only, each locked switch is equally likely to be 0 or 1 whatever the message was. The locked row alone then tells a listener nothing. The key in this picture is the letter k, not coin flips, so that its switches can be checked.
   evidence: test
   pointer: tests/maths.test.ts
 
@@ -1390,7 +1390,7 @@
   pointer: tests/maths.test.ts
 
 - id: maths.noise.round
-  text: A nudge then moves the mark. To read it, ask which is nearer, the top or half way round. A nudge of up to 831 either way, a little under a quarter of the ring, is always read correctly. A bigger one can be read as the wrong switch, as the last switch here shows.
+  text: A nudge then moves the mark, either way round. A nudge backwards past the top carries on down from 3328. To read it, ask which is nearer, the top or half way round. A nudge of up to 831 either way, a little under a quarter of the ring, is always read correctly. A bigger one can be read as the wrong switch, as the last switch here shows.
   evidence: test
   pointer: tests/maths.test.ts
 

@@ -36,6 +36,7 @@ test('maths.remainder.used, maths.powers.used: key agreement and RSA are walks t
 test('maths.powers: the numbers stay on the clock and the walk on 7 returns to 1 after 6', () => {
   const steps = mathsPowers.trace();
   expect(steps.map((s) => s.at)).toEqual([3n, 2n, 6n, 4n, 5n, 1n]);
+  for (const s of steps) expect(s.at < s.hours).toBe(true);
   for (const s of steps) expect(s.at).toBe(modpow(s.base, BigInt(s.times), s.hours));
 });
 
@@ -86,8 +87,8 @@ test('maths.euclid.one: the scene splits 60 and 7, which share no factor, and a 
 test('maths.euclid.used: the slowest 617-digit pair takes fewer than three thousand divisions', () => {
   // Neighbouring Fibonacci numbers are the slowest case (Lame, 1844): every lot is a single one.
   let [a, b] = [1n, 1n];
-  while (a.toString().length < 617) [a, b] = [b, a + b];
-  expect(a.toString().length).toBe(617);
+  while ((a + b).toString().length <= 617) [a, b] = [b, a + b];
+  expect([a, b].map((n) => n.toString().length)).toEqual([617, 617]);
   const steps = euclid(b, a);
   expect(steps.slice(0, -1).every((s) => s.lots === 1n)).toBe(true);
   expect(steps.length).toBeLessThan(3000);
@@ -118,6 +119,10 @@ test('maths.xor: flip where the key is 1, and flipping twice gives the message b
   expect(steps.at(-1)!.opened).toEqual(message);
   // A fair key switch makes the locked switch 0 once and 1 once, whatever the message switch.
   for (const m of [0, 1]) expect([m ^ 0, m ^ 1].sort()).toEqual([0, 1]);
+  // Over all 256 keys, each locked switch of the scene's letter is 1 exactly half the time.
+  const ones = Array(8).fill(0);
+  for (let k = 0; k < 256; k++) bitsOf(65 ^ k).forEach((bit, i) => (ones[i] += bit));
+  expect(ones).toEqual(Array(8).fill(128));
 });
 
 test('maths.xor.used: ChaCha20 and counter mode flip a row made from the key into the message', () => {
