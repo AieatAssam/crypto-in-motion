@@ -153,6 +153,10 @@ svg text {
   stroke-width: var(--stroke);
   stroke-dasharray: 8 3;
 }
+text.plain {
+  fill: var(--ink);
+  stroke: none;
+}
 text.secret {
   fill: var(--c-secret);
 }
