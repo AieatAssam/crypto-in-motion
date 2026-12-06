@@ -847,7 +847,7 @@
   pointer: https://www.nist.gov/news-events/news/2025/03/nist-selects-hqc-fifth-algorithm-post-quantum-encryption
 
 - id: pqfamilies.measured
-  text: Each bar is a size in bytes, measured by this site's benchmark script. The ML-KEM key and ciphertext come from the code behind this page. The Falcon, ML-DSA and SLH-DSA keys and signatures come from an established library, @noble/post-quantum, and this page's code also checks each Falcon signature. The curve keys and signature come from the crypto module built into Node.js.
+  text: Each bar is a size in bytes, measured by this site's benchmark script. The ML-KEM key and ciphertext come from the code behind this page. The Falcon, ML-DSA and SLH-DSA keys and signatures come from an established library, @noble/post-quantum, and this page's code also checks each Falcon signature. The ML-DSA and SLH-DSA bars are the smallest size of each, ML-DSA-44 and SLH-DSA-SHA2-128s, so they are not the sizes shown in the scenes above. The curve keys and signature come from the crypto module built into Node.js.
   evidence: measurement
   pointer: scripts/bench/pqothers.ts
 
@@ -995,7 +995,7 @@
   pointer: https://doi.org/10.6028/NIST.FIPS.204
 
 - id: mldsa.sign.idea
-  text: To sign, the signer picks a secret mask, a pair of numbers, and commits to it. The commitment is the public grid (a table of public numbers) times the mask, rounded to one of six parts of the clock. The challenge is drawn from a fingerprint of the message and the commitment. The answer is the mask plus the challenge times the secret. A second list of small secret numbers is added into the public totals.
+  text: To sign, the signer picks a secret mask, a pair of numbers, and commits to it. The commitment is the public grid (a table of public numbers) times the mask, rounded to one of six parts of the clock. The challenge is drawn from a fingerprint of the message and the commitment. The answer is the mask plus the challenge times the secret. The public key holds totals, the public grid times the secret plus a second list of small secret numbers.
   evidence: test
   pointer: tests/mldsa.test.ts
 
@@ -1215,7 +1215,7 @@
   pointer: tests/together.test.ts
 
 - id: together.reply.dh
-  text: Each reply carries a new X25519 public key. The receiver does a key agreement with it to start its receiving chain, then makes a new key pair of its own and does a second agreement to start its sending chain.
+  text: Each reply carries a new X25519 public key. The receiver does a key agreement with it and mixes the result into a root key (a shared value both sides keep updating) to start its receiving chain. It then makes a new key pair of its own and does a second agreement the same way to start its sending chain.
   evidence: test
   pointer: tests/together.test.ts
 
