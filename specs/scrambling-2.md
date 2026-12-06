@@ -69,7 +69,7 @@ const ops: ChaChaOp[] = [];
 const ks = chachaBlock(CHACHA_KEY, 1, CHACHA_NONCE, (o) => ops.push(o));
 ```
 
-Assert `ops.length === 977` and that the last state, written as little-endian bytes, equals `ks`; throw otherwise. Pick the ops at positions `[0, 1..12, 48, 960, 976]` (15 steps). Each step:
+Assert `ops.length === 977` and that the last state, written as little-endian bytes, equals `ks`; throw otherwise. Pick the ops at positions `[0, 1..12, 48, 960, 976]` (16 steps). Each step:
 
 | Field | Type | Source |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ Position 12's four words equal `quarterRound` on the starting words 0, 4, 8, 12 
 
 **Draw.**
 
-- Word map, top. 16 `rect`s, key `word-{w}`, at `x = 20 + 108 * (w % 4)`, `y = 30 + 26 * floor(w / 4)`, `width 100`, `height 22`. Role: before it is in `touched`, words 0-3 and 12-15 are `public` (fixed numbers, counter and nonce are sent or known), 4-11 are `secret` (key). Once touched, `secret`. Beside each, a `text` key `word-{w}-hex`, `real: true`, the word as 8 hex digits, `font-size 12`, inside the rect.
+- Word map, top. 16 `rect`s, key `word-{w}`, at `x = 20 + 108 * (w % 4)`, `y = 30 + 26 * floor(w / 4)`, `width 100`, `height 22`. Role: before it is in `touched`, words 0-3 and 12-15 are `public` (fixed numbers, counter and nonce are sent or known), 4-11 are `secret` (key). Once touched, `secret`. Inside each, a `text` key `word-{w}-hex` at `(rectX + 8, rectY + 16)`, `real: true`, the word as 8 hex digits, `font-size 12`.
 - Frame: 4 `rect`s key `frame-{j}`, role `plain`, around words 0, 4, 8, 12 (the four in play), 2 px larger than the word rect, `fill: none`.
 - Switch rows: for drawn row `r` in 0..3 (words 0, 4, 8, 12), 32 `rect`s at `x = 60 + 12 * p`, `y = 170 + 40 * r`, `width 10`, `height 10`, where `p = 0` is the highest switch. Switch is on when `(rows[r] >>> (31 - p)) & 1`. Key: `sw-{r}-{(p + spin[r]) % 32}` so that a rotation slides the same squares left and the ones falling off the left come back on the right. Role: on switches take the word's role from the word map; off switches `plain`. On switches carry `n: 'onRow{r}'`, with trace fields `onRow0..onRow3` (count of on switches per drawn row); add those four fields to the trace.
 - Row labels: `text` key `row-{r}-label` at `x = 20`, `y = 179 + 40 * r`, text `Word ${[0,4,8,12][r]}`, `font-size 12`.
@@ -144,7 +144,7 @@ Position 12's four words equal `quarterRound` on the starting words 0, 4, 8, 12 
   pointer: tests/modes.test.ts
 
 - id: chacha.aes-timing
-  text: The standard for ChaCha20 notes that many AES programs are open to timing attacks, where the time taken by table lookups leaks information about the key.
+  text: The standard for ChaCha20 notes that many AES programs are open to timing attacks that work through the computer's memory cache.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8439#section-1
 
@@ -278,7 +278,7 @@ In steps 6 and 7 rows A, B and C change meaning; take each row's label and role 
 
 Values: keystream 1 `57127d4034b1bebfaef466b9c7726fc6` (72 switches on), keystream 2 `973f2ef34879e2027f1734303ff21f89` (68 on). `c1 = 1a77183414dcdb9fcf8046d7a81d01e6f5460e87201cc26d1373145d569e73a7`. `c2 = 1560142e5391cad7cbd40bd6a91716e6e3500e87201cc26d1373145d569e73a7`. `both = 0f170c1a474d114804544d01010a170016160000000000000000000000000000`: 15 zero bytes, at byte 16 and bytes 19 to 32.
 
-**Draw.** Each row is 32 byte columns of 8 switches: `rect` key `{row}-{byte}-{switch}` at `x = 60 + 11 * byte`, `y = rowY + 9 * (switch - 1)`, `width 8`, `height 8`, `rowY` = 40, 150, 260, 370 for A, B, C, D. Draw only the first `known{Row}` bytes. On switches take the row role, off switches `plain`. Under rows holding text (message 1, the guess, the recovered message), a `text` key `{row}-char-{byte}` at `(60 + 11 * byte, rowY + 86)`, `font-size 10`, the character (space drawn as nothing). Row label `text` key `{row}-label` at `(20, rowY - 8)`; labels and roles:
+**Draw.** Each row is 32 byte columns of 8 switches: `rect` key `{row}-{byte}-{sw}` (sw 1 to 8) at `x = 60 + 11 * byte`, `y = rowY + 9 * (sw - 1)`, `width 8`, `height 8`, `rowY` = 40, 150, 260, 370 for A, B, C, D. Draw only the first `known{Row}` bytes. On switches take the row role, off switches `plain`. Under rows holding text (message 1, the guess, the recovered message), a `text` key `{row}-char-{byte}` at `(60 + 11 * byte, rowY + 86)`, `font-size 10`, the character (space drawn as nothing). Row label `text` key `{row}-label` at `(20, rowY - 8)`; labels and roles:
 
 | content | label | role |
 | --- | --- | --- |
@@ -288,9 +288,9 @@ Values: keystream 1 `57127d4034b1bebfaef466b9c7726fc6` (72 switches on), keystre
 | `c2` | `Sent 2, same counters` | `public` |
 | `both` | `Sent 1 flipped by sent 2` | `attacker` |
 | guess of message 2 | `A guess at message 2` | `attacker` |
-| recovered | `Message 1, read without the key` | `attacker` |
+| recovered | `Message 1, no key used` | `attacker` |
 
-Byte numbers along the left: `text` key `{row}-start` at `(20, rowY + 40)`, text `1`, and `{row}-mid` at `(236, rowY - 8)` text `17`, `font-size 10`, only when the row has 32 bytes. Count lines: `text` key `zeros` at `(300, 470)` text `zeros`, `k: 'zeros'`, label `zeros-label` at `(330, 470)` "bytes all off", shown on `cancel` and `guess`. All-off byte columns in row A on those steps: a `rect` key `zero-{byte}` at `(60 + 11 * byte, 112)` `width 8 height 4` role `attacker`, `n: 'zeros'`.
+Byte numbers along the left: `text` key `{row}-start` at `(20, rowY + 40)`, text `1`, and `{row}-mid` at `(236, rowY + 80)` text `17` (below the row, clear of the label), `font-size 10`, only when the row has 32 bytes. Count lines: `text` key `zeros` at `(300, 470)` text `zeros`, `k: 'zeros'`, label `zeros-label` at `(330, 470)` "bytes all off", shown on `cancel` and `guess`. All-off byte columns in row A on those steps: a `rect` key `zero-{byte}` at `(60 + 11 * byte, 112)` `width 8 height 4` role `attacker`, `n: 'zeros'`.
 
 Rows A and C hold up to 256 switch rects each; that is fine (the AES scenes draw similar counts).
 
@@ -303,7 +303,7 @@ Rows A and C hold up to 256 switch rects each; that is fine (the AES scenes draw
 - cancel: `The listener flips the two sent messages together. ${zeros} of 32 bytes are all off.` gives "The listener flips the two sent messages together. 15 of 32 bytes are all off."
 - guess: `A guess at message 2 reveals message 1: ${recovered}` gives "A guess at message 2 reveals message 1: Meet me at noon by the old mill."
 
-**Check it yourself.** Label `Send both messages`. Fields `a` "Counter for message 1" default `1`, `b` "Counter for message 2" default `1`. Whole numbers 0 to 4294967294 (`/^\d{1,10}$/`), else `Use whole numbers from 0 to 4294967294.` Compute `c1 = ctr(AES_KEY, counterBlock(a), text(M1))`, `c2 = ctr(AES_KEY, counterBlock(b), text(M2))`, `target = xorBytes(text(M1), text(M2))`, `m` = bytes where `xorBytes(c1, c2)` equals `target`. If `a === b`: `Same counter: the sent messages flipped together equal the messages flipped together in all 32 bytes.` Else: `Different counters: the sent messages flipped together match the messages flipped together in ${m} of 32 bytes.` With counters 1 and 3 this gives 0 of 32 (also 0 for 2, 5 and 1000000).
+**Check it yourself.** Label `Send both messages`. Fields `a` "Counter for message 1" default `1`, `b` "Counter for message 2" default `1`. Whole numbers 0 to 4294967294 (`/^\d{1,10}$/`), else `Use whole numbers from 0 to 4294967294.` Compute `c1 = ctr(AES_KEY, counterBlock(a), text(M1))`, `c2 = ctr(AES_KEY, counterBlock(b), text(M2))`, `target = xorBytes(text(M1), text(M2))`, `m` = bytes where `xorBytes(c1, c2)` equals `target`. Each message uses its counter and the next one, so counters one apart reuse a scrambled counter one block out of line. If `a === b`: `Same counters: the sent messages flipped together equal the messages flipped together in ${m} of 32 bytes.` (defaults give 32). Else if the two differ by 1: `Counter ${Math.max(a, b)} is used by both messages, one block apart. That block is exposed.` Else: `Different counters: the sent messages flipped together match the messages flipped together in ${m} of 32 bytes.` With counters 1 and 3 this gives 0 of 32 (also 0 for 1 and 5, and 1 and 1000000). Every literal is under 16 words; split at the full stop if a template grows.
 
 **Claims.** `intro: ['modes.ctr.how', 'modes.ctr.chacha', 'modes.ctr.reuse', 'modes.ctr.reveal']`, `notes: ['modes.ctr.picture', 'modes.ctr.tls']`.
 
@@ -314,7 +314,7 @@ Rows A and C hold up to 256 switch rects each; that is fine (the AES scenes draw
   pointer: tests/modes.test.ts
 
 - id: modes.ctr.chacha
-  text: ChaCha20 is used the same way. Each 64-byte block of its keystream comes from the same key and nonce with the counter one higher, and is flipped into the message.
+  text: ChaCha20 is used the same way. Each 64-byte block of its keystream comes from the same key and nonce with a higher block counter, and is flipped into the message.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8439#section-2.4
 
@@ -410,9 +410,9 @@ Values from this run: `r = 0x0455e9a4057ab6080f47b42c052bac7b`, `s = 0xff53d53e7
 - tamper-block, later: `Block ${blockNo}: the total keeps differing from the honest run.`
 - tamper-tag: `The tag differs from the one sent in ${differ} of 128 switches. Refused, nothing unscrambled.` gives "The tag differs from the one sent in 63 of 128 switches. Refused, nothing unscrambled."
 
-**Check it yourself.** Label `Change one switch`. Fields `byte` "Byte (1 to 114, 0 for none)" default `40`, `switch` "Switch (1 to 8)" default `1`. Byte must be a whole number 0 to 114 and switch 1 to 8, else `Use a byte from 0 to 114 and a switch from 1 to 8.` If byte is 0: `No switch flipped. The tag matches and the message opens.` Else `bad = flipSwitch(ct, byte - 1, 8 - switch)`, `t = poly1305(pk, macData(AEAD_AAD, bad))`, `opened = chachaPolyOpen(AEAD_KEY, AEAD_NONCE, bad, tag, AEAD_AAD)`; return `Switch ${switch} of byte ${byte} flipped: ${switchesDiffer(t, tag)} of 128 tag switches differ. ${opened ? 'The message opens.' : 'Refused, nothing unscrambled.'}` Defaults give "Switch 1 of byte 40 flipped: 63 of 128 tag switches differ. Refused, nothing unscrambled." Byte 1 switch 1 gives 69; byte 41 switch 3 gives 68; byte 114 switch 8 gives 66.
+**Check it yourself.** Label `Change one switch`. Fields `byte` "Byte (1 to 114, 0 for none)" default `40`, `sw` "Switch (1 to 8)" default `1` (do not name a variable `switch`; it is a reserved word). Byte must be a whole number 0 to 114 and sw 1 to 8, else `Use a byte from 0 to 114 and a switch from 1 to 8.` If byte is 0: `No switch flipped. The tag matches and the message opens.` Else `bad = flipSwitch(ct, byte - 1, 8 - sw)`, `t = poly1305(pk, macData(AEAD_AAD, bad))`, `opened = chachaPolyOpen(AEAD_KEY, AEAD_NONCE, bad, tag, AEAD_AAD)`; return `Switch ${sw} of byte ${byte} flipped: ${switchesDiffer(t, tag)} of 128 tag switches differ. ${opened ? 'The message opens.' : 'Refused, nothing unscrambled.'}` Defaults give "Switch 1 of byte 40 flipped: 63 of 128 tag switches differ. Refused, nothing unscrambled." Byte 1 switch 1 gives 69; byte 41 switch 3 gives 68; byte 114 switch 8 gives 66.
 
-**Claims.** `intro: ['modes.tag.change', 'modes.tag.tls', 'modes.tag.poly', 'modes.tag.key', 'modes.tag.tamper']`, `notes: ['modes.tag.ghash', 'modes.tag.drop']`.
+**Claims.** `intro: ['modes.tag.change', 'modes.tag.tls', 'modes.tag.both', 'modes.tag.poly', 'modes.tag.key', 'modes.tag.tamper']`, `notes: ['modes.tag.ghash', 'modes.tag.drop']`.
 
 ```yaml
 - id: modes.tag.change
@@ -421,9 +421,14 @@ Values from this run: `r = 0x0455e9a4057ab6080f47b42c052bac7b`, `s = 0xff53d53e7
   pointer: tests/modes.test.ts
 
 - id: modes.tag.tls
-  text: TLS 1.3 requires every implementation to support AES-GCM and recommends ChaCha20-Poly1305. Each scrambles in counter mode and adds a tag, a check value computed from what is sent.
+  text: TLS 1.3 requires every implementation to support AES-GCM and recommends ChaCha20-Poly1305.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-9.1
+
+- id: modes.tag.both
+  text: Both scramble in counter mode and add a tag, a 16-byte check value computed from what is sent. AES-GCM counts from the nonce followed by 2.
+  evidence: test
+  pointer: tests/modes.test.ts
 
 - id: modes.tag.poly
   text: This scene shows Poly1305, the tag of ChaCha20-Poly1305. It reads 16 bytes at a time. For each block it adds the block to a running total, multiplies by a secret number r, and wraps round a clock of 2 to the power 130 minus 5 positions. A second secret number is added at the end, and 16 bytes of the result are the tag.
@@ -455,13 +460,44 @@ Tests: `ctr.malleable` (modes.tag.change), `poly.vector` and `poly.clock` (modes
 
 ---
 
+## Claim to evidence
+
+Test names are the strings in `tests/modes.test.ts`, up to the colon.
+
+| Claim | Evidence |
+| --- | --- |
+| `chacha.state` | `chacha.size` |
+| `chacha.quarter` | `chacha.quarter`, `chacha.ops` |
+| `chacha.rounds` | `chacha.ops`, `chacha.block` |
+| `chacha.picture` | `chacha.first-quarter`, `chacha.ops` |
+| `chacha.aes-timing` | RFC 8439 section 1 |
+| `chacha.no-table` | RFC 8439 section 4 |
+| `modes.ecb.same` | `ecb.same` |
+| `modes.ecb.picture` | `ecb.picture` |
+| `modes.ecb.drawn` | `ecb.picture` |
+| `modes.ctr.how` | `ctr.counter`, `ctr.openssl` |
+| `modes.ctr.chacha` | RFC 8439 section 2.4 (and `chacha.encrypt`) |
+| `modes.ctr.reuse` | `ctr.reuse`, `ctr.reuse control` |
+| `modes.ctr.reveal` | `ctr.reuse` |
+| `modes.ctr.picture` | `ecb.picture` |
+| `modes.ctr.tls` | RFC 8446 section 5.3 |
+| `modes.tag.change` | `ctr.malleable` |
+| `modes.tag.tls` | RFC 8446 section 9.1 |
+| `modes.tag.both` | `gcm.vector` (GCM ciphertext equals AES counter mode from nonce and 2), `aead.vector` |
+| `modes.tag.poly` | `poly.vector`, `poly.clock` |
+| `modes.tag.key` | `aead.vector`, `aead.openssl` |
+| `modes.tag.tamper` | `aead.tamper` |
+| `modes.tag.ghash` | `gcm.vector`, `gcm.openssl`, `gcm failure cases` |
+| `modes.tag.drop` | RFC 8446 section 5.2 |
+
 ## Citations checked
 
 All fetched on 2026-12-06 and read for the sentence they support:
 
-- RFC 8439 section 1: many AES implementations are open to cache-collision timing attacks.
+- RFC 8439 section 1 (text version grepped): "many AES implementations are vulnerable to cache-collision timing attacks". It does not mention tables, so the claim does not either.
 - RFC 8439 section 4: ChaCha20 uses only additions, XORs and fixed rolls; offsets and operation counts do not depend on the key.
-- RFC 8439 section 2.4: the keystream for successive blocks uses the counter increased by one, XORed with the plaintext.
+- RFC 8439 section 2.4 (text version grepped): the block function is called "with the same key and nonce, and with successively increasing block counter parameters", and the keystream is XORed with the plaintext.
+- RFC 8446 section 5.3 (text version grepped): the sequence number "is incremented by one after reading or writing each record".
 - RFC 8446 section 9.1: MUST implement TLS_AES_128_GCM_SHA256, SHOULD implement TLS_AES_256_GCM_SHA384 and TLS_CHACHA20_POLY1305_SHA256. (Appendix B.4 also lists two AES-CCM suites; the claim does not say "only".)
 - RFC 8446 section 5.3: per-record nonce is the 64-bit sequence number XORed with the write IV; a sequence number that would wrap forces a rekey or termination.
 - RFC 8446 section 5.2: if decryption fails, the receiver MUST terminate the connection with `bad_record_mac`.
