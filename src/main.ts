@@ -81,8 +81,8 @@ const step = (by: number) => flat[at + by] && (location.hash = flat[at + by].sce
 window.addEventListener('hashchange', show);
 show();
 
-// Left and right arrow keys, and a sideways swipe, move between scenes. Sliders and form fields keep their own keys and drags.
-const busy = (t: EventTarget | null) => t instanceof Element && !!t.closest('input, button, form');
+// Left and right arrow keys, and a sideways swipe, move between scenes. Sliders and form fields keep their own keys and drags. So does the row of tabs, which scrolls sideways.
+const busy = (t: EventTarget | null) => t instanceof Element && !!t.closest('input, button, form, nav');
 window.addEventListener('keydown', (e) => !busy(e.target) && (e.key === 'ArrowRight' ? step(1) : e.key === 'ArrowLeft' && step(-1)));
 let from: Touch | null = null;
 window.addEventListener('touchstart', (e) => (from = busy(e.target) ? null : e.touches[0]), { passive: true });

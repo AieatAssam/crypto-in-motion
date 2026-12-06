@@ -35,3 +35,18 @@ test('page loads, every scene steps and every live check runs', async ({ page })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(problems).toEqual([]);
 });
+
+// A sideways drag on the row of tabs scrolls the tabs. It must not also change the scene, which would snap the row back.
+test('swiping the row of tabs does not change the scene', async ({ page }) => {
+  await page.goto('./');
+  const swipe = (sel: string) =>
+    page.locator(sel).evaluate((el) => {
+      const touch = (x: number) => new Touch({ identifier: 1, target: el, clientX: x, clientY: 10 });
+      el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [touch(300)] }));
+      el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [touch(100)] }));
+    });
+  await swipe('nav a >> nth=0');
+  expect(new URL(page.url()).hash).toBe('');
+  await swipe('h1');
+  expect(new URL(page.url()).hash).not.toBe('');
+});
