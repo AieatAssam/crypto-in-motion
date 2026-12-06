@@ -416,7 +416,7 @@
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.sha3.capacity
-  text: Someone who sees the 256 output switches has not seen the other 1344, so they cannot restart the sponge from where it stopped.
+  text: In our test, an outsider who had only the 256 output switches could not restart the sponge from where it stopped, while someone holding the full state could.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.sha3.layout
@@ -428,7 +428,7 @@
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.collide.why
-  text: A match can come from any pair of tries, not only from the newest one, and the number of pairs grows much faster than the number of tries. That is why a match comes long before every value has been tried.
+  text: A match can come from any pair of tries, not only from the newest one. In our test, adding 8 kept switches made the tries about 10 to 25 times as many, not 256 times, so a match comes long before every value has been tried.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.collide.growth
@@ -448,7 +448,7 @@
   evidence: citation
   pointer: https://eprint.iacr.org/2017/190
 - id: fp.extend.naive
-  text: A tempting way to prove a message came from someone holding a key is to publish the SHA-256 fingerprint of the key followed by the message. This does not work.
+  text: A tempting way to prove a message came from someone holding a key is to publish the SHA-256 fingerprint of the key followed by the message. This does not work. This scene runs real SHA-256 at full size.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.extend.how
@@ -460,7 +460,7 @@
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.hmac.nest
-  text: HMAC fingerprints the message twice. First comes the key mixed with one fixed pattern, followed by the message. Then comes the key mixed with a second pattern, followed by that first fingerprint.
+  text: HMAC fingerprints the message twice. First comes the key mixed with one fixed pattern, followed by the message. Then comes the key mixed with a second pattern, followed by that first fingerprint. This scene runs real SHA-256 at full size.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.hmac.stops
@@ -476,7 +476,7 @@
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc2104
 - id: fp.pw.salt
-  text: A site can store a value computed from each password instead of the password, and still check a login. A salt is a random value stored beside it. With different salts the same password gives unrelated stored values, so one guess cannot be checked against everyone at once.
+  text: A site can store a value computed from each password instead of the password, and still check a login. A salt is a random value stored beside it. With different salts the same password gives unrelated stored values, so one guess cannot be checked against everyone at once. The salt on this page is fixed, so the picture replays the same way each time.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.pw.slow

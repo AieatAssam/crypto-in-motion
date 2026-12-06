@@ -98,8 +98,8 @@ Draw:
 - Fingerprint A: grid 16 by 16, cell 9, at (16, 150), ending at (160, 294). Role `public`, n `outOnA`. Label "fingerprint A" at (16, 142).
 - Fingerprint B: the same at (172, 150), n `outOnB`. Label "fingerprint B" at (172, 142).
 - Differ: grid 16 by 16, cell 9, at (328, 150), ending at 472. Role `plain`, n `differ`. Label "switches that differ" at (328, 142), and text `differ` (k `differ`) at (328, 314).
-- Step 5: at (16, 314), text "same input, same fingerprint" plus a role `ok` marker. Bind k to `again` and show it as text `true`.
-- `hexA` and `hexB` are `real: true` text at font 11, in one block below all grids. Put `hexA` in two lines of 32 characters at (16, 340) and (16, 354), and `hexB` the same at (16, 372) and (16, 386). Add the fields `hexA1`, `hexA2`, `hexB1` and `hexB2` to the trace and tie each line with k.
+- Step 5 (`again`): the input is the unchanged input, with no flip ring and no "one switch changed" label. Fingerprint A run again is a second grid at (172, 150), role `public`, n `againOn`, labelled "fingerprint A, run again". Text "same input, same fingerprint" at (16, 316), with the count `againDiffer` (k) at (328, 316) and "switches differ" beside it. No `ok` marker: the comparison is a count, not an outcome.
+- `hexA` and `hexB` are `real: true` text at font 11, in one block below all grids. Put `hexA` in two lines of 32 characters at (16, 340) and (16, 354), and `hexB` the same at (16, 372) and (16, 386). Add the fields `hexA1`, `hexA2`, `hexB1` and `hexB2` to the trace and tie each line with k. Step 5 uses `againHex1` and `againHex2` in the same places as `hexB1` and `hexB2`.
 
 Caption examples (real values):
 - step 0: `Input: crypto in motion, 128 switches, 67 of them on.` (real counts: `inOnA` 67, `inOnB` 66, `outOnA` 135, `outOnB` 119)
@@ -141,7 +141,7 @@ Tests: `fingerprint size: ...`, `fingerprint same input: ...`, `fingerprint flip
 
 ## Scene 2: `fpSha2`
 
-- id `fp-sha2`, title `Inside SHA-256: padding and rounds`, view `[480, 420]`.
+- id `fp-sha2`, title `Inside SHA-256: padding and rounds`, view `[480, 450]`.
 - Idea: the input is padded to whole 64-byte blocks, then each block is stirred into eight words over 64 rounds. Each round two words are new and six move along one place. At the end the starting words are added back in.
 - Size: real size. The message is `utf8('abc')`, which is one block.
 - intro `['fp.sha2.pad', 'fp.sha2.rounds', 'fp.sha2.add']`, notes `['fp.sha2.real']`.
@@ -156,20 +156,20 @@ Trace, 68 steps, from `const r = sha256Rounds(utf8('abc'))` and `pad(utf8('abc')
 
 Draw:
 - Step 0: only the 24 message switches, in the first row of a 32 by 16 grid, cell 8, at (40, 60). Role `message`, n `msgOn`.
-- Step 1: the whole padded block of 512 switches in the same grid. Switches 0 to 23 keep their keys and role `message`, n `msgOn`. The other on switches (the 0x80 switch and the length switches) are role `plain`, n `padExtraOn` (3). Add `padExtraOn` to step 1 as `padOn - msgOn`. The last 64 switches are labelled "length: 24 switches".
-- Steps 2 onward: 8 rows, labels `a` to `h` at x 20. Row j is at y `60 + 36 * j`. Each row is 32 switch cells of size 9 at x 40. On switches are keyed `${origin[j]}-${bit}`, so a word keeps its key while it slides to the next row; that is the move transition. Role `plain`, except rows 0 and 4 on `round` steps, which are role `public` and labelled "new". n is `on`.
-- Each word's hex is `real: true` text at x 340. Put the strings in the trace as `hexWords` (built with `toString(16).padStart(8, '0')`), and set k to `hexWords.j`.
-- Text `Round ${round} of 64` with k `round`.
-- Step 67: label "add the starting words back". The fingerprint hex is `real: true`, k `digestHex`.
+- Step 1: the whole padded block of 512 switches in the same grid. Switches 0 to 23 keep their keys and role `message`, n `msgOn`. The other on switches (the 0x80 switch and the length switches) are role `plain`, n `padExtraOn` (3). Add `padExtraOn` to step 1 as `padOn - msgOn`. The last 64 switches (rows 14 and 15) sit in a `cursor-length` outline labelled "length: 24 bits". The one switch just after the message sits in a `cursor-one` outline labelled "one switch on".
+- Steps 2 onward: 8 rows, labels `a` to `h` at x 20. Row j is at y `60 + 36 * j`. Each row is 32 switch cells of size 9 at x 40. On switches are keyed `${origin[j]}-${bit}`, so a word keeps its key while it slides to the next row; that is the move transition. Role `plain` for every word. On `round` steps the new words (`freshRows`, rows 0 and 4 in this trace) get a `cursor-new-j` outline and the label "new". n is `on`.
+- Each word's hex is `real: true` text at x 380 (`hexWords.j`). From step 2 on, on `round` steps the schedule word `w` and round constant `k` are each a row of 32 switches (cell 6, at (150, 381) and (150, 409), roles `message` and `plain`, n `wOn` and `kOn`, counts at x 350). Their hex strings are `real: true` at (20, 434) and (200, 434). Put the strings in the trace as `hexWords` (built with `toString(16).padStart(8, '0')`), and set k to `hexWords.j`.
+- Text `Round ${round} of ${rounds}` with k `round`, where `rounds = r.rounds.length`.
+- Step 67: label "starting words added back" at (200, 340). The fingerprint hex is `real: true` at (20, 434), k `digestHex`.
 
 Caption examples:
-- step 1: `Padded to one 64-byte block. The last 8 bytes hold the length, 24 switches.`
-- step 3: `Round 1 of 64: two new words, six move along one place.`
+- step 1: `Padded to 1 block: one switch, zeros, then the 24-bit length.`
+- step 3: `Round 1 of 64: 2 new words, 6 move along one place.`
 - step 67: `After 64 rounds the starting words are added back. That is the fingerprint.`
 
 Check it yourself (`check.label`: `Count the blocks`):
 - Field `text` "Your text", default `abc`, at most 200 characters.
-- Output: `Your 3 bytes pad to 1 block of 64 bytes, so 64 rounds run.` Use `pad(...).length / 64` blocks and `64 × blocks` rounds.
+- Output: `Your 3 bytes pad to 1 block of 64 bytes, so 64 rounds run.` Use `BLOCK` (64) and `pad(...).length / BLOCK` blocks, and `sha256Rounds(...).rounds.length` rounds.
 - Over 200 characters: `Use at most 200 characters.`
 
 Claims:
@@ -209,7 +209,7 @@ Real values for the scene author:
 ## Scene 3: `fpSha3`
 
 - id `fp-sha3`, title `Inside SHA-3: the sponge`, view `[480, 330]`.
-- Idea: SHA-3 keeps 1600 switches. Input is mixed into the first part only (the rate), the whole state is stirred, and the output is read from the start. The rest (the capacity) is never written by the input and never shown.
+- Idea: SHA-3 keeps 1600 switches. Input is mixed into the first part only (the rate), the whole state is stirred, and the output is read from the start. The rest (the capacity) is never written by the input and never sent.
 - Size: real SHA3-256, all 1600 switches, message `utf8('abc')`.
 - intro `['fp.sha3.state', 'fp.sha3.absorb', 'fp.sha3.stir']`, notes `['fp.sha3.capacity', 'fp.sha3.layout']`.
 
@@ -238,13 +238,13 @@ Draw:
 - On-switch rects:
   - switches 0 to 255: role `message` on `absorb`, `public` on `squeeze`, `plain` otherwise; n `outOn`
   - switches 256 to 1087: role `plain`; n `restOn`
-  - switches 1088 to 1599: role `secret`; n `capOn`
+  - switches 1088 to 1599: role `plain` (drawn like any other on switch); n `capOn`
 - Keys are `s-${index}`, stable across steps.
-- Bracket lines at x 408, one spanning rows 0 to 16 (y 30 to 132) and one spanning rows 17 to 24 (y 132 to 180). Short labels beside them: "rate" at (414, 84) and "capacity" at (414, 160). Longer labels go below the grid: "rate: first 17 rows, 1088 switches" at (16, 204), and "capacity: last 8 rows, 512 switches, never shown" at (16, 224).
+- Bracket lines at x 408, one spanning rows 0 to 16 (y 30 to 132) and one spanning rows 17 to 24 (y 132 to 180). Short labels beside them: "rate" at (414, 84) and "capacity" at (414, 160). Longer labels go below the grid: "rate: first 17 rows, 1088 switches" at (16, 204), and "capacity: last 8 rows, 512 switches, never sent" at (16, 224).
 - The count texts go at (16, 250), (16, 268) and (16, 286). `digestHex` is font 11, in two lines at (16, 306) and (16, 320); add `digestHex1` and `digestHex2` to the trace.
 - Counts as text tied with k: `outOn`, `restOn`, `capOn`.
 - On `squeeze`, label "output: first 256 switches". `digestHex` is `real: true`.
-- Use role `secret` for the capacity even though it is not a key. Its label says it is the part an outsider never sees.
+- Use role `plain` for the capacity: it is not a secret. Its label says it is never sent, and the count comes from the trace.
 
 Caption examples:
 - step 0: `The state starts with all 1600 switches off.`
@@ -253,7 +253,7 @@ Caption examples:
 
 Check it yourself (`check.label`: `Run the sponge`):
 - Field `text` "Your text", default `abc`, at most 1000 characters.
-- Output: `Your 3 bytes were absorbed in 1 block of 136 bytes, then stirred and squeezed.` Blocks are the count of `absorb` records.
+- Output: `Your 3 bytes were absorbed in 1 block of 136 bytes, then stirred and squeezed.` Blocks are the count of `absorb` records. The trace also asserts that the first 32 bytes of the squeezed state, read with `stateBits` (switch 8j + b is bit b of byte j), equal `sha3_256(utf8('abc'))`.
 - Over the limit: `Use at most 1000 characters.`
 
 Claims:
@@ -295,7 +295,7 @@ The 24 rounds of five steps are checked by `SHA-3 stir: Keccak-f is 24 rounds of
 
 ## Scene 4: `fpCollide`
 
-- id `fp-collide`, title `Two inputs, the same first switches`, view `[480, 470]`.
+- id `fp-collide`, title `Two inputs, the same first switches`, view `[480, 480]`.
 - Idea: keep only the first 16 switches of real SHA-256 fingerprints. Numbered inputs are tried until two share a value. Because any pair can match, this takes a few hundred tries, not 65,536. Each 4 extra switches multiply the values by 16 but the tries by only about 4.
 - Size: real SHA-256, truncated to 16 switches. The truncation is the only change, and the full fingerprints of the matching pair are shown so the reader sees they differ.
 - intro `['fp.collide.pairs', 'fp.collide.why', 'fp.collide.growth']`, notes `['fp.collide.real', 'fp.collide.note', 'fp.collide.sha1']`.
@@ -317,16 +317,16 @@ Real latest values by try: 1: 17447, 2: 49234, 3: 39572, 4: 47443, 8: 6540, 16: 
 Draw:
 - A square field of 320 by 320 at (16, 40), ending at (336, 360), with an outline rect. Above it at (16, 30), the text `values` (k `values`) followed by a separate label "possible values".
 - Each try is a dot (circle r 2) at `x = 16 + (value % 256) * 1.25` and `y = 40 + Math.floor(value / 256) * 1.25`, key `try-${i}`, role `attacker`, n `tries`.
-- On the last step, a ring (circle r 7, role `fail`, key `match-ring`) at the shared value, with the text "same first 16 switches".
+- On the last step, a ring (circle r 7, role `attacker`, key `match-ring`) at the shared value, with the texts "same first" and "16 switches", both role `attacker`. A plain note "a dot's position only encodes its value" sits at (16, 376).
 - Right column at x 350, font 12: label "tries" at y 60 with `tries` (k) at y 80, label "pairs" at y 110 with `pairs` (k) at y 130, and label "latest input" at y 160 with `latest` (k) at y 180. "fingerprints 238" is about 100 wide, so it ends near 450.
-- On the last step, below the field, at font 11: `inputA` at (16, 384) and `inputB` at (16, 402). Their full fingerprints `hexA` at (16, 426) and `hexB` at (16, 444) are `real: true`, 64 characters, about 390 wide. Real values start `1c29207c35a9b861...` and `1c293efdffafb6b4...`; the full hex is in the trace.
+- On the last step, below the field, at font 11: `inputA` at (16, 396) and `inputB` at (16, 414). Their full fingerprints `hexA` at (16, 434) and `hexB` at (16, 450) are `real: true`, 64 characters, about 390 wide. Real values start `1c29207c35a9b861...` and `1c293efdffafb6b4...`; the full hex is in the trace. Count `match.differ` at (16, 468) reads "of 256 full fingerprint switches differ".
 
 Caption examples:
 - step 4 (8 tries): `8 tries so far make 28 pairs, and no two share a value yet.`
 - step 9 (238 tries): `238 tries make 28,203 pairs, and still no match.`
 - step 10: `Input fingerprints 238 matches input fingerprints 47 after 239 tries.`
 
-  Tries are counted from 1, but input numbers start at 0. Name inputs by their text, never as "try N".
+  Caption grammar: "1 try makes" for one try, "tries make" otherwise; "1 pair" for one pair, "pairs" otherwise. Tries are counted from 1, but input numbers start at 0. Name inputs by their text, never as "try N".
 
 Check it yourself (`check.label`: `Search for a match`):
 - Fields: `bits` "Switches kept", default `16`, a whole number from 1 to 24. `label` "Input label", default `fingerprints`, at most 40 characters.
@@ -374,7 +374,7 @@ Bench values now: 16 switches 315 tries, 20 switches 1,306, 24 switches 5,362, g
 
 ## Scene 5: `fpExtend`
 
-- id `fp-extend`, title `Why key then message is not enough`, view `[480, 380]`.
+- id `fp-extend`, title `Why key then message is not enough`, view `[480, 350]`.
 - Idea: publishing the SHA-256 fingerprint of a secret key followed by a message does not prove the sender holds the key. An outsider can resume SHA-256 from that fingerprint and get a valid fingerprint for a longer message.
 - Size: real SHA-256. The key is `utf8('sixteen byte key')` (16 bytes), the message `utf8('amount=10&to=bob')` (16 bytes), the added text `utf8('&to=eve')` (7 bytes). Key and message together make 32 bytes, so the padding (glue) is exactly 32 bytes and block 1 is key, message and glue. Block 2 is the added text and its own padding.
 - intro `['fp.extend.naive', 'fp.extend.how', 'fp.extend.len']`.
@@ -395,10 +395,10 @@ Trace, 5 steps:
 | step | kind | shows |
 | --- | --- | --- |
 | 0 | `sign` | block 1: key cells (secret), message cells (message), glue cells (plain, labelled "padding SHA-256 adds") |
-| 1 | `publish` | the fingerprint, as 8 hex words (`real: true`), role `public`; message text public, labelled "sent: message and fingerprint" |
+| 1 | `publish` | the fingerprint as a grid of 256 switches (32 by 8, cell 5, role `public`, n `tagOn`) with its 8 words (`real: true`) beside it, under the label "published fingerprint, 8 words"; message text public, labelled "sent: message and fingerprint" |
 | 2 | `resume` | the outsider copies the 8 words as a starting point; key cells hidden (grey outline only, labelled "key not known") |
-| 3 | `extend` | block 2: suffix cells (attacker) and padding cells (plain). The outsider's result is `forgedHex`, role `attacker` |
-| 4 | `check` | the key holder fingerprints key, message, glue and suffix. `serverHex` is shown, with a `fail` marker labelled "accepted: outsider's value matches" |
+| 3 | `extend` | block 2: suffix cells (attacker) and padding cells (plain). The outsider's result is a grid of 256 switches (role `attacker`, n `forgedOn`, label "outsider's value") with `forgedHex` (`real: true`) below |
+| 4 | `check` | the key holder fingerprints key, message, glue and suffix. a grid of the key holder's value (role `plain`, n `serverOn`), `serverHex` (`real: true`), the count `equal` (k) with the label "of 256 switches are equal", the outsider's line (role `attacker`) "outsider's value matches the key holder's", and an `ok` marker labelled "server accepted a message nobody with the key wrote" |
 
 - Byte cells are rects 6 wide, 64 per row. Row 1 at y 60 is block 1, row 2 at y 110 is block 2.
 - Keys are `b1-${i}` and `b2-${i}`.
@@ -413,7 +413,7 @@ Real values:
 Caption examples:
 - step 0: `Key and message fill 32 bytes. SHA-256 pads them with 32 more.`
 - step 3: `Starting from the published words, the outsider adds 7 bytes: &to=eve.`
-- step 4: `The key holder gets the same value. The longer message is accepted.`
+- step 4: `The key holder gets the same 256 of 256 switches.`
 
 Check it yourself (`check.label`: `Try the extension`):
 - Fields: `guess` "Guessed key length", default `16`, a whole number from 0 to 64. `suffix` "Text to add", default `&to=eve`, at most 40 characters.
@@ -467,7 +467,7 @@ Trace, 6 steps, from `const p = hmacParts(key, msg)`. Assert `hex(p.tag) === hex
 | 2 | `innerPrint` | a 16 by 16 grid of the inner fingerprint, role `plain`, n `innerOn` |
 | 3 | `outer` | the key row relabelled "key mixed with pattern 5c" (`real: true` prefix `2f352428...`), followed by the inner grid moving next to it (same keys, so it slides) |
 | 4 | `tag` | a 16 by 16 grid of the tag, role `public`, n `tagOn`, plus text "2 SHA-256 runs" with k `calls` |
-| 5 | `try` | the outsider's extended value (attacker) next to the real HMAC of the longer message (public), with an `ok` marker labelled "rejected: values differ" |
+| 5 | `try` | two 16 by 16 grids, the outsider's extension (role `attacker`, n `extOn`) and the real HMAC of the longer message (role `public`, n `realOn`), a count `differ` (k) with the label "of 256 switches differ", both hex strings (`real: true`), and an `ok` marker labelled "server's check: rejected, values differ" |
 
 Real values:
 - `innerHex = bd14766e36df717ae6e1cdfae88b829bf2143ce4391a6f9087523cedcd74fdfa`
@@ -478,7 +478,7 @@ Real values:
 Caption examples:
 - step 1: `Pass one: the key mixed with a fixed pattern, then the 16-byte message.`
 - step 3: `Pass two: the key mixed with a second pattern, then the first fingerprint.`
-- step 5: `Extending the published value gives a different answer. The longer message is rejected.`
+- step 5: `The extension differs from the real HMAC in ${differ} of ${outBits} switches.`
 
 Check it yourself (`check.label`: `Compute both`):
 - Fields: `key` "Key", default `sixteen byte key`, at most 200 characters. `message` "Message", default `amount=10&to=bob`, at most 200 characters.
@@ -558,8 +558,8 @@ Draw:
 - Guess steps:
   - guess text, role `attacker`, k `guessText`
   - total runs, k `totalCalls`
-  - the guess value's first 16 hex digits, `real: true`
-  - on the match step, a `fail` marker labelled "match: password found"
+  - the switches that differ from the stored value (k `guessDiffer`, labelled "switches differing from stored", with "switches differ" beside it), and the guess's first 16 hex digits (`real: true`)
+  - on the match step, an `attacker` marker labelled "match: password found"
   - otherwise a `plain` "no match" label
 - `otherSalt`: Bob's grid next to Ann's, role `public`, labelled "same password, different salt". Text `differ` (k) and the label "switches differ".
 
