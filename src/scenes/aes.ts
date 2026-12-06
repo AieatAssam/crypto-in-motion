@@ -206,6 +206,7 @@ export const aesMove: Scene<MoveStep> = {
   id: 'aes-move',
   title: 'Moving bytes across the block',
   intro: ['aes.move.rows', 'aes.move.columns'],
+  notes: ['aes.move.parallel'],
   view: [440, 300],
   trace() {
     const plan: [string, number, State][] = [

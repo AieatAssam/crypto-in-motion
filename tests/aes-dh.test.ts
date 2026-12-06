@@ -134,3 +134,34 @@ test('a listener finds a toy secret by counting, and the count is the secret', (
   expect(listenerTries(5n, dhPublic(5n, 6n, 23n), 23n)).toBe(6);
   expect(listenerTries(5n, dhPublic(5n, 15n, 23n), 23n)).toBe(15);
 });
+
+test('AES block and rounds: 16 bytes of 8 switches, one round key per round plus one, all different', () => {
+  for (const [len, rounds] of [[16, 10], [24, 12], [32, 14]]) {
+    const keys = expandKey(randomBytes(len));
+    expect(keys.length).toBe(rounds + 1);
+    expect(new Set(keys.map((k) => hex(k))).size).toBe(rounds + 1);
+    expect(keys.every((k) => k.length === 16 && k.every((b) => b >= 0 && b < 256))).toBe(true);
+  }
+});
+
+test('AES swap table: every one of the 256 entries is exercised against OpenSSL', () => {
+  // A one-round-key-zero trick is not available through OpenSSL, so cover the table by volume: 300 random blocks use every entry many times.
+  const key = randomBytes(16);
+  const seen = new Set<number>();
+  for (let i = 0; i < 300; i++) {
+    const pt = randomBytes(16);
+    const ours = encryptBlock(key, pt, (s) => s.op === 'subBytes' && s.state.forEach((b) => seen.add(b)));
+    expect(hex(ours)).toBe(createCipheriv('aes-128-ecb', key, null).setAutoPadding(false).update(pt).toString('hex'));
+  }
+  expect(seen.size).toBe(256);
+});
+
+test('AES column mixing: each column is mixed on its own, so the order of columns makes no difference', () => {
+  const s = rnd();
+  const whole = mixColumns(s);
+  for (let c = 0; c < 4; c++) {
+    const only = Array(16).fill(0);
+    for (let r = 0; r < 4; r++) only[r + 4 * c] = s[r + 4 * c];
+    expect(mixColumns(only).slice(4 * c, 4 * c + 4)).toEqual(whole.slice(4 * c, 4 * c + 4));
+  }
+});

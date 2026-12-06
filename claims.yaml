@@ -63,12 +63,12 @@
   pointer: https://eprint.iacr.org/2020/697
 
 - id: scrambling.moment
-  text: Both sides now hold the same secret key. Everything after this point, including the page itself, is scrambled with it. A common choice of scrambler is AES.
+  text: Both sides now hold the same secret key. Everything sent over the connection after this point, including the page, is scrambled with it. A common choice of scrambler is AES.
   evidence: citation
-  pointer: https://www.rfc-editor.org/rfc/rfc8446#appendix-B.4
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#section-5
 
 - id: aes.block.bits
-  text: AES works on sixteen bytes at a time. Each byte is eight switches that are on or off, drawn here as filled or empty squares. Nothing in this chapter is shrunk. This is the real size.
+  text: AES works on sixteen bytes at a time. Each byte is eight switches that are on or off, drawn here as filled or empty squares. Nothing in this chapter is reduced. Sixteen bytes, 128 switches, is the real block.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
@@ -103,7 +103,7 @@
   pointer: tests/aes-dh.test.ts
 
 - id: aes.rounds.avalanche
-  text: Flip one switch of the input and run both blocks side by side. Over {bench:aes.avalanche.runs} runs the outputs differed in {bench:aes.avalanche.mean} of {bench:aes.avalanche.bits} switches on average. That is about half, as if the two outputs had nothing to do with each other.
+  text: Flip one switch of the input and run both blocks side by side. Over {bench:aes.avalanche.runs} runs, each with a fresh key and block, the outputs differed in {bench:aes.avalanche.mean} of {bench:aes.avalanche.bits} switches on average. That is about half, as if the two outputs had nothing to do with each other.
   evidence: measurement
   pointer: scripts/bench.ts
 
@@ -347,3 +347,8 @@
   text: A random-looking seed does not give the same assurance. Researchers showed that a designer could try many seeds, keep one that suits them, and still present it as verifiably random.
   evidence: citation
   pointer: https://bada55.cr.yp.to/vr.html
+
+- id: aes.move.parallel
+  text: The picture mixes one column at a time so each can be watched. The columns do not affect each other in this step, so the order makes no difference.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
