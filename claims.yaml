@@ -68,7 +68,7 @@
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-5
 
 - id: aes.block.bits
-  text: AES works on sixteen bytes at a time. Each byte is eight switches that are on or off, drawn here as filled or empty squares. Nothing in this chapter is reduced. Sixteen bytes, 128 switches, is the real block.
+  text: AES works on sixteen bytes at a time. Each byte is eight switches that are on or off, drawn here as filled or empty squares. The AES scenes run at real size. Sixteen bytes, 128 switches, is the real block.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
@@ -246,7 +246,7 @@
   pointer: tests/aes-dh.test.ts
 
 - id: curve.size
-  text: This curve has 104 points, one of which has no place on the picture. The real one, Curve25519, lives on a clock whose size is a 77-digit number.
+  text: This curve has 104 points, one of which has no place on the picture. The real one, Curve25519, lives on a clock whose size is a 77-digit number. It also fixes five switches of every secret count before use, which this small curve leaves out.
   evidence: test
   pointer: tests/aes-dh.test.ts
 

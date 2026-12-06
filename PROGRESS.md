@@ -7,7 +7,7 @@
 - [x] Phase 1 built, deployed and smoke-tested live: journey spine, AES, RSA 1 to 5, key agreement, ML-KEM, trust; all review fixes landed
 - [x] Phase 2 built, reviewed, fixed and deployed: fingerprints, ChaCha20 and modes, signatures and certificates, randomness, TLS 1.3 with the Signal ratchet and hybrid key agreement, ML-DSA, SLH-DSA, FN-DSA, HQC and the size comparison (52 scenes in 8 chapters)
 - [x] Live URL passes trace, bad-value and smoke tests on desktop and mobile (2026-12-06, after the ML-DSA redesign)
-- [ ] Final Opus correctness audit merged
+- [x] Final Opus correctness audit merged: 34 claims corrected or narrowed, one added, none removed; eight captions corrected; four tests added; no defect found in `src/crypto`
 
 ## Escalations
 
@@ -63,3 +63,7 @@ All failed first review. The first two went to Opus (see Escalations); ML-DSA/SL
 ### Process change: browser tests per checkout
 
 Parallel worktrees shared preview port 4173 with `reuseExistingServer`, so a browser test run could silently test another checkout's build (found when a new test kept failing on a bug already fixed). Each checkout now gets its own port and never reuses a running server. CI was never affected. A browser test now fails on any step that shows null, undefined or NaN.
+
+### Final correctness audit (Opus, 2026-12-06)
+
+Read every claim against its test or source and every scene against the algorithm. Wrong as written and corrected: three sentences on RSA and Diffie-Hellman that described the wrong multiplication, the site-wide "only the size is reduced" (false for Falcon, HQC, ML-KEM rounding and textbook RSA), the TLS requirement for AES-GCM (only the 128-bit suite is required), and several history sentences in "Who chose the numbers" that stated reported things as fact. Left in place and known: the intro and chapter-moment sentences are checked only by the smoke test; the HMAC_DRBG vectors were copied from a third-party mirror of the NIST file (backed by the RFC 6979 match); the Debian advisory page could not be re-opened by the auditor (it was read when the claim was written); informational RFCs are called standards.
