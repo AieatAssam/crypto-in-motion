@@ -1,5 +1,5 @@
 import type { Scene } from './engine/scene';
-import { rsaMultiply, rsaFactor, rsaCost } from './scenes/rsa';
+import { rsaMultiply, rsaFactor, rsaCost, rsaKeys, rsaLoop } from './scenes/rsa';
 import { aesKey, aesSwap, aesMove, aesRounds } from './scenes/aes';
 
 export interface Chapter {
@@ -12,6 +12,6 @@ export interface Chapter {
 
 /** The spine: one page load, in order. Each algorithm appears at the moment it is used. */
 export const chapters: Chapter[] = [
-  { id: 'identity', title: 'Proving identity', moment: 'identity.moment', scenes: [rsaMultiply, rsaFactor, rsaCost] },
+  { id: 'identity', title: 'Proving identity', moment: 'identity.moment', scenes: [rsaMultiply, rsaFactor, rsaCost, rsaKeys, rsaLoop] },
   { id: 'scrambling', title: 'Scrambling the page', moment: 'scrambling.moment', scenes: [aesKey, aesSwap, aesMove, aesRounds] },
 ];

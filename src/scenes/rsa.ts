@@ -1,5 +1,5 @@
-import { isPrime, keygen, longMultiply, semiprime, trialDivide } from '../crypto/rsa';
-import { type El, type Scene } from '../engine/scene';
+import { decrypt, encrypt, factorsFromLoop, gcd, isPrime, keygen, longMultiply, loopLength, modpow, semiprime, trialDivide } from '../crypto/rsa';
+import { type El, type Role, type Scene } from '../engine/scene';
 
 interface MultiplyStep {
   p: bigint;
@@ -38,11 +38,11 @@ export const rsaMultiply: Scene<MultiplyStep> = {
     }));
     return [
       ...dots,
-      { key: 'p', tag: 'text', role: 'secret', x: 200, y: 60, text: s.p, k: 'p' },
+      { key: 'p', tag: 'text', role: 'secret', x: 180, y: 60, text: s.p, k: 'p' },
       { key: 'p-label', tag: 'text', role: 'plain', x: 230, y: 60, text: 'wide' },
-      { key: 'rows', tag: 'text', role: 'secret', x: 200, y: 110, text: s.rows, k: 'rows' },
+      { key: 'rows', tag: 'text', role: 'secret', x: 180, y: 110, text: s.rows, k: 'rows' },
       { key: 'rows-label', tag: 'text', role: 'plain', x: 230, y: 110, text: 'rows so far' },
-      { key: 'dots', tag: 'text', role, x: 200, y: 170, text: s.dots, k: 'dots' },
+      { key: 'dots', tag: 'text', role, x: 180, y: 170, text: s.dots, k: 'dots' },
       { key: 'dots-label', tag: 'text', role: 'plain', x: 230, y: 170, text: 'dots in all' },
     ];
   },
@@ -203,6 +203,252 @@ export const rsaCost: Scene<CostStep> = {
       const { tried } = trialDivide(n, 0);
       const ms = (performance.now() - start).toFixed(1);
       return `${tried} widths tried in ${ms} ms on this device.` + ` Multiplying back took ${longMultiply(p, q).products} single-digit products.`;
+    },
+  },
+};
+
+/** A whole number typed by the reader, or null. Capped in length so a long string cannot stall the page. */
+function wholeInput(text: string): bigint | null {
+  const t = text.trim();
+  return /^\d{1,8}$/.test(t) ? BigInt(t) : null;
+}
+
+const CLOCK = { cx: 210, cy: 150, r: 110 };
+
+/** The clock both loop-related scenes draw: one tick per position, position 0 at the top, clockwise. */
+function clock(n: bigint) {
+  const { cx, cy, r } = CLOCK;
+  const at = (pos: bigint, radius = r) => {
+    const turn = (Number(pos) / Number(n)) * 2 * Math.PI;
+    return { x: cx + radius * Math.sin(turn), y: cy - radius * Math.cos(turn) };
+  };
+  const face: El = { key: 'face', tag: 'circle', role: 'plain', x: cx, y: cy, a: { r } };
+  const ticks = Array.from({ length: Number(n) }, (_, i): El => ({ key: `t${i}`, tag: 'circle', role: 'plain', ...at(BigInt(i)), a: { r: 1.5 } }));
+  return { face, ticks, at };
+}
+
+interface KeyStep {
+  phase: 'rectangle' | 'trimmed' | 'pair' | 'lock' | 'unlocking';
+  p: bigint;
+  q: bigint;
+  n: bigint;
+  phi: bigint;
+  e: bigint;
+  d: bigint;
+  m: bigint;
+  count: bigint;
+  value: bigint;
+  shown: bigint;
+  product: bigint;
+  rowsOfPhi: bigint;
+  over: bigint;
+}
+
+export const rsaKeys: Scene<KeyStep> = {
+  id: 'rsa-keys',
+  title: 'From the rectangle to the two keys',
+  intro: ['rsa.keys.rect', 'rsa.keys.pair', 'rsa.keys.clock'],
+  notes: ['rsa.keys.padding', 'rsa.keys.notproven'],
+  view: [420, 420],
+  trace() {
+    const k = keygen(7n, 11n, 7n);
+    const m = 2n;
+    const base = { p: k.p, q: k.q, n: k.n, phi: k.phi, e: k.e, d: k.d, m, count: 0n, value: 0n, shown: 0n, product: 0n, rowsOfPhi: 0n, over: 0n };
+    const product = k.e * k.d;
+    const over = product % k.phi;
+    if (over !== 1n) throw new Error('e times d must leave one dot over in rows of phi');
+    const steps: KeyStep[] = [
+      { ...base, phase: 'rectangle', shown: k.n },
+      { ...base, phase: 'trimmed', shown: k.phi },
+      { ...base, phase: 'pair', shown: k.phi, product, rowsOfPhi: product / k.phi, over },
+    ];
+    let value = m;
+    for (let count = 1n; count <= k.e; count++) {
+      if (count > 1n) value = (value * m) % k.n;
+      steps.push({ ...base, phase: 'lock', count, value, shown: k.phi });
+    }
+    if (value !== encrypt(m, k)) throw new Error('the locked value must equal encrypt(m)');
+    const c = value;
+    for (let j = 1n; j <= k.d; j++) {
+      value = j === 1n ? c : (value * c) % k.n;
+      steps.push({ ...base, phase: 'unlocking', count: j, value, shown: k.phi });
+    }
+    if (value !== m || value !== decrypt(c, k)) throw new Error('the unlocked value must equal m');
+    return steps;
+  },
+  draw(s) {
+    return s.phase === 'lock' || s.phase === 'unlocking' ? keysClock(s) : keysGrid(s);
+  },
+  caption(s) {
+    switch (s.phase) {
+      case 'rectangle':
+        return `${s.n} dots: the published count.`;
+      case 'trimmed':
+        return `Remove one row and one column: ${s.phi} dots remain.`;
+      case 'pair':
+        return `${s.e} and ${s.d} are partners: ${s.product} dots make ${s.rowsOfPhi} rows of ${s.phi} with ${s.over} over.`;
+      case 'lock':
+        return `Locking: multiplied ${s.count} of ${s.e} times. The hand is at ${s.value}.`;
+      case 'unlocking':
+        return s.count === s.d
+          ? `Opening: multiplied ${s.count} of ${s.d} times. The hand is back at ${s.value}.`
+          : `Opening: multiplied ${s.count} of ${s.d} times. The hand is at ${s.value}.`;
+    }
+  },
+  check: {
+    label: 'Lock and open',
+    fields: [{ name: 'm', label: 'Message', value: '2' }],
+    run(v) {
+      const k = keygen(7n, 11n, 7n);
+      const m = wholeInput(v.m);
+      if (m === null || m >= k.n) return `Use a whole number from 0 to ${k.n - 1n}.`;
+      const c = encrypt(m, k);
+      return `${m} locks to ${c}. Unlocking ${c} gives ${decrypt(c, k)}.`;
+    },
+  },
+};
+
+function keysGrid(s: KeyStep): El[] {
+  const p = Number(s.p);
+  const q = Number(s.q);
+  const trimmed = s.phase !== 'rectangle';
+  const dots = Array.from({ length: p * q }, (_, i): El => {
+    const plain = trimmed && (i < p || i % p === 0);
+    return {
+      key: `d${i}`,
+      tag: 'circle',
+      role: plain ? 'plain' : 'secret',
+      x: 24 + (i % p) * 18,
+      y: 24 + Math.floor(i / p) * 18,
+      a: { r: 6 },
+      n: plain ? undefined : 'shown',
+    };
+  });
+  const texts: El[] = [
+    { key: 'shown', tag: 'text', role: s.phase === 'rectangle' ? 'public' : 'secret', x: 150, y: 50, text: s.shown, k: 'shown' },
+    { key: 'shown-label', tag: 'text', role: 'plain', x: 180, y: 50, text: s.phase === 'rectangle' ? 'dots' : 'dots remain' },
+  ];
+  if (s.phase === 'pair') {
+    texts.push(
+      { key: 'e', tag: 'text', role: 'public', x: 150, y: 90, text: s.e, k: 'e' },
+      { key: 'e-label', tag: 'text', role: 'plain', x: 180, y: 90, text: 'public number' },
+      { key: 'd', tag: 'text', role: 'secret', x: 150, y: 130, text: s.d, k: 'd' },
+      { key: 'd-label', tag: 'text', role: 'plain', x: 180, y: 130, text: 'private number' },
+      { key: 'over', tag: 'text', role: 'plain', x: 24, y: 240, text: s.over, k: 'over' },
+      { key: 'over-label', tag: 'text', role: 'plain', x: 54, y: 240, text: `dot left over in rows of ${s.phi}` },
+    );
+  }
+  return [...dots, ...texts];
+}
+
+function keysClock(s: KeyStep): El[] {
+  const c = clock(s.n);
+  const isLock = s.phase === 'lock';
+  const message = s.value === s.m && (isLock ? s.count === 1n : s.count === s.d);
+  const role: Role = message ? 'message' : 'public';
+  return [
+    ...c.ticks,
+    c.face,
+    { key: 'hand', tag: 'circle', role, ...c.at(s.value), a: { r: 7 } },
+    { key: 'value', tag: 'text', role, x: 40, y: 300, text: s.value, k: 'value' },
+    { key: 'value-label', tag: 'text', role: 'plain', x: 70, y: 300, text: 'where the hand is' },
+    { key: 'count', tag: 'text', role: 'plain', x: 40, y: 326, text: s.count, k: 'count' },
+    { key: 'count-label', tag: 'text', role: 'plain', x: 70, y: 326, text: 'times multiplied' },
+    { key: 'limit', tag: 'text', role: isLock ? 'public' : 'secret', x: 40, y: 352, text: isLock ? s.e : s.d, k: isLock ? 'e' : 'd' },
+    { key: 'limit-label', tag: 'text', role: 'plain', x: 70, y: 352, text: isLock ? 'public number' : 'private number' },
+  ];
+}
+
+interface LoopStep {
+  phase: 'walk' | 'length' | 'sides';
+  a: bigint;
+  n: bigint;
+  count: bigint;
+  value: bigint;
+  visited: bigint;
+  r?: bigint;
+  half?: bigint;
+  sideA?: bigint;
+  sideB?: bigint;
+}
+
+export const rsaLoop: Scene<LoopStep> = {
+  id: 'rsa-loop',
+  title: 'The loop a quantum computer finds',
+  intro: ['rsa.loop.walk'],
+  notes: ['rsa.loop.shor'],
+  view: [420, 420],
+  trace() {
+    const n = keygen(7n, 11n, 7n).n;
+    const a = 2n;
+    const r = loopLength(a, n);
+    const steps: LoopStep[] = [];
+    const seen = new Set<bigint>();
+    let value = 1n;
+    for (let count = 0n; count <= r; count++) {
+      if (count > 0n) value = (value * a) % n;
+      if (count > 0n && count < r && value === 1n) throw new Error('the walk returned to 1 before the loop length');
+      if (count === r && value !== 1n) throw new Error('the walk must return to 1 at the loop length');
+      seen.add(value);
+      steps.push({ phase: 'walk', a, n, count, value, visited: BigInt(seen.size) });
+    }
+    const sides = factorsFromLoop(a, r, n);
+    if (!sides) throw new Error('this starting number does not give the sides');
+    const [sideA, sideB] = sides;
+    steps.push({ phase: 'length', a, n, count: r, value: 1n, visited: r, r });
+    steps.push({ phase: 'sides', a, n, count: r, value: 1n, visited: r, r, half: modpow(a, r / 2n, n), sideA, sideB });
+    return steps;
+  },
+  draw(s, _i, all) {
+    const c = clock(s.n);
+    const positions = [...new Set(all.filter((t) => t.phase === 'walk' && t.count <= s.count).map((t) => t.value))];
+    const dots = positions.map((pos): El => ({ key: `v${pos}`, tag: 'circle', role: 'attacker', ...c.at(pos, CLOCK.r - 18), a: { r: 3.5 }, n: 'visited' }));
+    const texts: El[] = [
+      { key: 'value', tag: 'text', role: 'attacker', x: 40, y: 300, text: s.value, k: 'value' },
+      { key: 'value-label', tag: 'text', role: 'plain', x: 70, y: 300, text: 'where the hand is' },
+      { key: 'count', tag: 'text', role: 'attacker', x: 40, y: 326, text: s.count, k: 'count' },
+      { key: 'count-label', tag: 'text', role: 'plain', x: 70, y: 326, text: 'steps walked' },
+    ];
+    if (s.phase !== 'walk') {
+      texts.push(
+        { key: 'r', tag: 'text', role: 'attacker', x: 40, y: 352, text: s.r!, k: 'r' },
+        { key: 'r-label', tag: 'text', role: 'plain', x: 70, y: 352, text: 'loop length' },
+      );
+    }
+    if (s.phase === 'sides') {
+      texts.push(
+        { key: 'sideA', tag: 'text', role: 'ok', x: 40, y: 378, text: s.sideA!, k: 'sideA' },
+        { key: 'sideB', tag: 'text', role: 'ok', x: 80, y: 378, text: s.sideB!, k: 'sideB' },
+        { key: 'sides-label', tag: 'text', role: 'plain', x: 120, y: 378, text: 'the secret sides' },
+        { key: 'half', tag: 'text', role: 'attacker', real: true, x: 40, y: 404, text: s.half!, k: 'half' },
+        { key: 'half-label', tag: 'text', role: 'plain', real: true, x: 70, y: 404, text: 'halfway round the loop' },
+      );
+    }
+    return [...c.ticks, c.face, ...dots, { key: 'hand', tag: 'circle', role: 'attacker', ...c.at(s.value), a: { r: 7 } }, ...texts];
+  },
+  caption(s) {
+    if (s.phase === 'sides') return `The loop length gives the sides: ${s.sideA} and ${s.sideB}.`;
+    if (s.phase === 'length') return `The loop length is ${s.r}. Everything else follows from this one number.`;
+    if (s.count === 0n) return 'Start at 1. Nothing multiplied yet.';
+    if (s.value === 1n) return `Back at 1 after ${s.count} steps. The loop length is ${s.count}.`;
+    return `Step ${s.count}: multiplied by ${s.a} again. The hand is at ${s.value}.`;
+  },
+  check: {
+    label: 'Walk the loop',
+    fields: [
+      { name: 'n', label: 'Number', value: '77' },
+      { name: 'a', label: 'Starting number', value: '2' },
+    ],
+    run(v) {
+      const n = wholeInput(v.n);
+      if (n === null || n < 3n || n > 1000000n) return 'Use a number from 3 to one million.';
+      const a = wholeInput(v.a);
+      if (a === null || a < 2n || a >= n) return `Use a starting number from 2 to ${n - 1n}.`;
+      const g = gcd(a, n);
+      if (g !== 1n) return `${a} and ${n} share the factor ${g}, so it already reveals a side.`;
+      const r = loopLength(a, n);
+      const sides = factorsFromLoop(a, r, n);
+      return sides ? `Loop length ${r}. Sides ${sides[0]} and ${sides[1]}.` : `Loop length ${r}. This starting number does not give the sides. Try another.`;
     },
   },
 };

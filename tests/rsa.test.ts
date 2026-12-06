@@ -9,6 +9,8 @@ test('toy size: multiplying gives the rectangle, and the round trip returns ever
   const k = keygen(7n, 11n, 7n);
   expect(k.n).toBe(77n);
   expect(k.phi).toBe(60n);
+  // The two key numbers are partners: their product leaves one over in rows of phi.
+  expect((k.e * k.d) % k.phi).toBe(1n);
   for (let m = 0n; m < k.n; m++) expect(decrypt(encrypt(m, k), k)).toBe(m);
 });
 
