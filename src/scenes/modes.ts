@@ -440,9 +440,9 @@ export const modesCounter: Scene<CounterStep> = {
       const target = xorBytes(text(M1), text(M2));
       const flipped = xorBytes(c1, c2);
       const m = target.filter((x, i) => x === flipped[i]).length;
-      if (a === b) return 'Same counters: the sent messages flipped together ' + `equal the messages flipped together in ${m} of 32 bytes.`;
+      if (a === b) return 'Same counters: the sent messages flipped together ' + `equal the messages flipped together in ${m} of ${target.length} bytes.`;
       if (Math.abs(a - b) === 1) return `Counter ${Math.max(a, b)} is used by both messages, one block apart. That block is exposed.`;
-      return 'Different counters: the sent messages flipped together ' + `match the messages flipped together in ${m} of 32 bytes.`;
+      return 'Different counters: the sent messages flipped together ' + `match the messages flipped together in ${m} of ${target.length} bytes.`;
     },
   },
 };
@@ -463,6 +463,7 @@ interface TamperStep {
   flipByte: number;
   flipSwitchNo: number;
   blocks: number;
+  aadBlocks: number;
   messageBlocks: number;
   firstBlock: number;
   flipCell: number;
@@ -473,7 +474,9 @@ const BYTE = 39;
 const SWITCH = 1;
 /** Poly1305 works on 16-byte blocks; the grid draws one row per block, one cell per byte. */
 const POLY_BLOCK = 16;
-const KIND = (b: number) => (b === 1 ? 'extra data' : b === 10 ? 'lengths' : 'message');
+/** Block kinds by 0-based index: the extra data blocks first, the lengths block last. */
+const KIND = (b: number, aadBlocks: number, blocks: number) => (b < aadBlocks ? 'extra data' : b === blocks - 1 ? 'lengths' : 'message');
+const blockName = (b: number, aadBlocks: number, blocks: number) => (b < aadBlocks ? 'extra data' : b === blocks - 1 ? 'lengths' : `message ${b}`);
 const onesBig = (x: bigint) => ones(x);
 
 const tamperTrace = (): TamperStep[] => {
@@ -507,13 +510,14 @@ const tamperTrace = (): TamperStep[] => {
     differ: 0,
     verdict: '',
     blocks,
+    aadBlocks,
     messageBlocks: ctBlocks,
     firstBlock,
     flipCell: aadBlocks * POLY_BLOCK + BYTE,
     padFrom,
   };
   const out: TamperStep[] = [{ ...base, phase: 'start', blockNo: 0, blockKind: '', acc: 0n, accOn: 0 }];
-  good.forEach((p, i) => out.push({ ...base, phase: 'block', blockNo: i + 1, blockKind: KIND(i + 1), acc: p.after, accOn: onesBig(p.after) }));
+  good.forEach((p, i) => out.push({ ...base, phase: 'block', blockNo: i + 1, blockKind: KIND(i, aadBlocks, blocks), acc: p.after, accOn: onesBig(p.after) }));
   out.push({
     ...base,
     phase: 'tag',
@@ -526,7 +530,7 @@ const tamperTrace = (): TamperStep[] => {
     verdict: 'opens',
   });
   // Blocks before the first differing one agree with the honest run, so the replay starts there.
-  forged.slice(firstBlock - 1).forEach((p, j) => out.push({ ...base, phase: 'tamper-block', blockNo: firstBlock + j, blockKind: KIND(firstBlock + j), acc: p.after, accOn: onesBig(p.after), tampered: true }));
+  forged.slice(firstBlock - 1).forEach((p, j) => out.push({ ...base, phase: 'tamper-block', blockNo: firstBlock + j, blockKind: KIND(firstBlock - 1 + j, aadBlocks, blocks), acc: p.after, accOn: onesBig(p.after), tampered: true }));
   out.push({
     ...base,
     phase: 'tamper-tag',
@@ -542,7 +546,6 @@ const tamperTrace = (): TamperStep[] => {
   return out;
 };
 
-const blockName = (b: number) => (b === 0 ? 'extra data' : b === 9 ? 'lengths' : `message ${b}`);
 
 export const modesTamper: Scene<TamperStep> = {
   id: 'modes-tamper',
@@ -560,7 +563,7 @@ export const modesTamper: Scene<TamperStep> = {
         const role: Role = attacked ? 'attacker' : b === s.blocks - 1 || padding ? 'plain' : 'public';
         els.push({ key: `blk-${b}-${j}`, tag: 'rect', role, x: 20 + 11 * j, y: 40 + 18 * b, a: { width: 9, height: 14 } });
       }
-      els.push({ key: `blk-label-${b}`, tag: 'text', role: 'plain', x: 214, y: 52 + 18 * b, text: blockName(b), a: { 'font-size': 11 } });
+      els.push({ key: `blk-label-${b}`, tag: 'text', role: 'plain', x: 214, y: 52 + 18 * b, text: blockName(b, s.aadBlocks, s.blocks), a: { 'font-size': 11 } });
     }
     for (let b = 0; b < s.blockNo; b++) els.push({ key: `read-${b}`, tag: 'rect', role: 'plain', x: 200, y: 40 + 18 * b, n: 'blockNo', a: { width: 8, height: 14 } });
     els.push({ key: 'acc-label', tag: 'text', role: 'plain', x: 20, y: 236, text: 'Running total, 130 switches', a: { 'font-size': 12 } });

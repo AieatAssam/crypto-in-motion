@@ -386,7 +386,7 @@ export const fpSha2: Scene<ShaStep> = {
       case 'input':
         return `Input: ${s.msg}, ${s.msgBitCount} switches, ${s.msgOn} of them on.`;
       case 'pad':
-        return `Padded to ${s.blocks} block: zeros, then the length, ${s.lengthBits}, written in the last ${s.lengthSwitches} switches.`;
+        return `Padded to ${s.blocks} block: one switch, zeros, the length, ${s.lengthBits}, in the last ${s.lengthSwitches} switches.`;
       case 'start':
         return 'Start: eight fixed words, one per letter a to h.';
       case 'round':
@@ -917,7 +917,7 @@ export const fpHmac: Scene<HmacStep> = {
       out.push({ key: `row-${i}`, tag: 'rect', role: secret ? 'secret' : 'plain', x: 16 + i * 6, y: 56, a: { width: 5, height: 16 }, n: secret ? 'keyBytes' : 'zeroBytes' });
     });
     out.push(txt('row-label', 16, 48, s.rowLabel));
-    if (s.rowHex) out.push(realTxt(txt('row-hex', 230, 48, `hex ${s.rowHex}`, 'plain', undefined, 11)));
+    if (s.rowHex) out.push(realTxt(txt('row-hex', 300, 48, `hex ${s.rowHex}`, 'plain', undefined, 11)));
     if (s.prefix) out.push(realTxt(txt('prefix', 16, 92, s.prefix, 'secret', undefined, 12)));
     if (s.kind === 'inner' || s.kind === 'innerPrint') {
       for (let i = 0; i < s.msgBytes; i++) {
