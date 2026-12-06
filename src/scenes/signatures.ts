@@ -1,6 +1,6 @@
 import { keygen } from '../crypto/rsa';
-import { ED25519, TOY, TOY_ED, checkChain, ecdsaFingerprint, ecdsaSign, ecdsaVerify, edKey, edSign, edVerify, issueCert, rsaCheck, rsaSign, rsaToyFingerprint, type ToyCert, type LinkCheck } from '../crypto/signatures';
-import { lift, times, type Point } from '../crypto/trust';
+import { ED25519, TOY, TOY_ED, checkChain, ecdsaFingerprint, ecdsaSign, ecdsaVerify, edKey, edSign, edVerify, issueCert, rsaCheck, rsaSign, rsaToyFingerprint, walkHops, type Hop, type ToyCert, type LinkCheck } from '../crypto/signatures';
+import { addPoints, lift, times, type Point } from '../crypto/trust';
 import { type El, type Role, type Scene } from '../engine/scene';
 
 const MSG = 'Pay Bob 50';
@@ -9,22 +9,31 @@ const utf8 = (s: string) => new TextEncoder().encode(s);
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const fromHex = (s: string) => Uint8Array.from(s.match(/../g)!.map((x) => parseInt(x, 16)));
 
-const txt = (key: string, x: number, y: number, text: string | number | bigint, role: Role = 'plain', k?: string): El => ({ key, tag: 'text', role, x, y, text, k, a: { 'font-size': 14 } });
-const dot = (key: string, x: number, y: number, r: number, role: Role): El => ({ key, tag: 'circle', role, x, y, a: { r } });
+const txt = (key: string, x: number, y: number, text: string | number | bigint, role: Role = 'plain', k?: string, anchor = 'start'): El => ({ key, tag: 'text', role, x, y, text, k, a: { 'font-size': 14, 'text-anchor': anchor } });
+const dot = (key: string, x: number, y: number, r: number, role: Role, n?: string): El => ({ key, tag: 'circle', role, x, y, a: { r }, n });
+const seg = (key: string, from: { x: number; y: number }, to: { x: number; y: number }, role: Role, n?: string): El => ({ key, tag: 'line', role, x: from.x, y: from.y, a: { x1: 0, y1: 0, x2: to.x - from.x, y2: to.y - from.y }, n });
+const diamond = (key: string, at: { x: number; y: number }, r: number, role: Role): El => ({ key, tag: 'path', role, x: at.x, y: at.y, a: { d: `M0 ${-r}L${r} 0L0 ${r}L${-r} 0Z` } });
+const real = (e: El): El => ({ ...e, real: true });
 /** Long values are read in the view, so any input too long is refused before it reaches the crypto code. */
 const tooLong = (s: string) => (s.length > 200 ? 'Use messages up to 200 characters.' : null);
+const need = (p: Point, what: string): [bigint, bigint] => {
+  if (!p) throw new Error(`${what} must not be the point at infinity`);
+  return p;
+};
 
 // ---------- 1. sig-rsa ----------
 
 const RING = { cx: 110, cy: 150, r: 85 };
-const onRing = (pos: bigint, size: bigint, r: number) => {
+const onRing = (pos: bigint, size: bigint, r = RING.r) => {
   const turn = (Number(pos) / Number(size)) * 2 * Math.PI;
   return { x: RING.cx + r * Math.sin(turn), y: RING.cy - r * Math.cos(turn) };
 };
 
-const RSA_PHASES = ['message', 'sign', 'send', 'check', 'tamper'] as const;
 interface RsaSigStep {
-  phase: (typeof RSA_PHASES)[number];
+  phase: 'message' | 'sign' | 'send' | 'check' | 'tamper';
+  /** Multiplications done so far in the current walk, and where the hand is. */
+  count: bigint | null;
+  value: bigint;
   msg: string;
   msg2: string;
   z: bigint;
@@ -32,9 +41,11 @@ interface RsaSigStep {
   d: bigint;
   e: bigint;
   size: bigint;
-  sig: bigint;
-  back: bigint;
-  ok2: boolean;
+  /** Known once signing has finished. */
+  sig: bigint | null;
+  /** Known once checking has finished. */
+  back: bigint | null;
+  ok: boolean | null;
 }
 
 export const sigRsa: Scene<RsaSigStep> = {
@@ -42,48 +53,71 @@ export const sigRsa: Scene<RsaSigStep> = {
   title: 'Signing with the private number',
   intro: ['sig.rsa.reverse', 'sig.rsa.fingerprint'],
   notes: ['sig.rsa.toy', 'sig.rsa.pss', 'sig.rsa.pss-test'],
-  view: [480, 320],
+  view: [480, 330],
   trace() {
     const k = keygen(7n, 11n, 7n);
     const z = rsaToyFingerprint(utf8(MSG), k.n);
-    const sig = rsaSign(z, k);
-    const back = rsaCheck(sig, k);
-    if (back !== z) throw new Error('checking must bring back the fingerprint');
     const z2 = rsaToyFingerprint(utf8(MSG2), k.n);
-    const ok2 = back === z2;
-    if (ok2) throw new Error('a changed message must not check');
-    const base = { msg: MSG, msg2: MSG2, z, z2, d: k.d, e: k.e, size: k.n, sig, back, ok2 };
-    return RSA_PHASES.map((phase): RsaSigStep => ({ ...base, phase }));
+    const base = { msg: MSG, msg2: MSG2, z, z2, d: k.d, e: k.e, size: k.n };
+    const steps: RsaSigStep[] = [{ ...base, phase: 'message', count: null, value: z, sig: null, back: null, ok: null }];
+    // Signing: multiply the fingerprint by itself, one multiplication per step, the private number of times.
+    let value = z;
+    for (let count = 1n; count <= k.d; count++) {
+      if (count > 1n) value = (value * z) % k.n;
+      steps.push({ ...base, phase: 'sign', count, value, sig: count === k.d ? value : null, back: null, ok: null });
+    }
+    const sig = value;
+    if (sig !== rsaSign(z, k)) throw new Error('the walk must end on rsaSign');
+    steps.push({ ...base, phase: 'send', count: null, value: sig, sig, back: null, ok: null });
+    // Checking: multiply the signature by itself the public number of times.
+    for (let count = 1n; count <= k.e; count++) {
+      value = count === 1n ? sig : (value * sig) % k.n;
+      const done = count === k.e;
+      steps.push({ ...base, phase: 'check', count, value, sig, back: done ? value : null, ok: done ? value === z : null });
+    }
+    const back = value;
+    if (back !== rsaCheck(sig, k) || back !== z) throw new Error('checking must bring back the fingerprint');
+    if (back === z2) throw new Error('the changed message must not check');
+    steps.push({ ...base, phase: 'tamper', count: null, value: back, sig, back, ok: back === z2 });
+    return steps;
   },
   draw(s) {
-    const at = RSA_PHASES.indexOf(s.phase);
-    const pos = s.phase === 'message' ? s.z : s.phase === 'tamper' ? s.z2 : s.phase === 'check' ? s.back : s.sig;
-    const ticks = Array.from({ length: Number(s.size) }, (_, p): El => ({ key: `pos${p}`, tag: 'circle', role: 'plain', ...onRing(BigInt(p), s.size, RING.r), a: { r: 1.5 } }));
-    const mark = (key: string, p: bigint, role: Role, r = 6): El => ({ key, tag: 'circle', role, ...onRing(p, s.size, RING.r), a: { r } });
-    const els: El[] = [
-      { key: 'rim', tag: 'circle', role: 'plain', x: RING.cx, y: RING.cy, a: { r: RING.r } },
-      ...ticks,
-      { key: 'cursor', tag: 'circle', role: 'plain', ...onRing(pos, s.size, RING.r), a: { r: 11 } },
-      mark('fp', s.z, 'message'),
-    ];
-    if (at >= 1) els.push(mark('sig-dot', s.sig, 'public'));
-    if (at >= 3) els.push(mark('back', s.back, 'ok'));
-    if (at === 4) els.push(mark('fp2', s.z2, 'fail'));
-    els.push(txt('msg-text', 214, 40, at === 4 ? s.msg2 : s.msg, 'message', at === 4 ? 'msg2' : 'msg'), txt('msg-label', 316, 40, 'message'));
-    els.push(txt('z', 214, 66, s.z, 'message', 'z'), txt('fp-label', 240, 66, 'fingerprint'));
-    if (at >= 1) els.push(txt('sig', 214, 92, s.sig, 'public', 'sig'), txt('sig-label', 240, 92, 'signature'));
-    if (at === 1) els.push(txt('d', 214, 118, s.d, 'secret', 'd'), txt('priv', 240, 118, 'private number'));
-    if (at >= 3) els.push(txt('pub', 214, 144, s.e, 'public', 'e'), txt('pub-label', 240, 144, 'public number'));
-    if (at >= 3) els.push(txt('back-value', 214, 170, s.back, 'ok', 'back'), txt('back-label', 240, 170, 'back to the fingerprint'));
-    if (at === 4) els.push(txt('z2', 214, 196, s.z2, 'fail', 'z2'), txt('z2-label', 240, 196, 'fingerprint of the'), txt('z2-label-2', 240, 214, 'changed message'));
-    if (at >= 1) els.push(txt('real-sign', 20, 300, `${s.z}^${s.d} mod ${s.size} = ${s.sig}`, 'plain'));
-    return els.map((e) => (e.key === 'real-sign' ? { ...e, real: true } : e));
+    const ticks = Array.from({ length: Number(s.size) }, (_, p): El => dot(`pos${p}`, onRing(BigInt(p), s.size).x, onRing(BigInt(p), s.size).y, 1.5, 'plain', 'size'));
+    const mark = (key: string, p: bigint, role: Role, r = 6): El => ({ key, tag: 'circle', role, ...onRing(p, s.size), a: { r } });
+    const tamper = s.phase === 'tamper';
+    const checked = s.phase === 'check' && s.ok !== null;
+    const els: El[] = [{ key: 'rim', tag: 'circle', role: 'plain', x: RING.cx, y: RING.cy, a: { r: RING.r } }, ...ticks];
+    els.push(mark(tamper ? 'fp2' : 'fp', tamper ? s.z2 : s.z, 'message'));
+    if (s.sig !== null) els.push(mark('sig-dot', s.sig, 'public'));
+    // The landing point takes the outcome colour only at the step where the check is made.
+    if (checked) els.push(mark('landed', s.value, s.ok ? 'ok' : 'fail', 7));
+    if (tamper) els.push(mark('landed', s.value, s.ok ? 'ok' : 'fail', 7));
+    els.push({ key: 'cursor', tag: 'circle', role: 'plain', ...onRing(s.value, s.size), a: { r: 11 } });
+
+    const X = 214;
+    const L = 244;
+    els.push(txt('msg-text', X, 30, tamper ? s.msg2 : s.msg, 'message', tamper ? 'msg2' : 'msg'), txt('msg-label', 316, 30, tamper ? 'changed message' : 'message'));
+    els.push(tamper ? txt('z2', X, 54, s.z2, 'message', 'z2') : txt('z', X, 54, s.z, 'message', 'z'), txt('fp-label', L, 54, 'fingerprint'));
+    if (s.sig !== null) els.push(txt('sig', X, 78, s.sig, 'public', 'sig'), txt('sig-label', L, 78, 'signature'));
+    if (s.phase === 'sign') els.push(txt('d', X, 102, s.d, 'secret', 'd'), txt('d-label', L, 102, 'private number'));
+    if (s.phase === 'check' || tamper) els.push(txt('e', X, 102, s.e, 'public', 'e'), txt('e-label', L, 102, 'public number'));
+    if (s.count !== null) els.push(txt('count', X, 126, s.count, 'plain', 'count'), txt('count-label', L, 126, 'multiplications done'));
+    els.push(txt('value', X, 150, s.value, 'plain', 'value'), txt('value-label', L, 150, 'the hand is here'));
+    if (checked) els.push(txt('verdict', X, 180, 'lands on the fingerprint: good', s.ok ? 'ok' : 'fail'));
+    if (tamper) els.push(txt('verdict', X, 180, 'not this fingerprint: no match', s.ok ? 'ok' : 'fail'));
+    els.push(txt('key-hand', 20, 268, 'ringed: the hand'), dot('key-fp', 26, 288, 6, 'message'), txt('key-fp-label', 40, 293, 'fingerprint'));
+    if (s.sig !== null) els.push(dot('key-sig', 170, 288, 6, 'public'), txt('key-sig-label', 184, 293, 'signature'));
+    if (s.sig !== null) els.push(real(txt('real-sign', 20, 318, `${s.z}^${s.d} mod ${s.size} = ${s.sig}`)));
+    if (s.back !== null) els.push(real(txt('real-check', 250, 318, `${s.sig}^${s.e} mod ${s.size} = ${s.back}`)));
+    return els;
   },
   caption(s) {
     if (s.phase === 'message') return `The message has fingerprint ${s.z}. The owner signs that number.`;
-    if (s.phase === 'sign') return `The owner moves fingerprint ${s.z} with the private number ${s.d}. It lands on ${s.sig}.`;
+    if (s.phase === 'sign' && s.count === s.d) return `After ${s.d} multiplications the hand is at ${s.sig}: the signature.`;
+    if (s.phase === 'sign') return `Signing: ${s.z} multiplied ${s.count} of ${s.d} times. The hand is at ${s.value}.`;
     if (s.phase === 'send') return 'The message and the signature are now public. Anyone can read both.';
-    if (s.phase === 'check') return `Anyone moves ${s.sig} with the public number ${s.e}. It lands on ${s.back}, the fingerprint.`;
+    if (s.phase === 'check' && s.ok !== null) return `After ${s.e} multiplications the hand is back on ${s.back}, the fingerprint. Good.`;
+    if (s.phase === 'check') return `Anyone checks: ${s.sig} multiplied ${s.count} of ${s.e} times. The hand is at ${s.value}.`;
     return `The changed message has fingerprint ${s.z2}. The signature still lands on ${s.back}. No match.`;
   },
   check: {
@@ -108,32 +142,10 @@ export const sigRsa: Scene<RsaSigStep> = {
 
 // ---------- 2. sig-ecdsa ----------
 
-const EC_PHASES = ['keys', 'fingerprint', 'walk', 'first', 'second', 'counts', 'point', 'tamper'] as const;
-interface EcStep {
-  phase: (typeof EC_PHASES)[number];
-  msg: string;
-  msg2: string;
-  d: bigint;
-  Q: [bigint, bigint];
-  z: bigint;
-  z2: bigint;
-  k: bigint;
-  R: [bigint, bigint];
-  r: bigint;
-  kInv: bigint;
-  s: bigint;
-  w: bigint;
-  u1: bigint;
-  u2: bigint;
-  X: [bigint, bigint];
-  X2: [bigint, bigint];
-  ok: boolean;
-  ok2: boolean;
-}
-
+type Walk = 'key' | 'sign' | 'start' | 'pub' | 'tamper';
 const EC_D = 23n;
-/** Every affine point of the toy curve: each x with its y and its mirror image. */
-const CURVE_POINTS = (() => {
+/** Every point of the toy curve that has a position: each x with its y and its mirror image. */
+function curvePoints(): [bigint, bigint][] {
   const out: [bigint, bigint][] = [];
   for (let x = 0n; x < TOY.C.p; x++) {
     const p = lift(TOY.C, x);
@@ -141,85 +153,237 @@ const CURVE_POINTS = (() => {
     out.push(p);
     if (p[1] !== 0n) out.push([x, TOY.C.p - p[1]]);
   }
-  if (out.length !== Number(TOY.C.order) - 1) throw new Error('the toy curve must have order minus one affine points');
   return out;
-})();
-const EC_GRID = { x: 12, y: 24, s: 2.0, top: Number(TOY.C.p) - 1 };
-const plot = (p: [bigint, bigint]) => ({ x: EC_GRID.x + Number(p[0]) * EC_GRID.s, y: EC_GRID.y + (EC_GRID.top - Number(p[1])) * EC_GRID.s });
-const need = (p: Point, what: string): [bigint, bigint] => {
-  if (!p) throw new Error(`${what} must not be the point at infinity`);
-  return p;
-};
+}
+const GRID = { x: 40, y: 12, s: 4 };
+
+interface EcStep {
+  phase: 'walk' | 'fingerprint' | 'first' | 'second' | 'counts' | 'join' | 'match' | 'tamper-counts' | 'tamper-walk' | 'tamper';
+  /** The walk under way at this step, if any, its steps so far and its full count. */
+  walk: Walk | null;
+  count: bigint | null;
+  total: bigint | null;
+  /** How many hops of each walk are drawn now. */
+  keyHops: number;
+  signHops: number;
+  startHops: number;
+  pubHops: number;
+  tamperHops: number;
+  walks: Record<Walk, Hop[]>;
+  points: [bigint, bigint][];
+  pointCount: number;
+  order: bigint;
+  top: bigint;
+  G: [bigint, bigint];
+  Q: [bigint, bigint] | null;
+  d: bigint;
+  msg: string;
+  msg2: string;
+  z: bigint | null;
+  z2: bigint;
+  k: bigint;
+  R: [bigint, bigint];
+  r: bigint;
+  s: bigint;
+  u1: bigint;
+  u2: bigint;
+  u1b: bigint;
+  X: [bigint, bigint];
+  X2: [bigint, bigint];
+  ok: boolean;
+  ok2: boolean;
+}
 
 export const sigEcdsa: Scene<EcStep> = {
   id: 'sig-ecdsa',
   title: 'Signing on a curve',
   intro: ['sig.ecdsa.sign', 'sig.ecdsa.verify'],
   notes: ['sig.ecdsa.replay', 'sig.ecdsa.size', 'sig.ecdsa.fresh'],
-  view: [480, 400],
+  view: [480, 700],
   trace() {
     const { C, G } = TOY;
+    const g = need(G, 'the starting point');
+    const points = curvePoints();
+    if (points.length !== Number(C.order) - 1) throw new Error('all but the empty point must have a position');
     const Q = need(times(C, EC_D, G), 'the public key');
     const sig = ecdsaSign(C, G, EC_D, utf8(MSG));
     const R = need(sig.R, 'the signing point');
+    // The first-half line is drawn at R's left-right position, so that position must be the first half itself.
+    if (R[0] !== sig.r) throw new Error('the first half must equal the left-right position here');
     const v = ecdsaVerify(C, G, Q, sig.z, sig);
     const X = need(v.X, 'the checking point');
     if (!v.ok || X[0] !== R[0] || X[1] !== R[1]) throw new Error('the checker must land on the signer point');
     const z2 = ecdsaFingerprint(C, utf8(MSG2));
     const v2 = ecdsaVerify(C, G, Q, z2, sig);
-    if (v2.ok) throw new Error('a changed message must not check');
     const X2 = need(v2.X, 'the checking point for the changed message');
-    const base = { msg: MSG, msg2: MSG2, d: EC_D, Q, z: sig.z, z2, k: sig.k, R, r: sig.r, kInv: sig.kInv, s: sig.s, w: v.w, u1: v.u1, u2: v.u2, X, X2, ok: v.ok, ok2: v2.ok };
-    return EC_PHASES.map((phase): EcStep => ({ ...base, phase }));
+    if (v2.ok || v2.u2 !== v.u2) throw new Error('a changed message must not check, and only the count from the start changes');
+    const walks: Record<Walk, Hop[]> = {
+      key: walkHops(C, EC_D, G),
+      sign: walkHops(C, sig.k, G),
+      start: walkHops(C, v.u1, G),
+      pub: walkHops(C, v.u2, Q),
+      tamper: walkHops(C, v2.u1, G),
+    };
+    const join = (a: [bigint, bigint], b: [bigint, bigint]) => need(addPoints(C, a, b), 'the joined point');
+    if (join(walks.start.at(-1)!.at, walks.pub.at(-1)!.at).join() !== X.join()) throw new Error('the two walks must join at the checking point');
+    if (join(walks.tamper.at(-1)!.at, walks.pub.at(-1)!.at).join() !== X2.join()) throw new Error('the changed walks must join at the second checking point');
+
+    const none = { keyHops: 0, signHops: 0, startHops: 0, pubHops: 0, tamperHops: 0 };
+    const base = { walks, points, pointCount: points.length, order: C.order, top: C.p - 1n, G: g, d: EC_D, msg: MSG, msg2: MSG2, z2, k: sig.k, R, r: sig.r, s: sig.s, u1: v.u1, u2: v.u2, u1b: v2.u1, X, X2, ok: v.ok, ok2: v2.ok };
+    const steps: EcStep[] = [];
+    const still = (phase: EcStep['phase'], hops: Partial<typeof none>, z: bigint | null = sig.z) =>
+      steps.push({ ...base, ...none, ...hops, phase, walk: null, count: null, total: null, Q, z });
+    const walkSteps = (walk: Walk, field: keyof typeof none, keep: Partial<typeof none>, z: bigint | null) =>
+      walks[walk].forEach((h, i) =>
+        steps.push({ ...base, ...none, ...keep, [field]: i, phase: 'walk', walk, count: h.count, total: walks[walk].at(-1)!.count, Q: walk === 'key' && i < walks.key.length - 1 ? null : Q, z }),
+      );
+    walkSteps('key', 'keyHops', {}, null);
+    still('fingerprint', {});
+    walkSteps('sign', 'signHops', {}, sig.z);
+    still('first', { signHops: walks.sign.length - 1 });
+    still('second', { signHops: walks.sign.length - 1 });
+    still('counts', {});
+    walkSteps('start', 'startHops', {}, sig.z);
+    walkSteps('pub', 'pubHops', {}, sig.z);
+    still('join', {});
+    still('match', {});
+    still('tamper-counts', {});
+    still('tamper-walk', { tamperHops: walks.tamper.length - 1 });
+    still('tamper', {});
+    return steps;
   },
   draw(s) {
-    const at = EC_PHASES.indexOf(s.phase);
-    const els: El[] = CURVE_POINTS.map(([x, y]): El => ({ key: `pt-${x}-${y}`, tag: 'circle', role: 'plain', ...plot([x, y]), a: { r: 2 } }));
-    els.push({ key: 'G', tag: 'circle', role: 'public', ...plot(TOY.G!), a: { r: 4 } });
-    els.push({ key: 'Q', tag: 'circle', role: 'public', ...plot(s.Q), a: { r: 4 } });
-    if (at >= 2) els.push({ key: 'R', tag: 'circle', role: at >= 3 ? 'public' : 'secret', ...plot(s.R), a: { r: 4 } });
-    if (at === 3 || at === 4) {
-      const bottom = EC_GRID.y + EC_GRID.top * EC_GRID.s;
-      const p = plot(s.R);
-      els.push({ key: 'r-line', tag: 'line', role: 'public', x: p.x, y: p.y, a: { x1: 0, y1: 0, x2: 0, y2: bottom - p.y } });
-    }
-    if (at === 5 || at === 6) els.push({ key: 'X', tag: 'circle', role: 'ok', ...plot(s.X), a: { r: 5 } });
-    if (at === 7) els.push({ key: 'X2', tag: 'circle', role: 'fail', ...plot(s.X2), a: { r: 5 } });
+    const top = Number(s.top);
+    const plot = (p: [bigint, bigint]) => ({ x: GRID.x + Number(p[0]) * GRID.s, y: GRID.y + (top - Number(p[1])) * GRID.s });
+    const bottom = GRID.y + top * GRID.s;
+    const tamper = s.phase.startsWith('tamper');
+    const els: El[] = s.points.map((p): El => ({ key: `pt-${p[0]}-${p[1]}`, tag: 'circle', role: 'plain', ...plot(p), a: { r: 3.2 }, n: 'pointCount' }));
 
-    els.push(dot('G-swatch', 240,44, 4, 'public'), txt('G-label', 264,48, 'starting point'));
-    els.push(dot('Q-swatch', 240,68, 4, 'public'), txt('Q-label', 264,72, 'public key'));
-    els.push(txt('d', 240,96, s.d, 'secret', 'd'), txt('d-label', 264,96, 'private count'));
-    els.push(txt('msg-text', 240,120, at === 7 ? s.msg2 : s.msg, 'message', at === 7 ? 'msg2' : 'msg'), txt('msg-label', 340, 120, 'message'));
-    if (at >= 1) els.push(txt('z', 240,144, at === 7 ? s.z2 : s.z, at === 7 ? 'fail' : 'message', at === 7 ? 'z2' : 'z'), txt('z-label', 264,144, 'fingerprint'));
-    if (at >= 2) els.push(txt('k', 240,168, s.k, 'secret', 'k'), txt('k-label', 264,168, 'fresh count walked'));
-    if (at >= 3) els.push(txt('r', 240,192, s.r, 'public', 'r'), txt('r-label', 264,192, 'first half'));
-    if (at >= 4) {
-      els.push(txt('kInv', 240,216, s.kInv, 'secret', 'kInv'), txt('kInv-label', 264,216, 'inverse of the count'));
-      els.push(txt('s', 240,240, s.s, 'public', 's'), txt('s-label', 264,240, 'second half'));
+    // The first half, once published, is a line across the grid at that left-right position.
+    const firstOn = ['first', 'second', 'counts', 'join', 'match'].includes(s.phase) || tamper || (s.walk === 'start' || s.walk === 'pub');
+    if (firstOn) {
+      const at = plot([s.r, 0n]);
+      els.push({ key: 'r-line', tag: 'line', role: 'public', x: at.x, y: GRID.y, a: { x1: 0, y1: 0, x2: 0, y2: bottom - GRID.y } });
+      els.push(txt('r-mark', at.x, bottom + 18, s.r, 'public', 'r', 'middle'));
     }
-    if (at >= 5) {
-      els.push(txt('u1', 240,264, s.u1, 'public', 'u1'), txt('u1-label', 264,264, 'count from the start'));
-      els.push(txt('u2', 240,288, s.u2, 'public', 'u2'), txt('u2-label', 264,288, 'count from the public key'));
+    els.push(txt('axis', 470, bottom + 18, 'left-right position', 'plain', undefined, 'end'));
+
+    // Walks: one line per hop, ending in a small ring on the point it lands on. Only the walk under way is drawn.
+    // The owner's walks are secret (they give the count away), the checker's are public.
+    const paths: [Walk, number, Role][] = [
+      ['key', s.keyHops, 'secret'],
+      ['sign', s.signHops, 'secret'],
+      ['start', s.startHops, 'public'],
+      ['pub', s.pubHops, 'public'],
+      ['tamper', s.tamperHops, 'public'],
+    ];
+    for (const [walk, hops, role] of paths) {
+      const field = `${walk}Hops`;
+      for (let i = 1; i <= hops; i++) {
+        const [a, b] = [plot(s.walks[walk][i - 1].at), plot(s.walks[walk][i].at)];
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        els.push({ key: `${walk}-hop-${i}`, tag: 'path', role, x: a.x, y: a.y, n: field, a: { d: `M0 0L${dx} ${dy}M${dx + 3.5} ${dy}a3.5 3.5 0 1 0 -7 0a3.5 3.5 0 1 0 7 0` } });
+      }
     }
-    if (at === 5 || at === 6) els.push(dot('X-swatch', 240,312, 5, 'ok'), txt('X-label', 264,316, at === 6 ? 'checker lands here' : 'checker walks', 'ok'));
-    if (at === 7) {
-      els.push(dot('X2-swatch', 240,312, 5, 'fail'), txt('X2-label', 264,316, 'changed message', 'fail'));
-      els.push(txt('X2-label-2', 264,336, 'lands elsewhere', 'fail'));
+    // Joining the checker's two walks: a line from each end point to the point they add up to.
+    if (s.phase === 'join' || s.phase === 'match' || s.phase === 'tamper') {
+      const end = s.phase === 'tamper' ? s.X2 : s.X;
+      const from = s.phase === 'tamper' ? s.walks.tamper.at(-1)!.at : s.walks.start.at(-1)!.at;
+      els.push(seg('join-a', plot(from), plot(end), 'public'), seg('join-b', plot(s.walks.pub.at(-1)!.at), plot(end), 'public'));
     }
-    if (at >= 4) els.push(txt('real-s', 12, 300, `s = k⁻¹(z + r·d) mod ${TOY.C.order} = ${s.s}`, 'plain'));
-    if (at >= 5) els.push(txt('real-x', 12, 322, `X = u1·G + u2·Q = ${s.X[0]}, ${s.X[1]}`, 'plain'));
-    return els.map((e) => (e.key === 'real-s' || e.key === 'real-x' ? { ...e, real: true } : e));
+
+    els.push({ key: 'G', tag: 'circle', role: 'public', ...plot(s.G), a: { r: 6 } });
+    if (s.Q) {
+      const q = plot(s.Q);
+      els.push({ key: 'Q', tag: 'rect', role: 'public', x: q.x - 6, y: q.y - 6, a: { width: 12, height: 12 } });
+    }
+    // Where the walks meet: a diamond, public when joined, in the outcome colour only at the step where the check is made.
+    const meet: Role | null = s.phase === 'join' ? 'public' : s.phase === 'match' ? (s.ok ? 'ok' : 'fail') : s.phase === 'tamper' ? (s.ok2 ? 'ok' : 'fail') : null;
+    if (meet) els.push(diamond('landed', plot(s.phase === 'tamper' ? s.X2 : s.X), 9, meet));
+    if (s.walk) {
+      const h = s.walks[s.walk][s[`${s.walk}Hops` as const]];
+      els.push({ key: `cursor-${s.walk}`, tag: 'circle', role: 'plain', ...plot(h.at), a: { r: 9 } });
+    }
+    if (s.phase === 'first' || s.phase === 'second') els.push({ key: 'cursor-sign', tag: 'circle', role: 'plain', ...plot(s.R), a: { r: 9 } });
+    // A finished checker walk keeps its ring where it ended, ready to be joined.
+    const rest = (walk: Walk, when: boolean) => when && els.push({ key: `cursor-${walk}`, tag: 'circle', role: 'plain', ...plot(s.walks[walk].at(-1)!.at), a: { r: 9 } });
+    rest('start', s.walk === 'pub' || s.phase === 'join' || s.phase === 'match');
+    rest('pub', s.phase === 'join' || s.phase === 'match' || s.phase === 'tamper-walk' || s.phase === 'tamper');
+    rest('tamper', s.phase === 'tamper-walk' || s.phase === 'tamper');
+
+    // Words under the grid.
+    const L = 16;
+    const R = 250;
+    const y0 = bottom + 46;
+    const row = (i: number) => y0 + 24 * i;
+    els.push(dot('G-swatch', L + 6, row(0) - 5, 6, 'public'), txt('G-label', L + 20, row(0), 'starting point'));
+    if (s.Q) els.push({ key: 'Q-swatch', tag: 'rect', role: 'public', x: R, y: row(0) - 11, a: { width: 12, height: 12 } }, txt('Q-label', R + 20, row(0), 'public key'));
+    els.push(txt('d', L, row(1), s.d, 'secret', 'd'), txt('d-label', L + 36, row(1), 'private count'));
+    if (s.z !== null && !tamper) els.push(txt('z', R, row(1), s.z, 'message', 'z'), txt('z-label', R + 36, row(1), 'fingerprint'));
+    if (tamper) els.push(txt('z2', R, row(1), s.z2, 'message', 'z2'), txt('z-label', R + 36, row(1), 'fingerprint'));
+    if (s.z !== null) els.push(txt('msg-text', L, row(2), tamper ? s.msg2 : s.msg, 'message', tamper ? 'msg2' : 'msg'), txt('msg-label', L + 104, row(2), tamper ? 'changed' : 'message'));
+    if (s.walk === 'sign' || s.phase === 'first' || s.phase === 'second') els.push(txt('k', R, row(2), s.k, 'secret', 'k'), txt('k-label', R + 36, row(2), 'second secret count'));
+    if (firstOn) els.push({ key: 'r-swatch', tag: 'line', role: 'public', x: L + 6, y: row(3) - 12, a: { x1: 0, y1: 0, x2: 0, y2: 14 } }, txt('r-label', L + 20, row(3), 'first half, published'));
+    if (s.phase === 'second' || s.phase === 'counts' || s.walk === 'start' || s.walk === 'pub' || s.phase === 'join' || s.phase === 'match' || tamper)
+      els.push(txt('s', R, row(3), s.s, 'public', 's'), txt('s-label', R + 36, row(3), 'second half'));
+    if (s.phase === 'counts' || s.walk === 'start' || s.walk === 'pub' || s.phase === 'join' || s.phase === 'match') {
+      els.push(txt('u1', L, row(4), s.u1, 'public', 'u1'), txt('u1-label', L + 36, row(4), 'count from the start'));
+      els.push(txt('u2', R, row(4), s.u2, 'public', 'u2'), txt('u2-label', R + 36, row(4), 'count from public key'));
+    }
+    if (tamper) {
+      els.push(txt('u1b', L, row(4), s.u1b, 'public', 'u1b'), txt('u1-label', L + 36, row(4), 'count from the start'));
+      els.push(txt('u2', R, row(4), s.u2, 'public', 'u2'), txt('u2-label', R + 36, row(4), 'count from public key'));
+    }
+    // Any walk line on the grid gets its words: the owner's are secret, the checker's (and the join) public.
+    const secretLines = s.keyHops + s.signHops > 0;
+    const publicLines = s.startHops + s.pubHops + s.tamperHops > 0 || meet !== null;
+    if (secretLines || publicLines) {
+      const role: Role = secretLines ? 'secret' : 'public';
+      els.push(seg('walk-swatch', { x: L, y: row(5) - 5 }, { x: L + 20, y: row(5) - 5 }, role));
+      els.push(txt('walk-label', L + 28, row(5), role === 'secret' ? "owner's walk, secret" : "checker's walk, public"));
+    }
+    if (s.walk) els.push(txt('count', 300, row(5), s.count!, 'plain', 'count', 'end'), txt('of', 308, row(5), 'of'), txt('total', 334, row(5), s.total!, 'plain', 'total'), txt('steps', 368, row(5), 'steps'));
+    if (meet) {
+      const X = s.phase === 'tamper' ? s.X2 : s.X;
+      els.push(diamond('X-swatch', { x: L + 6, y: row(6) - 5 }, 7, meet), txt('X0', L + 20, row(6), X[0], 'public', s.phase === 'tamper' ? 'X2.0' : 'X.0'), txt('X-label', L + 56, row(6), 'left-right position where walks meet'));
+    }
+    if (s.phase === 'match') els.push(txt('verdict', L, row(7), 'on the first-half line: good', s.ok ? 'ok' : 'fail'));
+    if (s.phase === 'tamper') els.push(txt('verdict', L, row(7), 'off the first-half line: no match', s.ok2 ? 'ok' : 'fail'));
+    if (s.walk) {
+      const h = s.walks[s.walk][s[`${s.walk}Hops` as const]];
+      const from = s.walk === 'pub' ? 'Q' : 'G';
+      els.push(real(txt('real-walk', L, row(8), `${h.count}·${from} = (${h.at[0]}, ${h.at[1]})`)));
+    }
+    if (s.phase === 'second') els.push(real(txt('real-s', L, row(8), `s = ${s.k}⁻¹(${s.z} + ${s.r}·${s.d}) mod ${s.order} = ${s.s}`)));
+    if (s.phase === 'join' || s.phase === 'match') els.push(real(txt('real-x', L, row(8), `${s.u1}·G + ${s.u2}·Q = (${s.X[0]}, ${s.X[1]})`)));
+    if (s.phase === 'tamper') els.push(real(txt('real-x', L, row(8), `${s.u1b}·G + ${s.u2}·Q = (${s.X2[0]}, ${s.X2[1]})`)));
+    return els;
   },
   caption(s) {
     const [rx, ry] = s.R;
-    if (s.phase === 'keys') return `The private count ${s.d} walks the starting point to the public key.`;
+    if (s.walk) {
+      const h = s.walks[s.walk][s[`${s.walk}Hops` as const]];
+      const first = s.count === 1n;
+      const last = s.count === s.total;
+      if (s.walk === 'key' && first) return `The owner walks its private count, ${s.d} steps, from the starting point.`;
+      if (s.walk === 'key' && last) return `After ${s.d} steps the owner lands here. This point is the public key.`;
+      if (s.walk === 'sign' && first) return `To sign, the owner walks a second secret count, ${s.k} steps, from the start.`;
+      if (s.walk === 'sign' && last) return `After ${s.k} steps the signer lands at ${rx}, ${ry}.`;
+      if (s.walk === 'start' && first) return `The checker walks ${s.u1} steps from the starting point.`;
+      if (s.walk === 'start' && last) return `After ${s.u1} steps the checker is at ${h.at[0]}, ${h.at[1]}.`;
+      if (s.walk === 'pub' && first) return `Second walk: ${s.u2} steps, starting at the public key and stepping by it.`;
+      if (s.walk === 'pub' && last) return `After ${s.u2} steps of the public key the checker is at ${h.at[0]}, ${h.at[1]}.`;
+      return `Double the steps so far, plus one when needed: ${s.count} of ${s.total} steps.`;
+    }
     if (s.phase === 'fingerprint') return `The message has fingerprint ${s.z}. Signing covers that number.`;
-    if (s.phase === 'walk') return `A secret count for this signature alone, ${s.k}. Walking it lands at ${rx}, ${ry}.`;
-    if (s.phase === 'first') return `The first half is where that point lands on the clock: ${s.r}.`;
-    if (s.phase === 'second') return `The second half, ${s.s}, ties the fingerprint ${s.z} to both secret counts.`;
+    if (s.phase === 'first') return `The first half is the left-right position of that point: ${s.r}.`;
+    if (s.phase === 'second') return `The second half, ${s.s}, joins the fingerprint, the first half and both secret counts.`;
     if (s.phase === 'counts') return `The checker works out two counts, ${s.u1} and ${s.u2}, from public values only.`;
-    if (s.phase === 'point') return `The checker walks ${s.u1} from the start and ${s.u2} from the public key. Same point.`;
-    return `Changed message: fingerprint ${s.z2}. The checker lands on ${s.X2[0]}, ${s.X2[1]}. No match.`;
+    if (s.phase === 'join') return `The checker adds the two end points. They meet at ${s.X[0]}, ${s.X[1]}.`;
+    if (s.phase === 'match') return `That left-right position, ${s.X[0]}, is the first half. The signature is good.`;
+    if (s.phase === 'tamper-counts') return `Changed message: fingerprint ${s.z2}. The checker's counts become ${s.u1b} and ${s.u2}.`;
+    if (s.phase === 'tamper-walk') return `Only the walk from the start changes: now ${s.u1b} steps.`;
+    return `The walks meet at ${s.X2[0]}, ${s.X2[1]}, off the first-half line. No match.`;
   },
   check: {
     label: 'Sign and check',
@@ -246,21 +410,39 @@ export const sigEcdsa: Scene<EcStep> = {
 
 /** The published RFC 8032 section 7.1 test 1 secret key, for the full-size check only. */
 const ED_TEST_KEY = fromHex('9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60');
-const ED_PHASES = ['key', 'count', 'point', 'halves', 'again', 'other', 'check'] as const;
-const ED_COLS = 20;
-const ED_CELL = 22;
+const ED_RING = { cx: 240, cy: 300, r: 96 };
+const edRing = (pos: bigint, size: bigint, r = ED_RING.r) => {
+  const turn = (Number(pos) / Number(size)) * 2 * Math.PI;
+  return { x: ED_RING.cx + r * Math.sin(turn), y: ED_RING.cy - r * Math.cos(turn) };
+};
+/** Where the inputs sit on their cards, inside the fingerprint box, and where the count leaves the box. */
+const ED_AT = { prefixCard: { x: 24, y: 58 }, msgCard: { x: 260, y: 58 }, prefixBox: { x: 158, y: 156 }, msgBox: { x: 212, y: 156 }, out: { x: 240, y: 170 } };
+
+interface EdRun {
+  /** Trace field names of this run's message and count, for the drawn texts. */
+  msgField: 'msg' | 'msg2';
+  countField: 'r' | 'r2' | 'r3';
+  msg: string;
+  count: bigint;
+}
 interface EdStep {
-  phase: (typeof ED_PHASES)[number];
+  phase: 'inputs' | 'feed' | 'out' | 'sign' | 'check';
+  /** The run (1 to 3) being fed or coming out at this step. */
+  run: number | null;
   prefix: string;
   msg: string;
   msg2: string;
+  /** How many counts are possible: the number of points in the group the signatures use. */
+  L: bigint;
   r: bigint;
-  R: [bigint, bigint];
-  kk: bigint;
-  S: bigint;
   r2: bigint;
   r3: bigint;
-  ok: boolean;
+  runs: EdRun[];
+  R: [bigint, bigint];
+  S: bigint;
+  pubHex: string;
+  sigHex: string;
+  ok: boolean | null;
 }
 
 export const sigEd: Scene<EdStep> = {
@@ -268,7 +450,7 @@ export const sigEd: Scene<EdStep> = {
   title: 'A signature with no random draw',
   intro: ['sig.ed.derived', 'sig.ed.same'],
   notes: ['sig.ed.why', 'sig.ed.toy', 'sig.ed.rfc', 'sig.ed.ecdsa'],
-  view: [480, 380],
+  view: [480, 590],
   trace() {
     const secret = utf8('k1');
     const key = edKey(TOY_ED, secret);
@@ -276,44 +458,82 @@ export const sigEd: Scene<EdStep> = {
     const again = edSign(TOY_ED, secret, utf8(MSG));
     if (again.r !== a.r || hex(again.sig) !== hex(a.sig)) throw new Error('the same message must give the same signature');
     const other = edSign(TOY_ED, secret, utf8(MSG2));
-    if (!edVerify(TOY_ED, key.pub, utf8(MSG), a.sig)) throw new Error('the signature must check with the public key');
-    const base = { prefix: hex(key.prefix), msg: MSG, msg2: MSG2, r: a.r, R: a.R, kk: a.k, S: a.S, r2: again.r, r3: other.r, ok: true };
-    return ED_PHASES.map((phase): EdStep => ({ ...base, phase }));
+    if (other.r === a.r) throw new Error('the picture needs the changed message to give another count');
+    const ok = edVerify(TOY_ED, key.pub, utf8(MSG), a.sig);
+    if (!ok) throw new Error('the signature must check with the public key');
+    const runs: EdRun[] = [
+      { msgField: 'msg', countField: 'r', msg: MSG, count: a.r },
+      { msgField: 'msg', countField: 'r2', msg: MSG, count: again.r },
+      { msgField: 'msg2', countField: 'r3', msg: MSG2, count: other.r },
+    ];
+    const base = { prefix: hex(key.prefix), msg: MSG, msg2: MSG2, L: TOY_ED.L, r: a.r, r2: again.r, r3: other.r, runs, R: a.R, S: a.S, pubHex: hex(key.pub), sigHex: hex(a.sig) };
+    return [
+      { ...base, phase: 'inputs', run: 1, ok: null },
+      ...[1, 2, 3].flatMap((run): EdStep[] => [
+        { ...base, phase: 'feed', run, ok: null },
+        { ...base, phase: 'out', run, ok: null },
+      ]),
+      { ...base, phase: 'sign', run: null, ok: null },
+      { ...base, phase: 'check', run: null, ok },
+    ];
   },
-  draw(s) {
-    const at = ED_PHASES.indexOf(s.phase);
+  draw(s, i) {
     const els: El[] = [];
-    els.push(txt('prefix', 20, 30, s.prefix, 'secret', 'prefix'), txt('prefix-label', 80, 30, 'secret part of the key'));
-    els.push(txt('msg-text', 20, 54, at === 5 ? s.msg2 : s.msg, 'message', at === 5 ? 'msg2' : 'msg'), txt('msg-label', 120, 54, 'message'));
-    els.push({ key: 'hash-box', tag: 'rect', role: 'plain', x: 20, y: 70, a: { width: 440, height: 28 } }, txt('hash-box-text', 30, 89, 'fingerprint of secret part and message'));
-    const cell = (p: number) => ({ x: 20 + (p % ED_COLS) * ED_CELL, y: 120 + Math.floor(p / ED_COLS) * ED_CELL });
-    for (let p = 0; p < 97; p++) {
-      const c = cell(p);
-      const role: Role = (at >= 1 && at <= 3 && p === Number(s.r)) || (at === 5 && p === Number(s.r3)) ? 'secret' : 'plain';
-      els.push({ key: `c${p}`, tag: 'rect', role, x: c.x, y: c.y, a: { width: 18, height: 18 } });
+    // Cards for the two inputs, the fingerprint box, and the ring of every possible count.
+    els.push({ key: 'card-prefix', tag: 'rect', role: 'plain', x: 12, y: 12, a: { width: 220, height: 60 } }, txt('prefix-label', 24, 34, 'secret part of the key'));
+    els.push({ key: 'card-msg', tag: 'rect', role: 'plain', x: 248, y: 12, a: { width: 220, height: 60 } }, txt('msg-label', 260, 34, 'message'));
+    els.push(seg('feed-a', { x: 122, y: 72 }, { x: 200, y: 100 }, 'plain'), seg('feed-b', { x: 358, y: 72 }, { x: 280, y: 100 }, 'plain'), seg('feed-out', ED_AT.out, { x: 240, y: 204 }, 'plain'));
+    els.push({ key: 'box', tag: 'rect', role: 'plain', x: 140, y: 100, a: { width: 200, height: 70 } }, txt('box-label', 240, 124, 'fingerprint', 'plain', undefined, 'middle'));
+    els.push({ key: 'ring', tag: 'circle', role: 'plain', x: ED_RING.cx, y: ED_RING.cy, a: { r: ED_RING.r } });
+    for (let p = 0n; p < s.L; p++) els.push(dot(`tick${p}`, edRing(p, s.L).x, edRing(p, s.L).y, 1.8, 'plain', 'L'));
+    els.push(txt('L', 16, 226, s.L, 'plain', 'L'), txt('L-label', 44, 226, 'possible counts'));
+
+    // Each run: its two inputs wait on the cards, slide into the box, and the count slides out onto the ring.
+    s.runs.forEach((run, j) => {
+      const n = j + 1;
+      const waiting = i === 2 * n - 2;
+      const inBox = i === 2 * n - 1;
+      if (waiting || inBox) {
+        els.push(txt(`prefix-${n}`, (inBox ? ED_AT.prefixBox : ED_AT.prefixCard).x, (inBox ? ED_AT.prefixBox : ED_AT.prefixCard).y, s.prefix, 'secret', 'prefix'));
+        els.push(txt(`msg-${n}`, (inBox ? ED_AT.msgBox : ED_AT.msgCard).x, (inBox ? ED_AT.msgBox : ED_AT.msgCard).y, run.msg, 'message', run.msgField));
+      }
+      if (inBox) els.push(dot(`count-${n}`, ED_AT.out.x, ED_AT.out.y, 0, 'secret'));
+      if (i >= 2 * n) {
+        const at = edRing(run.count, s.L);
+        els.push(dot(`count-${n}`, at.x, at.y, 7, 'secret'));
+        // The second run lands on the first run's place, so only runs 1 and 3 are labelled on the ring.
+        if (n !== 2) {
+          const lab = edRing(run.count, s.L, ED_RING.r + 20);
+          els.push(txt(`ring-label-${n}`, lab.x + (lab.x >= ED_RING.cx ? 4 : -4), lab.y + 5, run.count, 'secret', run.countField, lab.x >= ED_RING.cx ? 'start' : 'end'));
+        }
+        const y = 450 + 24 * j;
+        els.push(txt(`row-msg-${n}`, 16, y, run.msg, 'message', run.msgField), txt(`row-gives-${n}`, 124, y, 'gives count'), txt(`row-count-${n}`, 232, y, run.count, 'secret', run.countField));
+        if (n === 2) els.push(txt('row-same', 268, y, 'the same', 'plain'));
+      }
+    });
+    if (s.phase === 'out' && s.run === 2) els.push({ key: 'cursor', tag: 'circle', role: 'plain', ...edRing(s.r2, s.L), a: { r: 12 } });
+    els.push(dot('count-swatch', 346, 221, 7, 'secret'), txt('count-swatch-label', 360, 226, 'count, secret'));
+
+    els.push(txt('pub', 16, 530, s.pubHex, 'public', 'pubHex'), txt('pub-label', 68, 530, 'public key'));
+    if (s.phase === 'sign' || s.phase === 'check') els.push(txt('sig', 16, 554, s.sigHex, 'public', 'sigHex'), txt('sig-label', 100, 554, 'signature, sent with'), txt('sig-msg', 276, 554, s.msg, 'message', 'msg'));
+    if (s.phase === 'check') els.push(txt('verdict', 16, 578, s.ok ? 'checks with the public key: good' : 'does not check', s.ok ? 'ok' : 'fail'));
+    if (s.phase === 'out') {
+      const run = s.runs[s.run! - 1];
+      els.push(real(txt('real-r', 16, 192, `H(${s.prefix} ‖ ${run.msg}) mod ${s.L} = ${run.count}`)));
     }
-    if (at === 4) {
-      const c = cell(Number(s.r));
-      els.push({ key: 'again', tag: 'rect', role: 'ok', x: c.x - 3, y: c.y - 3, a: { width: 24, height: 24 } });
-    }
-    if (at >= 1 && at <= 3) els.push(txt('r', 20, 250, s.r, 'secret', 'r'), txt('count-label', 60, 250, 'count'));
-    if (at === 4) els.push(txt('r2', 20, 250, s.r2, 'ok', 'r2'), txt('again-label', 60, 250, 'same message, same count'));
-    if (at === 5) els.push(txt('r3', 20, 250, s.r3, 'secret', 'r3'), txt('other-label', 60, 250, 'another message, another count'));
-    if (at >= 3 && at <= 4) els.push(txt('kk', 20, 274, s.kk, 'secret', 'kk'), txt('kk-label', 60, 274, 'mixing number'));
-    if (at >= 3 && at <= 4) els.push(txt('S', 20, 298, s.S, 'public', 'S'), txt('S-label', 60, 298, 'second half'));
-    if (at === 6) els.push(txt('ok-text', 20, 322, 'checked with the public key', 'ok'));
-    if (at >= 1) els.push(txt('real-r', 20, 350, `r = H(prefix, M) mod 97 = ${s.r}`, 'plain'));
-    return els.map((e) => (e.key === 'real-r' ? { ...e, real: true } : e));
+    if (s.phase === 'sign') els.push(real(txt('real-r', 16, 192, `R = ${s.r}·B = (${s.R[0]}, ${s.R[1]}), S = ${s.S}`)));
+    return els;
   },
   caption(s) {
-    const [rx, ry] = s.R;
-    if (s.phase === 'key') return `The secret key gives a secret part, ${s.prefix}, and a public key.`;
-    if (s.phase === 'count') return `The count comes from a fingerprint of the secret part and the message: ${s.r}.`;
-    if (s.phase === 'point') return `Walking the count from the base point lands at ${rx}, ${ry}.`;
-    if (s.phase === 'halves') return `The second half, ${s.S}, uses the mixing number ${s.kk} and the count.`;
-    if (s.phase === 'again') return `Signing the same message again gives the same count, ${s.r2}. Nothing was drawn at random.`;
-    if (s.phase === 'other') return `A different message gives a different count, ${s.r3}.`;
-    return `Checked with the public key: ${s.ok ? 'good' : 'not good'}.`;
+    if (s.phase === 'inputs') return `Two inputs: the secret part of the key, ${s.prefix}, and the message.`;
+    if (s.phase === 'feed' && s.run === 1) return 'Both inputs go into one fingerprint.';
+    if (s.phase === 'out' && s.run === 1) return `Out comes the count, ${s.r}, one of ${s.L} possible values.`;
+    if (s.phase === 'feed' && s.run === 2) return 'Sign the same message again: the same two inputs go in.';
+    if (s.phase === 'out' && s.run === 2) return `Out comes ${s.r2} again. Nothing was drawn at random.`;
+    if (s.phase === 'feed') return `Now the message is ${s.msg2}. The secret part stays the same.`;
+    if (s.phase === 'out') return `A different message gives a different count: ${s.r3}.`;
+    if (s.phase === 'sign') return `The signature on ${s.msg} is made with count ${s.r}: ${s.sigHex}.`;
+    return `Anyone checks it with the public key ${s.pubHex}: ${s.ok ? 'good' : 'not good'}.`;
   },
   check: {
     label: 'Sign twice',
@@ -333,11 +553,15 @@ export const sigEd: Scene<EdStep> = {
 
 // ---------- 4. sig-chain ----------
 
-/** Three toy keys: the root the browser holds, an issuer it vouches for, and a site. */
+/** The three toy keys, each private count written once: the root the browser trusts, an issuer, and a site. */
+const CHAIN = { root: { name: 'Toy Root', d: 23n }, mid: { name: 'Toy Issuer', d: 58n }, site: { name: 'example.com', d: 77n } };
+const TAMPERED = 'examp1e.com';
+
 function chainKeys() {
-  const root = { name: 'Toy Root', key: need(times(TOY.C, 23n, TOY.G), 'root key') };
-  const mid = issueCert('Toy Issuer', need(times(TOY.C, 58n, TOY.G), 'issuer key'), root.name, 23n);
-  const site = issueCert('example.com', need(times(TOY.C, 77n, TOY.G), 'site key'), mid.name, 58n);
+  const pub = (d: bigint) => need(times(TOY.C, d, TOY.G), 'a public key');
+  const root = { name: CHAIN.root.name, key: pub(CHAIN.root.d) };
+  const mid = issueCert(CHAIN.mid.name, pub(CHAIN.mid.d), root.name, CHAIN.root.d);
+  const site = issueCert(CHAIN.site.name, pub(CHAIN.site.d), mid.name, CHAIN.mid.d);
   return { root, mid, site };
 }
 
@@ -349,81 +573,99 @@ interface ChainStep {
   mid: ToyCert;
   site: ToyCert;
   siteName: string;
-  issuerD: bigint | null;
+  /** Who signs at this step, and the private count it signs with. Only at the two issue steps. */
+  signer: string | null;
+  signerD: bigint | null;
   links: LinkCheck[];
   bad: LinkCheck[];
 }
+
+/** Card tops: the root (what the browser holds), the issuer certificate, the site certificate. */
+const CARD = { x: 8, w: 300, root: 4, mid: 124, site: 262 };
 
 export const sigChain: Scene<ChainStep> = {
   id: 'sig-chain',
   title: 'A chain of signatures',
   intro: ['sig.chain.cert', 'sig.chain.root'],
   notes: ['sig.chain.tamper', 'sig.chain.toy', 'sig.chain.real'],
-  view: [480, 400],
+  view: [480, 372],
   trace() {
     const { root, mid, site } = chainKeys();
     const rootKey = need(root.key, 'root key');
     const links = checkChain([site, mid], root);
     if (!links.every((l) => l.ok)) throw new Error('the honest chain must check');
-    const bad = checkChain([{ ...site, name: 'examp1e.com' }, mid], root);
+    const bad = checkChain([{ ...site, name: TAMPERED }, mid], root);
     if (bad[0].ok || !bad[1].ok) throw new Error('a changed name must fail its own link only');
-    const issuerD = [23n, 58n, null, null, null, null];
-    return CHAIN_PHASES.map((phase, i): ChainStep => ({
+    const signers: Partial<Record<ChainStep['phase'], { name: string; d: bigint }>> = { issue1: CHAIN.root, issue2: CHAIN.mid };
+    return CHAIN_PHASES.map((phase): ChainStep => ({
       phase,
       rootName: root.name,
       rootKey,
       mid,
       site,
-      siteName: phase === 'tamper' ? 'examp1e.com' : site.name,
-      issuerD: i === 1 ? issuerD[0] : i === 2 ? issuerD[1] : null,
+      siteName: phase === 'tamper' ? TAMPERED : site.name,
+      signer: signers[phase]?.name ?? null,
+      signerD: signers[phase]?.d ?? null,
       links,
       bad,
     }));
   },
   draw(s) {
     const at = CHAIN_PHASES.indexOf(s.phase);
+    const tamper = s.phase === 'tamper';
+    const X = CARD.x + 12;
+    const V = 132;
     const els: El[] = [];
-    // Cards: the root always; the issuer from the first issue step; the site from the second.
-    els.push({ key: 'card-root', tag: 'rect', role: 'plain', x: 80, y: 4, a: { width: 380, height: 104 } });
-    els.push(txt('root-name', 96, 24, s.rootName, 'public', 'rootName'), txt('root-held', 250, 24, 'held by the browser'));
-    els.push(txt('root-key-label', 96, 42, 'public key'), txt('root-key-0', 224,42, s.rootKey[0], 'public', 'rootKey.0'), txt('root-key-comma', 244,42, ','), txt('root-key-1', 252,42, s.rootKey[1], 'public', 'rootKey.1'));
-    if (at >= 1) {
-      els.push({ key: 'card-mid', tag: 'rect', role: 'plain', x: 80, y: 144, a: { width: 380, height: 104 } });
-      els.push(txt('mid-name', 96, 164, s.mid.name, 'message', 'mid.name'), txt('mid-signed', 250, 164, 'signed by'), txt('mid-issuer', 336, 164, s.mid.issuer, 'plain', 'mid.issuer'));
-      els.push(txt('mid-key-label', 96, 182, 'public key'), txt('mid-key-0', 224,182, s.mid.key![0], 'public', 'mid.key.0'), txt('mid-key-comma', 244,182, ','), txt('mid-key-1', 252,182, s.mid.key![1], 'public', 'mid.key.1'));
-      els.push(txt('mid-r-label', 96, 200, 'first half'), txt('mid-r', 224, 200, s.mid.sig.r, 'public', 'mid.sig.r'));
-      els.push(txt('mid-s-label', 96, 218, 'second half'), txt('mid-s', 224, 218, s.mid.sig.s, 'public', 'mid.sig.s'));
+    // The browser's own copy of the root: a name and a public key, nothing private.
+    els.push({ key: 'card-root', tag: 'rect', role: 'plain', x: CARD.x, y: CARD.root, a: { width: CARD.w, height: 76 } });
+    els.push(txt('root-name', X, CARD.root + 20, s.rootName, 'public', 'rootName'), txt('root-held', X, CARD.root + 40, 'held by the browser'));
+    els.push(txt('root-key-label', X, CARD.root + 60, 'public key'), txt('root-key-0', V, CARD.root + 60, s.rootKey[0], 'public', 'rootKey.0'), txt('root-key-comma', V + 17, CARD.root + 60, ','), txt('root-key-1', V + 30, CARD.root + 60, s.rootKey[1], 'public', 'rootKey.1'));
+
+    const card = (id: 'mid' | 'site', top: number, cert: ToyCert, name: El) => {
+      els.push({ key: `card-${id}`, tag: 'rect', role: 'plain', x: CARD.x, y: top, a: { width: CARD.w, height: 100 } });
+      els.push(name, txt(`${id}-signed`, X, top + 38, 'signed by'), txt(`${id}-issuer`, X + 88, top + 38, cert.issuer, 'plain', `${id}.issuer`));
+      els.push(txt(`${id}-key-label`, X, top + 56, 'public key'), txt(`${id}-key-0`, V, top + 56, cert.key![0], 'public', `${id}.key.0`), txt(`${id}-key-comma`, V + 17, top + 56, ','), txt(`${id}-key-1`, V + 30, top + 56, cert.key![1], 'public', `${id}.key.1`));
+      els.push(txt(`${id}-r-label`, X, top + 74, 'first half'), txt(`${id}-r`, V, top + 74, cert.sig.r, 'public', `${id}.sig.r`));
+      els.push(txt(`${id}-s-label`, X, top + 92, 'second half'), txt(`${id}-s`, V, top + 92, cert.sig.s, 'public', `${id}.sig.s`));
+    };
+    if (at >= 1) card('mid', CARD.mid, s.mid, txt('mid-name', X, CARD.mid + 20, s.mid.name, 'message', 'mid.name'));
+    if (at >= 2) card('site', CARD.site, s.site, txt('site-name', X, CARD.site + 20, s.siteName, tamper ? 'attacker' : 'message', 'siteName'));
+
+    // The signer's own desk, beside the certificate it signs: its private count is used here and never leaves it.
+    const panel = (top: number, key: string, role: Role) => els.push({ key: `panel-${key}`, tag: 'rect', role, x: 318, y: top, a: { width: 158, height: 100 } });
+    if (s.signer !== null && s.signerD !== null) {
+      const top = s.phase === 'issue1' ? CARD.mid : CARD.site;
+      panel(top, s.phase, 'plain');
+      els.push(txt('signer', 326, top + 20, s.signer, 'plain', 'signer'), txt('signer-uses', 326, top + 40, 'signs with its'), txt('signer-own', 326, top + 58, 'own private count'));
+      els.push(txt('signer-d', 326, top + 84, s.signerD, 'secret', 'signerD'));
     }
-    if (at >= 2) {
-      els.push({ key: 'card-site', tag: 'rect', role: 'plain', x: 80, y: 284, a: { width: 380, height: 104 } });
-      els.push(txt('site-name', 96, 304, s.siteName, at === 5 ? 'attacker' : 'message', 'siteName'), txt('site-signed', 250, 304, 'signed by'), txt('site-issuer', 336, 304, s.site.issuer, 'plain', 'site.issuer'));
-      els.push(txt('site-key-label', 96, 322, 'public key'), txt('site-key-0', 224,322, s.site.key![0], 'public', 'site.key.0'), txt('site-key-comma', 244,322, ','), txt('site-key-1', 252,322, s.site.key![1], 'public', 'site.key.1'));
-      els.push(txt('site-r-label', 96, 340, 'first half'), txt('site-r', 224,340, s.site.sig.r, 'public', 'site.sig.r'));
-      els.push(txt('site-s-label', 96, 358, 'second half'), txt('site-s', 224,358, s.site.sig.s, 'public', 'site.sig.s'));
+    if (tamper) {
+      panel(CARD.site, 'tamper', 'attacker');
+      els.push(txt('tamper-1', 326, CARD.site + 20, 'someone on the'), txt('tamper-2', 326, CARD.site + 40, 'way changed'), txt('tamper-3', 326, CARD.site + 58, 'the site name'));
     }
-    if (at === 5) els.push(txt('changed-name', 130, 270, 'changed name', 'attacker'));
-    // Private counts: on the root card at the first issue step, on the issuer card at the second.
-    // Separate keys per card, so the count appears in place rather than sliding across the next card.
-    if (at === 1) els.push(txt('root-issuer-label', 96, 96, 'private count', 'secret'), txt('root-issuer-d', 224, 96, s.issuerD!, 'secret', 'issuerD'));
-    if (at === 2) els.push(txt('mid-issuer-label', 96, 236, 'private count', 'secret'), txt('mid-issuer-d', 224, 236, s.issuerD!, 'secret', 'issuerD'));
-    // Links: the issuer link of the site checks at step 4, the issuer link of the issuer at step 5. A changed name fails the first.
-    if (at >= 1) els.push({ key: 'link-1', tag: 'line', role: at >= 4 ? 'ok' : 'plain', x: 60, y: 108, a: { x1: 0, y1: 0, x2: 0, y2: 36 } });
-    if (at >= 3) els.push({ key: 'link-2', tag: 'line', role: at === 5 ? 'fail' : 'ok', x: 60, y: 248, a: { x1: 0, y1: 0, x2: 0, y2: 36 } });
-    if (at >= 4) els.push(txt('link-1-label', 68, 130, 'checks', 'ok'));
-    if (at >= 3) els.push(at === 5 ? txt('link-2-label', 68, 270, 'fails', 'fail') : txt('link-2-label', 68, 270, 'checks', 'ok'));
+
+    // Links: plain while unchecked; ok or fail at the step where the browser checks them.
+    const link = (key: string, top: number, bottom: number, check: LinkCheck | null) => {
+      els.push({ key, tag: 'line', role: check ? (check.ok ? 'ok' : 'fail') : 'plain', x: 150, y: top, a: { x1: 0, y1: 0, x2: 0, y2: bottom - top } });
+      if (check) els.push(txt(`${key}-label`, 160, (top + bottom) / 2 + 5, check.ok ? 'checks' : 'fails', check.ok ? 'ok' : 'fail'));
+    };
+    const checkUp = at >= 4 ? (tamper ? s.bad[1] : s.links[1]) : null;
+    const checkDown = at >= 3 ? (tamper ? s.bad[0] : s.links[0]) : null;
+    if (at >= 1) link('link-1', CARD.root + 76, CARD.mid, checkUp);
+    if (at >= 2) link('link-2', CARD.mid + 100, CARD.site, checkDown);
     return els;
   },
   caption(s) {
-    if (s.phase === 'root') return `The browser already holds the root name ${s.rootName} and its key.`;
-    if (s.phase === 'issue1') return `Toy Root signs the issuer key with its private count ${s.issuerD}.`;
-    if (s.phase === 'issue2') return `The issuer signs the site key with its private count ${s.issuerD}.`;
+    if (s.phase === 'root') return `The browser already holds the root name ${s.rootName} and its public key.`;
+    if (s.phase === 'issue1') return `${s.signer} signs the issuer's name and key with its own private count.`;
+    if (s.phase === 'issue2') return `${s.signer} signs the site's name and key with its own private count.`;
     if (s.phase === 'check1') return `The site certificate checks with the issuer key. Fingerprint ${s.links[0].z}.`;
     if (s.phase === 'check2') return 'The issuer certificate checks with the root key the browser already holds.';
-    return `Name changed to ${s.bad[0].name}. Fingerprint ${s.bad[0].z}, and the issuer signature no longer fits.`;
+    return `On the way, someone changes the name to ${s.bad[0].name}. Fingerprint ${s.bad[0].z}: the link fails.`;
   },
   check: {
     label: 'Check the chain',
-    fields: [{ name: 'name', label: 'Site name in the certificate', value: 'example.com' }],
+    fields: [{ name: 'name', label: 'Site name in the certificate', value: TAMPERED }],
     run(v) {
       if (v.name.length < 1 || v.name.length > 60) return 'Use a name of 1 to 60 characters.';
       const { root, mid, site } = chainKeys();

@@ -142,6 +142,34 @@ export function ecdsaVerify(C: Weier, G: Point, Q: Point, z: bigint, { r, s }: E
   return { w, u1, u2, X, ok: X !== null && X[0] % n === r };
 }
 
+export interface Hop {
+  /** How many steps of P this point is: the point is count·P. */
+  count: bigint;
+  at: [bigint, bigint];
+}
+
+/**
+ * The points a walk of k steps from P passes through when it doubles: read k's binary digits from the left,
+ * double the count so far for each digit, and take one more step of P when the digit is 1.
+ * Recording only: the last point equals `times(C, k, P)` (asserted). Every count stays below the order, so no
+ * point on the way is the point at infinity when 1 <= k < order.
+ */
+export function walkHops(C: Weier, k: bigint, P: Point): Hop[] {
+  if (!P || k < 1n || k >= C.order) throw new Error('walk a count from 1 to one less than the number of points');
+  const hops: Hop[] = [{ count: 1n, at: P }];
+  for (const bit of k.toString(2).slice(1)) {
+    const last = hops.at(-1)!;
+    let count = last.count * 2n;
+    let at = addPoints(C, last.at, last.at);
+    if (bit === '1') [count, at] = [count + 1n, addPoints(C, at, P)];
+    hops.push({ count, at: at! });
+  }
+  const end = times(C, k, P);
+  const got = hops.at(-1)!;
+  if (!end || got.count !== k || got.at[0] !== end[0] || got.at[1] !== end[1]) throw new Error('the walk must end where times() ends');
+  return hops;
+}
+
 /** Sign a message with the per-signature number derived by RFC 6979 (deterministic), retrying if r or s is 0. */
 export function ecdsaSign(C: Weier, G: Point, d: bigint, msg: Uint8Array): SignTrace {
   const z = ecdsaFingerprint(C, msg);

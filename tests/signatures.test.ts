@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { keygen, modpow } from '../src/crypto/rsa';
 import { hmacSha256 } from '../src/crypto/fingerprints';
 import { H512, K512, sha512 } from '../src/crypto/sha2';
-import { lift, times } from '../src/crypto/trust';
+import { addPoints, lift, times } from '../src/crypto/trust';
 import { rfc6979K, toBytes } from '../src/crypto/randomness';
 import {
   ED25519,
@@ -29,6 +29,7 @@ import {
   rsaCheck,
   rsaSign,
   rsaToyFingerprint,
+  walkHops,
 } from '../src/crypto/signatures';
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
@@ -72,10 +73,14 @@ test('toy RSA signing on the 77-position clock: private number first, public num
   expect(createHash('sha256').update('Pay Bob 5').digest().length * 8).toBe(256);
 });
 
-test('toy RSA failure case: a changed message gives a different fingerprint and the old signature no longer checks', () => {
+test('toy RSA failure case: on the page, the changed message has another fingerprint and the old signature does not land on it', () => {
   const k = keygen(7n, 11n, 7n);
-  const sig = rsaSign(rsaToyFingerprint(utf8('Pay Bob 5'), k.n), k);
-  expect(rsaCheck(sig, k)).not.toBe(rsaToyFingerprint(utf8('Pay Bob 500'), k.n));
+  const z = rsaToyFingerprint(utf8('Pay Bob 50'), k.n);
+  const sig = rsaSign(z, k);
+  expect([z, sig, rsaCheck(sig, k)]).toEqual([16n, 37n, 16n]);
+  const z2 = rsaToyFingerprint(utf8('Pay Bob 500'), k.n);
+  expect(z2).not.toBe(z);
+  expect(rsaCheck(sig, k)).not.toBe(z2);
   // A wrong private number does not produce a signature that checks.
   expect(rsaCheck(rsaSign(10n, { n: k.n, d: k.d + 1n }), k)).not.toBe(10n);
 });
@@ -229,6 +234,66 @@ test('toy ECDSA fingerprint keeps the leftmost 7 bits of SHA-256, and RFC 6979 w
   expect(ecdsaSign(TOY.C, TOY.G, 23n, msg)).toEqual(sig);
 });
 
+test('walking by doubling ends where times() ends, for every count and from any start point', () => {
+  const { C, G } = TOY;
+  for (const P of [G, times(C, 23n, G)]) {
+    for (let k = 1n; k < C.order; k++) {
+      const hops = walkHops(C, k, P);
+      expect(hops[0]).toEqual({ count: 1n, at: P });
+      expect(hops.at(-1)!.at).toEqual(times(C, k, P));
+      // Each hop doubles the count so far, plus one when the next binary digit of k is 1.
+      for (let i = 1; i < hops.length; i++) expect(hops[i].count - 2n * hops[i - 1].count).toBe(BigInt(k.toString(2)[i]));
+      for (const h of hops) expect(h.at).toEqual(times(C, h.count, P));
+    }
+  }
+});
+
+test('toy curve on the page: 100 points have a position, and 101 steps from the start reach the empty point', () => {
+  const { C, G } = TOY;
+  let placed = 0;
+  for (let x = 0n; x < C.p; x++) {
+    const p = lift(C, x);
+    if (p) placed += p[1] === 0n ? 1 : 2;
+  }
+  expect(placed).toBe(100);
+  // times() reduces its count by the order first, so take the 101st step by hand: step 100 is G's mirror image, one more is empty.
+  expect(times(C, 100n, G)).toEqual([G![0], C.p - G![1]]);
+  expect(addPoints(C, times(C, 100n, G), G)).toBeNull();
+});
+
+/** RFC 6979 section 3.2 written out here with OpenSSL's HMAC, for a group order of at most 8 bits (one byte per number). */
+function rfc6979Small(q: bigint, x: bigint, msg: string): bigint {
+  const qlen = q.toString(2).length;
+  const mac = (key: Buffer, ...parts: Buffer[]) => createHmac('sha256', key).update(Buffer.concat(parts)).digest();
+  const h = BigInt('0x' + createHash('sha256').update(msg).digest('hex')) >> BigInt(256 - qlen);
+  const xo = Buffer.of(Number(x));
+  const ho = Buffer.of(Number(h % q));
+  let V = Buffer.alloc(32, 1);
+  let K = Buffer.alloc(32, 0);
+  K = mac(K, V, Buffer.of(0), xo, ho);
+  V = mac(K, V);
+  K = mac(K, V, Buffer.of(1), xo, ho);
+  V = mac(K, V);
+  for (;;) {
+    V = mac(K, V);
+    const k = BigInt(V[0]) >> BigInt(8 - qlen);
+    if (k >= 1n && k < q) return k;
+    K = mac(K, V, Buffer.of(0));
+    V = mac(K, V);
+  }
+}
+
+test('toy ECDSA on the page: the second secret count for "Pay Bob 50" is the RFC 6979 count from the private count and message', () => {
+  const { C, G } = TOY;
+  const sig = ecdsaSign(C, G, 23n, utf8('Pay Bob 50'));
+  expect(sig.k).toBe(rfc6979Small(C.order, 23n, 'Pay Bob 50'));
+  expect(sig.k).toBe(38n);
+  // The same derivation on the changed message gives another count, so the count is not a constant of the page.
+  expect(ecdsaSign(C, G, 23n, utf8('Pay Bob 500')).k).toBe(rfc6979Small(C.order, 23n, 'Pay Bob 500'));
+  // Worked out again, it is the same: the picture replays.
+  expect(ecdsaSign(C, G, 23n, utf8('Pay Bob 50'))).toEqual(sig);
+});
+
 test('toy ECDSA failure cases: a wrong public point fails, and a message with another fingerprint fails', () => {
   const { C, G } = TOY;
   const sig = ecdsaSignWith(C, G, 23n, 42n, 37n)!;
@@ -352,6 +417,14 @@ test('toy EdDSA runs the same sign and verify code: every message round-trips, t
   expect([...seen.values()].some((c) => c > 1)).toBe(true);
 });
 
+test('toy EdDSA on the page: the same message gives the same count twice, the changed message another', () => {
+  const secret = utf8('k1');
+  const a = edSign(TOY_ED, secret, utf8('Pay Bob 50'));
+  expect(edSign(TOY_ED, secret, utf8('Pay Bob 50'))).toEqual(a);
+  expect(edSign(TOY_ED, secret, utf8('Pay Bob 500')).r).not.toBe(a.r);
+  expect(TOY_ED.L).toBe(97n);
+});
+
 test('toy EdDSA failure case: a changed message fails', () => {
   const secret = utf8('k1');
   const s = edSign(TOY_ED, secret, utf8('Pay Bob 5'));
@@ -377,7 +450,10 @@ test('toy certificate chain: three keys, two signatures, every link checks up to
 
 test('toy certificate failure cases: a changed name, a swapped key, or an unknown root fails at that link', () => {
   const [site, mid] = chain();
-  expect(checkChain([{ ...site, name: 'examp1e.com' }, mid], root).map((l) => l.ok)).toEqual([false, true]);
+  const bad = checkChain([{ ...site, name: 'examp1e.com' }, mid], root);
+  expect(bad.map((l) => l.ok)).toEqual([false, true]);
+  // The page's case: one changed letter changes the fingerprint the browser computes for the site certificate.
+  expect(bad[0].z).not.toBe(checkChain([site, mid], root)[0].z);
   expect(checkChain([{ ...site, key: pub(5n) }, mid], root).map((l) => l.ok)).toEqual([false, true]);
   expect(checkChain([site, mid], { name: ROOT.name, key: pub(24n) }).map((l) => l.ok)).toEqual([true, false]);
   expect(checkChain([site, mid], { name: 'Other Root', key: root.key }).map((l) => l.ok)).toEqual([true, false]);
