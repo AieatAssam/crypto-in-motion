@@ -45,5 +45,18 @@
   "rsa.products.real": "95,481",
   "rsa.tried.growth": 10,
   "rsa.tried.realDigits": 617,
-  "rsa.tried.realZeros": 308
+  "rsa.tried.realZeros": 308,
+  "pqsign.mldsa.name": "ML-DSA-65",
+  "pqsign.slhdsa.name": "SLH-DSA-SHAKE-128s",
+  "pqsign.ed25519.name": "Ed25519",
+  "pqsign.rsa.name": "RSA-2048",
+  "pqsign.mldsa.pk": "1,952",
+  "pqsign.mldsa.sig": "3,309",
+  "pqsign.slhdsa.pk": "32",
+  "pqsign.slhdsa.sig": "7,856",
+  "pqsign.ed25519.pk": "32",
+  "pqsign.ed25519.sig": "64",
+  "pqsign.rsa.pk": "256",
+  "pqsign.rsa.sig": "256",
+  "pqsign.slhdsa.edRatio": 123
 }
