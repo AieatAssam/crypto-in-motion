@@ -38,6 +38,22 @@ export interface Scene<S = any> {
   };
 }
 
+/**
+ * A walk kept on the picture so that any step shows how it got here: one line per move and a dot where each landed.
+ * `pts[0]` is where the walk starts. Earlier moves are faint, the newest is solid.
+ * `tiedTo` names the trace field the number of lines equals.
+ */
+export function trail(pts: { x: number; y: number }[], role: Role, tiedTo?: string, key = 'hop'): El[] {
+  return pts.slice(1).flatMap((to, i): El[] => {
+    const from = pts[i];
+    const opacity = i === pts.length - 2 ? 1 : 0.4;
+    return [
+      { key: `${key}${i}`, tag: 'line', role, a: { x1: from.x, y1: from.y, x2: to.x, y2: to.y, opacity }, n: tiedTo },
+      { key: `${key}-at${i}`, tag: 'circle', role, ...to, a: { r: 4, opacity } },
+    ];
+  });
+}
+
 /** Low-particle tier: scenes may pick smaller toy sizes when this is true. */
 export const lite = typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4;
 

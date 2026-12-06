@@ -1,6 +1,6 @@
 import { dhPublic, dhShared, ladder, listenerTries, points, TOY_BASE, TOY_CURVE, type LadderStep } from '../crypto/dh';
 import { nextPrime } from '../crypto/rsa';
-import { type El, type Role, type Scene } from '../engine/scene';
+import { trail, type El, type Role, type Scene } from '../engine/scene';
 
 // Shared clock geometry: position 0 at the top, ticks run clockwise.
 // The clock sits high and to the right of centre, so the words beside its markers fit inside the view.
@@ -31,21 +31,8 @@ function clockFace(p: bigint, tiedTo?: string): El[] {
   return [{ key: 'rim', tag: 'circle', role: 'plain', x: CX, y: CY, a: { r: RIM } }, ...ticks, ...numbers];
 }
 
-/**
- * The walk so far, kept on the clock: one line per multiplication, starting from 1, and a dot where each landed.
- * Earlier lines are faint, the newest is solid. `tiedTo` names the trace field the number of lines equals.
- */
-function hops(values: bigint[], p: bigint, role: Role, tiedTo?: string): El[] {
-  return values.flatMap((v, i): El[] => {
-    const from = clockPoint(i ? values[i - 1] : 1n, p, RIM);
-    const to = clockPoint(v, p, RIM);
-    const opacity = i === values.length - 1 ? 1 : 0.4;
-    return [
-      { key: `hop${i}`, tag: 'line', role, a: { x1: from.x, y1: from.y, x2: to.x, y2: to.y, opacity }, n: tiedTo },
-      { key: `landed${i}`, tag: 'circle', role, ...to, a: { r: 4, opacity } },
-    ];
-  });
-}
+/** The walk so far, kept on the clock. It starts from 1, because the first multiplication is 1 times the starting number. */
+const hops = (values: bigint[], p: bigint, role: Role, tiedTo?: string) => trail([1n, ...values].map((v) => clockPoint(v, p, RIM)), role, tiedTo);
 
 /** A text element for the list under a clock. */
 function txt(key: string, x: number, y: number, text: string | number | bigint, role: Role = 'plain', k?: string, weight = 400): El {
@@ -327,16 +314,20 @@ export const curveLadder: Scene<LadderRow> = {
     rows.push({ who: 'both', phase: 'same', round: null, bit: null, at: String(shared), times: null, start: null, pointCount: POINTS.length, sentA, sentB, shared });
     return rows;
   },
-  draw(s) {
+  draw(s, i, all) {
     // The current-position marks come last, so the sent marks never hide them.
     // On the sent point itself the current mark takes the secret colour, so it still shows inside the blue sent mark.
     const curRole: Role = s.phase === 'send' && s.round !== TOY_CURVE.bits ? 'plain' : 'secret';
+    // Earlier positions of this run stay as faint marks, so the picture shows where the count has been.
+    const run = all.slice(0, i).filter((t) => t.who === s.who && t.phase === s.phase && t.at !== s.at).map((t) => t.at);
+    const pastMarks = POINTS.filter(([u]) => run.includes(String(u))).map(([u, v]): El => ({ key: `past-${u}-${v}`, tag: 'circle', role: curRole, x: sx(u), y: sy(v), a: { r: 4, opacity: 0.4 } }));
     const curMarks = POINTS.filter(([u]) => String(u) === s.at).map(([u, v], i): El => ({ key: `cur${i}`, tag: 'circle', role: curRole, x: sx(u), y: sy(v), a: { r: 5 } }));
     const bitText = s.bit === null ? [] : [txt('bit', 20, 400, s.bit === 1 ? 'on' : 'off', 'secret')];
     return [
       ...POINTS.map(([u, v]): El => ({ key: `pt-${u}-${v}`, tag: 'circle', role: 'plain', x: sx(u), y: sy(v), a: { r: 2.5 }, n: 'pointCount' })),
       ...sentSlots('sentA', s.sentA),
       ...sentSlots('sentB', s.sentB),
+      ...pastMarks,
       ...curMarks,
       ...(s.round !== null ? [txt('round', 20, 376, s.round, 'plain', 'round'), txt('round-label', 52, 376, `round of ${TOY_CURVE.bits}`)] : []),
       ...bitText,

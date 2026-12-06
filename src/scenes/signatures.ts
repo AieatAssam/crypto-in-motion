@@ -1,7 +1,7 @@
 import { keygen } from '../crypto/rsa';
 import { ED25519, TOY, TOY_ED, checkChain, ecdsaFingerprint, ecdsaSign, ecdsaVerify, edKey, edSign, edVerify, issueCert, rsaCheck, rsaSign, rsaToyFingerprint, walkHops, type Hop, type ToyCert, type LinkCheck } from '../crypto/signatures';
 import { addPoints, lift, times, type Point } from '../crypto/trust';
-import { type El, type Role, type Scene } from '../engine/scene';
+import { trail, type El, type Role, type Scene } from '../engine/scene';
 
 const MSG = 'Pay Bob 50';
 const MSG2 = 'Pay Bob 500';
@@ -81,12 +81,15 @@ export const sigRsa: Scene<RsaSigStep> = {
     steps.push({ ...base, phase: 'tamper', count: null, value: back, sig, back, ok: back === z2 });
     return steps;
   },
-  draw(s) {
+  draw(s, i, all) {
     const ticks = Array.from({ length: Number(s.size) }, (_, p): El => dot(`pos${p}`, onRing(BigInt(p), s.size).x, onRing(BigInt(p), s.size).y, 1.5, 'plain', 'size'));
     const mark = (key: string, p: bigint, role: Role, r = 6): El => ({ key, tag: 'circle', role, ...onRing(p, s.size), a: { r } });
     const tamper = s.phase === 'tamper';
     const checked = s.phase === 'check' && s.ok !== null;
     const els: El[] = [{ key: 'rim', tag: 'circle', role: 'plain', x: RING.cx, y: RING.cy, a: { r: RING.r } }, ...ticks];
+    // The current walk stays drawn, starting from 1.
+    const walked = all.slice(0, i + 1).filter((t) => t.phase === s.phase && t.count !== null).map((t) => t.value);
+    if (walked.length) els.push(...trail([1n, ...walked].map((v) => onRing(v, s.size)), s.phase === 'sign' ? 'secret' : 'public', 'count'));
     els.push(mark(tamper ? 'fp2' : 'fp', tamper ? s.z2 : s.z, 'message'));
     if (s.sig !== null) els.push(mark('sig-dot', s.sig, 'public'));
     // The landing point takes the outcome colour only at the step where the check is made.

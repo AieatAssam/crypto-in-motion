@@ -1,5 +1,5 @@
 import { decrypt, encrypt, factorsFromLoop, gcd, isPrime, keygen, longMultiply, loopLength, modpow, semiprime, trialDivide } from '../crypto/rsa';
-import { type El, type Role, type Scene } from '../engine/scene';
+import { trail, type El, type Role, type Scene } from '../engine/scene';
 
 interface MultiplyStep {
   p: bigint;
@@ -213,7 +213,7 @@ function wholeInput(text: string): bigint | null {
   return /^\d{1,8}$/.test(t) ? BigInt(t) : null;
 }
 
-const CLOCK = { cx: 210, cy: 150, r: 110 };
+const CLOCK = { cx: 210, cy: 172, r: 110 };
 
 /** The clock's size, from the trace: how many positions it has. */
 function clockSize(n: bigint): El[] {
@@ -250,6 +250,8 @@ interface KeyStep {
   product: bigint;
   rowsOfPhi: bigint;
   over: bigint;
+  /** The locked number, 0 until locking has finished. */
+  locked: bigint;
 }
 
 export const rsaKeys: Scene<KeyStep> = {
@@ -261,7 +263,7 @@ export const rsaKeys: Scene<KeyStep> = {
   trace() {
     const k = keygen(7n, 11n, 7n);
     const m = 2n;
-    const base = { p: k.p, q: k.q, n: k.n, phi: k.phi, e: k.e, d: k.d, m, count: 0n, value: 0n, shown: 0n, product: 0n, rowsOfPhi: 0n, over: 0n };
+    const base = { p: k.p, q: k.q, n: k.n, phi: k.phi, e: k.e, d: k.d, m, count: 0n, value: 0n, shown: 0n, product: 0n, rowsOfPhi: 0n, over: 0n, locked: 0n };
     const product = k.e * k.d;
     const over = product % k.phi;
     if (over !== 1n) throw new Error('e times d must leave one dot over in rows of phi');
@@ -273,19 +275,19 @@ export const rsaKeys: Scene<KeyStep> = {
     let value = m;
     for (let count = 1n; count <= k.e; count++) {
       if (count > 1n) value = (value * m) % k.n;
-      steps.push({ ...base, phase: 'lock', count, value, shown: k.phi });
+      steps.push({ ...base, phase: 'lock', count, value, shown: k.phi, locked: count === k.e ? value : 0n });
     }
     if (value !== encrypt(m, k)) throw new Error('the locked value must equal encrypt(m)');
     const c = value;
     for (let j = 1n; j <= k.d; j++) {
       value = j === 1n ? c : (value * c) % k.n;
-      steps.push({ ...base, phase: 'unlocking', count: j, value, shown: k.phi });
+      steps.push({ ...base, phase: 'unlocking', count: j, value, shown: k.phi, locked: c });
     }
     if (value !== m || value !== decrypt(c, k)) throw new Error('the unlocked value must equal m');
     return steps;
   },
-  draw(s) {
-    return s.phase === 'lock' || s.phase === 'unlocking' ? keysClock(s) : keysGrid(s);
+  draw(s, i, all) {
+    return s.phase === 'lock' || s.phase === 'unlocking' ? keysClock(s, all.slice(0, i + 1).filter((t) => t.phase === s.phase).map((t) => t.value)) : keysGrid(s);
   },
   caption(s) {
     switch (s.phase) {
@@ -350,7 +352,7 @@ function keysGrid(s: KeyStep): El[] {
   return [...dots, ...texts];
 }
 
-function keysClock(s: KeyStep): El[] {
+function keysClock(s: KeyStep, walked: bigint[]): El[] {
   const c = clock(s.n);
   const isLock = s.phase === 'lock';
   const message = s.value === s.m && (isLock ? s.count === 1n : s.count === s.d);
@@ -359,6 +361,11 @@ function keysClock(s: KeyStep): El[] {
     ...clockSize(s.n),
     ...c.ticks,
     c.face,
+    // The walk so far stays drawn, starting from 1. The message and, once made, the locked number keep their marks.
+    ...trail([1n, ...walked].map((v) => c.at(v)), 'plain', 'count'),
+    { key: 'm-mark', tag: 'circle', role: 'message', ...c.at(s.m, CLOCK.r + 14), a: { r: 5 } },
+    { key: 'm-tag', tag: 'text', role: 'plain', x: c.at(s.m, CLOCK.r + 14).x + 10, y: c.at(s.m, CLOCK.r + 14).y + 5, text: 'message' },
+    ...(s.locked ? [{ key: 'c-mark', tag: 'circle' as const, role: 'public' as const, ...c.at(s.locked, CLOCK.r + 14), a: { r: 5 } }, { key: 'c-tag', tag: 'text' as const, role: 'plain' as const, x: c.at(s.locked, CLOCK.r + 14).x + 10, y: c.at(s.locked, CLOCK.r + 14).y + 5, text: 'locked' }] : []),
     { key: 'hand', tag: 'circle', role, ...c.at(s.value), a: { r: 7 } },
     { key: 'value', tag: 'text', role, x: 40, y: 300, text: s.value, k: 'value' },
     { key: 'value-label', tag: 'text', role: 'plain', x: 70, y: 300, text: 'where the hand is' },
@@ -366,6 +373,9 @@ function keysClock(s: KeyStep): El[] {
     { key: 'count-label', tag: 'text', role: 'plain', x: 70, y: 326, text: 'times multiplied' },
     { key: 'limit', tag: 'text', role: isLock ? 'public' : 'secret', x: 40, y: 352, text: isLock ? s.e : s.d, k: isLock ? 'e' : 'd' },
     { key: 'limit-label', tag: 'text', role: 'plain', x: 70, y: 352, text: isLock ? 'public number' : 'private number' },
+    { key: 'm', tag: 'text', role: 'message', x: 40, y: 378, text: s.m, k: 'm' },
+    { key: 'm-label', tag: 'text', role: 'plain', x: 70, y: 378, text: 'message' },
+    ...(s.locked ? [{ key: 'locked', tag: 'text' as const, role: 'public' as const, x: 40, y: 404, text: s.locked, k: 'locked' }, { key: 'locked-label', tag: 'text' as const, role: 'plain' as const, x: 70, y: 404, text: 'locked number, sent' }] : []),
   ];
 }
 
@@ -412,6 +422,7 @@ export const rsaLoop: Scene<LoopStep> = {
   draw(s, _i, all) {
     const c = clock(s.n);
     const positions = [...new Set(all.filter((t) => t.phase === 'walk' && t.count <= s.count).map((t) => t.value))];
+    const walk = trail(all.filter((t) => t.phase === 'walk' && t.count <= s.count).map((t) => c.at(t.value)), 'attacker');
     const dots = positions.map((pos): El => ({ key: `v${pos}`, tag: 'circle', role: 'attacker', ...c.at(pos, CLOCK.r - 18), a: { r: 3.5 }, n: 'visited' }));
     const texts: El[] = [
       { key: 'value', tag: 'text', role: 'attacker', x: 40, y: 300, text: s.value, k: 'value' },
@@ -441,7 +452,7 @@ export const rsaLoop: Scene<LoopStep> = {
       { key: 'visited-label', tag: 'text', role: 'plain', x: 60, y: 461, text: 'positions already visited' },
     );
     // The hand is drawn last so that it sits on top of the visited dots.
-    return [...clockSize(s.n), ...c.ticks, c.face, ...dots, ...texts, { key: 'hand', tag: 'circle', role: 'attacker', ...c.at(s.value), a: { r: 9 } }];
+    return [...clockSize(s.n), ...c.ticks, c.face, ...walk, ...dots, ...texts, { key: 'hand', tag: 'circle', role: 'attacker', ...c.at(s.value), a: { r: 9 } }];
   },
   caption(s) {
     if (s.phase === 'sides') return `The loop length gives the sides: ${s.sideA} and ${s.sideB}.`;
