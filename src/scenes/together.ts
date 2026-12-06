@@ -841,7 +841,7 @@ export const togetherReply: Scene<S5> = {
     if (s.phase === 'start') return `Both sides start from root key ${s.root}, with their first public keys.`;
     if (s.phase === 'bobNew') return `Bob makes a new key pair, public part ${s.bobPub}, and agrees ${s.dh} with Alice.`;
     if (s.phase === 'bobSends') return `Bob encrypts ${s.body} with key ${s.mk} and sends it with public key ${s.sentKey}.`;
-    if (s.phase === 'aliceReceives') return `Alice opens ${s.body}. Her old key with Bob's new one gives ${s.dh}, message key ${s.mk}.`;
+    if (s.phase === 'aliceReceives') return `Alice opens ${s.body}. Old private key plus new public key gives ${s.dh}, message key ${s.mk}.`;
     if (s.phase === 'aliceNew') return `Alice makes new key pair ${s.alicePub}. Fresh result ${s.dh} starts her new chain.`;
     if (s.phase === 'aliceSends') return `Alice encrypts ${s.body} with key ${s.mk} and sends it with public key ${s.sentKey}.`;
     return `The thief's copy opens ${s.bodyFour}, but not ${s.bodyFive}: Alice's new private key was never copied.`;
