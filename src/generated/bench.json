@@ -1,1 +1,11 @@
-{}
+{
+  "rsa.tried.2": "4",
+  "rsa.tried.4": "40",
+  "rsa.tried.6": "400",
+  "rsa.tried.8": "4,000",
+  "rsa.tried.10": "40,008",
+  "rsa.tried.12": "400,008",
+  "rsa.tried.growth": 10,
+  "rsa.tried.realDigits": 617,
+  "rsa.tried.realZeros": 308
+}
