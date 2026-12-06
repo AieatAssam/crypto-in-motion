@@ -49,6 +49,7 @@ interface ChaStep {
   spin: number[];
   changed: number;
   sinceStart: number;
+  stateBits: number;
   touched: number[];
   onRow0: number;
   onRow1: number;
@@ -92,6 +93,7 @@ const chachaTrace = (): ChaStep[] => {
       spin,
       changed: word ? switchesDiffer(le32(ops[p - 1].state[o.to]), le32(o.state[o.to])) : 0,
       sinceStart: switchesDiffer(bytesOf(o.state), bytesOf(ops[0].state)),
+      stateBits: o.state.length * 32,
       touched: [...new Set(ops.slice(1, p + 1).map((q) => q.to))].sort((a, b) => a - b),
       onRow0: on[0],
       onRow1: on[1],
@@ -142,7 +144,7 @@ export const modesChacha: Scene<ChaStep> = {
       { key: 'done', tag: 'text', role: 'plain', x: 20, y: 370, text: s.n, k: 'n', a: { 'font-size': 13 } },
       { key: 'done-label', tag: 'text', role: 'plain', x: 70, y: 370, text: 'operations done', a: { 'font-size': 13 } },
       { key: 'since', tag: 'text', role: 'plain', x: 20, y: 400, text: s.sinceStart, k: 'sinceStart', a: { 'font-size': 13 } },
-      { key: 'since-label', tag: 'text', role: 'plain', x: 70, y: 400, text: 'of 512 switches differ from the start', a: { 'font-size': 13 } },
+      { key: 'since-label', tag: 'text', role: 'plain', x: 70, y: 400, text: `of ${s.stateBits} switches differ from the start`, a: { 'font-size': 13 } },
     ];
   },
   caption(s) {
@@ -150,8 +152,8 @@ export const modesChacha: Scene<ChaStep> = {
     if (s.kind === 'add') return `Operation ${s.n} of ${s.total}: add word ${s.from} to word ${s.to}. ${s.changed} switches changed.`;
     if (s.kind === 'flip') return `Operation ${s.n} of ${s.total}: flip word ${s.to} where word ${s.from} is on. ${s.changed} changed.`;
     if (s.kind === 'rotate') return `Operation ${s.n} of ${s.total}: rotate word ${s.to} left by ${s.by} places.`;
-    if (s.kind === 'round') return `After round ${s.round}, ${s.n} operations: ${s.sinceStart} of 512 switches differ from the start.`;
-    return `Starting words added back. ${s.sinceStart} of 512 switches differ from the start.`;
+    if (s.kind === 'round') return `After round ${s.round}, ${s.n} operations: ${s.sinceStart} of ${s.stateBits} switches differ from the start.`;
+    return `Starting words added back. ${s.sinceStart} of ${s.stateBits} switches differ from the start.`;
   },
   check: {
     label: 'Run a quarter round',
@@ -289,6 +291,9 @@ interface CounterStep {
   knownD: number;
   ksOn: number;
   zeros: number;
+  cancelBytes: number;
+  blockBytes: number;
+  counters: [number, number];
   recovered: string;
 }
 
@@ -329,6 +334,9 @@ const counterTrace = (): CounterStep[] => {
       knownD: rows[3].length,
       ksOn: onesIn(rec[blk].keystream),
       zeros: cancelled ? both.filter((b) => b === 0).length : 0,
+      cancelBytes: both.length,
+      blockBytes: rec[0].keystream.length,
+      counters: [rec[0].counter[15], rec[1].counter[15]],
       recovered: phase === 'guess' ? String.fromCharCode(...guess) : '',
     };
   });
@@ -381,8 +389,8 @@ export const modesCounter: Scene<CounterStep> = {
       if (known[r] > 0 && content !== 'none') {
         const label =
           content === 'keystream'
-            ? known[r] === 32
-              ? 'Counters 1 and 2 scrambled'
+            ? known[r] === 2 * s.blockBytes
+              ? `Counters ${s.counters[0]} and ${s.counters[1]} scrambled`
               : `Counter ${s.counter} scrambled`
             : ROW_NAME[content][0];
         els.push({ key: `${L}-label`, tag: 'text', role, x: 20, y: rowY - 8, text: label, a: { 'font-size': 12 } });
@@ -392,9 +400,11 @@ export const modesCounter: Scene<CounterStep> = {
           els.push({ key: `${L}-char-${b}`, tag: 'text', role, x: 60 + 11 * b, y: rowY + 86, text: rows[r][b] === 32 ? '' : String.fromCharCode(rows[r][b]), a: { 'font-size': 10 } });
         }
       }
-      if (known[r] === 32) {
-        els.push({ key: `${L}-start`, tag: 'text', role: 'plain', x: 20, y: rowY + 40, text: '1', a: { 'font-size': 10 } });
-        els.push({ key: `${L}-mid`, tag: 'text', role: 'plain', x: 236, y: rowY - 8, text: '17', a: { 'font-size': 10 } });
+      if (known[r] === 2 * s.blockBytes) {
+        // Byte positions are 1-based: block b starts at byte b * blockBytes + 1.
+        const pos = (b: number) => b * s.blockBytes + 1;
+        els.push({ key: `${L}-start`, tag: 'text', role: 'plain', x: 20, y: rowY + 40, text: pos(0), a: { 'font-size': 10 } });
+        els.push({ key: `${L}-mid`, tag: 'text', role: 'plain', x: 236, y: rowY - 8, text: pos(1), a: { 'font-size': 10 } });
       }
     });
     // On the cancel and guess steps the all-off byte columns of the flipped row are marked.
@@ -412,7 +422,7 @@ export const modesCounter: Scene<CounterStep> = {
     if (s.phase === 'scramble') return `Counter ${s.counter} scrambled with AES. ${s.ksOn} of its 128 switches are on.`;
     if (s.phase === 'flip') return `Message bytes flipped wherever scrambled counter ${s.counter} is on.`;
     if (s.phase === 'second') return 'Message 2 sent with the same key and the same counters.';
-    if (s.phase === 'cancel') return `The listener flips the two sent messages together. ${s.zeros} of 32 bytes are all off.`;
+    if (s.phase === 'cancel') return `The listener flips the two sent messages together. ${s.zeros} of ${s.cancelBytes} bytes are all off.`;
     return `A guess at message 2 reveals message 1: ${s.recovered}`;
   },
   check: {
@@ -452,10 +462,17 @@ interface TamperStep {
   verdict: string;
   flipByte: number;
   flipSwitchNo: number;
+  blocks: number;
+  messageBlocks: number;
+  firstBlock: number;
+  flipCell: number;
+  padFrom: number[];
 }
 
 const BYTE = 39;
 const SWITCH = 1;
+/** Poly1305 works on 16-byte blocks; the grid draws one row per block, one cell per byte. */
+const POLY_BLOCK = 16;
 const KIND = (b: number) => (b === 1 ? 'extra data' : b === 10 ? 'lengths' : 'message');
 const onesBig = (x: bigint) => ones(x);
 
@@ -471,29 +488,52 @@ const tamperTrace = (): TamperStep[] => {
   const opened = chachaPolyOpen(AEAD_KEY, AEAD_NONCE, ct, tag, AEAD_AAD);
   if (!opened || !sameBytes(opened, AEAD_PLAIN)) throw new Error('the honest message must open');
   if (chachaPolyOpen(AEAD_KEY, AEAD_NONCE, bad, tag, AEAD_AAD) !== null) throw new Error('the changed message must be refused');
-  const base = { sent: tag, flipByte: BYTE + 1, flipSwitchNo: SWITCH, tampered: false, tagNow: [] as number[], differ: 0, verdict: '' };
+  // Blocks are the extra data, the ciphertext, then the lengths. Each part ends in a block that is padded after its real bytes.
+  const blocks = good.length;
+  const aadBlocks = Math.ceil(AEAD_AAD.length / POLY_BLOCK);
+  const ctBlocks = Math.ceil(ct.length / POLY_BLOCK);
+  if (blocks !== aadBlocks + ctBlocks + 1) throw new Error('the blocks must be extra data, ciphertext, then lengths');
+  const lastAad = aadBlocks - 1;
+  const lastCt = aadBlocks + ctBlocks - 1;
+  const padFrom = Array.from({ length: blocks }, (_, b) => (b === lastAad ? AEAD_AAD.length % POLY_BLOCK || POLY_BLOCK : b === lastCt ? ct.length % POLY_BLOCK || POLY_BLOCK : POLY_BLOCK));
+  const firstBlock = good.findIndex((p, i) => p.after !== forged[i].after) + 1;
+  if (firstBlock < 1) throw new Error('the changed message must change a block');
+  const base = {
+    sent: tag,
+    flipByte: BYTE + 1,
+    flipSwitchNo: SWITCH,
+    tampered: false,
+    tagNow: [] as number[],
+    differ: 0,
+    verdict: '',
+    blocks,
+    messageBlocks: ctBlocks,
+    firstBlock,
+    flipCell: aadBlocks * POLY_BLOCK + BYTE,
+    padFrom,
+  };
   const out: TamperStep[] = [{ ...base, phase: 'start', blockNo: 0, blockKind: '', acc: 0n, accOn: 0 }];
   good.forEach((p, i) => out.push({ ...base, phase: 'block', blockNo: i + 1, blockKind: KIND(i + 1), acc: p.after, accOn: onesBig(p.after) }));
   out.push({
     ...base,
     phase: 'tag',
-    blockNo: 10,
+    blockNo: blocks,
     blockKind: '',
-    acc: good[9].after,
-    accOn: onesBig(good[9].after),
+    acc: good[blocks - 1].after,
+    accOn: onesBig(good[blocks - 1].after),
     tagNow: computed,
     differ: switchesDiffer(computed, tag),
     verdict: 'opens',
   });
-  // Blocks 1 to 3 agree with the honest run, so the replay starts at block 4.
-  forged.slice(3).forEach((p, j) => out.push({ ...base, phase: 'tamper-block', blockNo: j + 4, blockKind: KIND(j + 4), acc: p.after, accOn: onesBig(p.after), tampered: true }));
+  // Blocks before the first differing one agree with the honest run, so the replay starts there.
+  forged.slice(firstBlock - 1).forEach((p, j) => out.push({ ...base, phase: 'tamper-block', blockNo: firstBlock + j, blockKind: KIND(firstBlock + j), acc: p.after, accOn: onesBig(p.after), tampered: true }));
   out.push({
     ...base,
     phase: 'tamper-tag',
-    blockNo: 10,
+    blockNo: blocks,
     blockKind: '',
-    acc: forged[9].after,
-    accOn: onesBig(forged[9].after),
+    acc: forged[blocks - 1].after,
+    accOn: onesBig(forged[blocks - 1].after),
     tampered: true,
     tagNow: badTag,
     differ: switchesDiffer(badTag, tag),
@@ -513,11 +553,11 @@ export const modesTamper: Scene<TamperStep> = {
   trace: tamperTrace,
   draw(s) {
     const els: El[] = [];
-    for (let b = 0; b < 10; b++) {
-      for (let j = 0; j < 16; j++) {
-        const padding = (b === 0 && j >= 12) || (b === 8 && j >= 2);
-        const attacked = s.tampered && 16 * b + j === 16 + BYTE;
-        const role: Role = attacked ? 'attacker' : b === 9 || padding ? 'plain' : 'public';
+    for (let b = 0; b < s.blocks; b++) {
+      for (let j = 0; j < POLY_BLOCK; j++) {
+        const padding = j >= s.padFrom[b];
+        const attacked = s.tampered && POLY_BLOCK * b + j === s.flipCell;
+        const role: Role = attacked ? 'attacker' : b === s.blocks - 1 || padding ? 'plain' : 'public';
         els.push({ key: `blk-${b}-${j}`, tag: 'rect', role, x: 20 + 11 * j, y: 40 + 18 * b, a: { width: 9, height: 14 } });
       }
       els.push({ key: `blk-label-${b}`, tag: 'text', role: 'plain', x: 214, y: 52 + 18 * b, text: blockName(b), a: { 'font-size': 11 } });
@@ -561,12 +601,12 @@ export const modesTamper: Scene<TamperStep> = {
     return els;
   },
   caption(s) {
-    if (s.phase === 'start') return 'Ten blocks to read: extra data, eight of message, the two lengths.';
+    if (s.phase === 'start') return `${s.blocks} blocks to read: extra data, ${s.messageBlocks} of message, the two lengths.`;
     if (s.phase === 'block') return `Block ${s.blockNo}, ${s.blockKind}: added to the total, multiplied by r, wrapped round the clock.`;
     if (s.phase === 'tag') return 'The tag matches the one sent in all 128 switches. The message opens.';
     if (s.phase === 'tamper-block') {
-      return s.blockNo === 4
-        ? `Switch ${s.flipSwitchNo} of byte ${s.flipByte} flipped. Blocks before ${s.blockNo} agree, block ${s.blockNo} differs.`
+      return s.blockNo === s.firstBlock
+        ? `Switch ${s.flipSwitchNo} of byte ${s.flipByte} flipped. Blocks before ${s.firstBlock} agree, block ${s.firstBlock} differs.`
         : `Block ${s.blockNo}: the total keeps differing from the honest run.`;
     }
     return `The tag differs from the one sent in ${s.differ} of 128 switches. Refused, nothing unscrambled.`;
