@@ -12,6 +12,7 @@
 | Task | From | To | Cause |
 | --- | --- | --- | --- |
 | ML-KEM scenes | Haiku | Opus | Passed its tests but failed review on checklist items 3 and 6, and the picture was too small and thin to carry the idea: on/off zones invisible, variable names as labels, a seed whose secret contained a zero so terms did not move the hand. A mechanism-level redesign of the picture, not a fix list. |
+| Falcon, HQC and families scenes | Haiku | Opus | Mechanically wrong on first review: basis coordinates and a scale typed into `draw()`, signing coefficients computed in the scene file, a forger's accepted signature drawn as verified, and claims whose tests did not exist. The fix needs changes to `src/crypto` and its tests, which scene tasks may not touch. |
 
 ## Process changes after the slice
 
