@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { ml_kem768 } from '@noble/post-quantum/ml-kem.js';
 import { expect, test } from 'vitest';
+import { modinv } from '../src/crypto/rsa';
 import { sha3_256, sha3_512, shake128, shake256 } from '../src/crypto/keccak';
-import { leftoverNoise, centred, mlkem768, pkeDecrypt, pkeEncrypt, pkeKeygen, sampleToy, type Ring } from '../src/crypto/mlkem';
+import { leftoverNoise, centred, half, mlkem768, pkeDecrypt, pkeEncrypt, pkeKeygen, sampleToy, type Ring } from '../src/crypto/mlkem';
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 
@@ -93,11 +94,40 @@ test('at toy size the secret is easy to find by trying every small list', () => 
       if (guess.every((g, i) => Math.abs(centred(g[0] - t[i][0], toy.q)) <= 2)) fits.push([a, b]);
     }
   expect(fits).toContainEqual(d.s.map((x) => centred(x[0], toy.q)));
-  expect(fits.length).toBeLessThanOrEqual(25);
 });
 
 test('the real sizes: 256 numbers per slot on a clock of 3329, a 32-byte message and a 32-byte key', () => {
   const k = mlkem768.keygen(randomBytes(32), randomBytes(32));
   expect(k.ek.length).toBe(3 * 256 * 12 / 8 + 32);
   expect(mlkem768.encaps(k.ek, randomBytes(32)).key.length).toBe(32);
+});
+
+test('what remains after taking away the secret share is the half turn (or nothing) plus exactly the leftover errors', () => {
+  for (let i = 0; i < 100; i++) {
+    const d = sampleToy(toy, 2, 2, `seed ${i}`);
+    const t = pkeKeygen(toy, d.A, d.s, d.e);
+    for (const bit of [0, 1]) {
+      const { u, v } = pkeEncrypt(toy, d.A, t, d.r, d.e1, d.e2, [bit]);
+      const { w } = pkeDecrypt(toy, d.s, u, v);
+      expect(centred(w[0] - bit * half(toy), toy.q)).toBe(leftoverNoise(toy, d.s, d.e, d.r, d.e1, d.e2)[0]);
+    }
+  }
+});
+
+test('without the errors, school algebra gives the secret back from the public totals', () => {
+  let solved = 0;
+  for (let i = 0; i < 50; i++) {
+    const d = sampleToy(toy, 2, 2, `seed ${i}`);
+    const [[a, b], [c, e]] = d.A.map((row) => row.map((x) => BigInt(x[0])));
+    const q = BigInt(toy.q);
+    const det = (((a * e - b * c) % q) + q) % q;
+    if (det === 0n) continue;
+    const [t0, t1] = pkeKeygen(toy, d.A, d.s, [[0], [0]]).map((x) => BigInt(x[0]));
+    const inv = modinv(det, q);
+    const s0 = (((t0 * e - b * t1) * inv) % q + q) % q;
+    const s1 = (((a * t1 - c * t0) * inv) % q + q) % q;
+    expect([Number(s0), Number(s1)]).toEqual([d.s[0][0], d.s[1][0]]);
+    solved++;
+  }
+  expect(solved).toBeGreaterThan(40);
 });

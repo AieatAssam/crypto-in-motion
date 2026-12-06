@@ -77,7 +77,7 @@ interface KeyStep {
 export const mlkemKey: Scene<KeyStep> = {
   id: 'mlkem-key',
   title: 'A public key with errors mixed in',
-  intro: ['mlkem.key.mix'],
+  intro: ['quantum.mlkem', 'mlkem.key.mix'],
   notes: ['mlkem.key.hard', 'mlkem.size'],
   view: [460, 340],
   trace() {

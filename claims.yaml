@@ -112,7 +112,7 @@
   evidence: citation
   pointer: https://eprint.iacr.org/2011/449
 - id: rsa.keys.rect
-  text: Take the rectangle away from its owner's view for a moment and remove one row and one column. The count of dots that remain is the number both keys are built from. Only someone who knows the sides can work it out.
+  text: Take the rectangle away from its owner's view for a moment and remove one row and one column. The count of dots that remain is the number both keys are built from. Working it out this way needs the sides.
   evidence: test
   pointer: tests/rsa.test.ts
 
@@ -127,28 +127,28 @@
   pointer: tests/rsa.test.ts
 
 - id: rsa.keys.padding
-  text: Used this plainly, the same message always locks to the same number, which leaks information. Real RSA first mixes the message with random padding.
-  evidence: test
-  pointer: tests/rsa.test.ts
+  text: Used this plainly, the same message always locks to the same number, so a listener can test guesses. Real RSA first mixes the message with random padding.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8017#section-7.1
 
 - id: rsa.keys.notproven
   text: Finding the sides breaks RSA. Nobody has proven the reverse, that breaking RSA requires finding the sides.
   evidence: citation
-  pointer: https://people.csail.mit.edu/rivest/Rsapaper.pdf
+  pointer: https://crypto.stanford.edu/~dabo/pubs/papers/RSA-survey.pdf
 
 - id: rsa.loop.walk
-  text: Pick a number and keep multiplying by it on the same clock. Sooner or later the hand returns to one, and from then on it repeats. The length of that loop, fed into a short calculation, gives the two sides.
+  text: Pick a number and keep multiplying by it on the same clock. Sooner or later the hand returns to one, and from then on it repeats. The length of that loop, fed into a short calculation, often gives the two sides. When it does not, another starting number is tried.
   evidence: test
   pointer: tests/rsa.test.ts
 
 - id: rsa.loop.shor
-  text: On this small clock we can walk the loop one step at a time. A quantum computer running Shor's algorithm finds the loop length without walking it. How it does that is summarised here, not shown.
+  text: On this small clock we can walk the loop one step at a time. A quantum computer running Shor's algorithm finds the loop length without walking it. How it does that is not shown here.
   evidence: citation
   pointer: https://arxiv.org/abs/quant-ph/9508027
 - id: quantum.moment
-  text: A large enough quantum computer would find loop lengths like the one shown earlier, and with them break RSA and both kinds of key agreement above. A newer standard, ML-KEM, agrees on a secret using a different problem.
+  text: A large enough quantum computer would find loop lengths like the one shown earlier. That breaks RSA, and a closely related method breaks both the clock and the curve key agreement above.
   evidence: citation
-  pointer: https://doi.org/10.6028/NIST.FIPS.203
+  pointer: https://arxiv.org/abs/quant-ph/9508027
 
 - id: mlkem.key.mix
   text: The public key starts as a grid of random numbers on a clock, which anyone can see. The secret is a short list of small numbers. Multiply each row of the grid by the secret, add up, then nudge each total by a small error.
@@ -186,7 +186,7 @@
   pointer: https://doi.org/10.6028/NIST.FIPS.203
 
 - id: mlkem.open.key
-  text: The choices sent this way are not the page. They are 256 random choices that both sides then turn into the shared key.
+  text: The on-off choices sent this way are not the page itself. The sender picks 256 of them at random, and both sides turn them into the same key.
   evidence: test
   pointer: tests/mlkem.test.ts
 - id: agree.moment
@@ -352,3 +352,8 @@
   text: The picture mixes one column at a time so each can be watched. The columns do not affect each other in this step, so the order makes no difference.
   evidence: test
   pointer: tests/aes-dh.test.ts
+
+- id: quantum.mlkem
+  text: A newer standard, ML-KEM, agrees on a secret using a different problem, one that this quantum method does not help with as far as anyone has shown.
+  evidence: citation
+  pointer: https://doi.org/10.6028/NIST.FIPS.203

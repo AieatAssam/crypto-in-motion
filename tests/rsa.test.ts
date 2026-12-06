@@ -1,6 +1,6 @@
 import { constants, generateKeyPairSync, privateDecrypt, publicEncrypt, randomBytes } from 'node:crypto';
 import { expect, test } from 'vitest';
-import { decrypt, encrypt, factorsFromLoop, keygen, loopLength, longMultiply, modpow, semiprime, trialDivide } from '../src/crypto/rsa';
+import { decrypt, encrypt, factorsFromLoop, gcd, keygen, loopLength, longMultiply, modpow, semiprime, trialDivide } from '../src/crypto/rsa';
 
 const big = (b: Buffer | string) => BigInt('0x' + (typeof b === 'string' ? Buffer.from(b, 'base64url') : b).toString('hex'));
 const bytes = (n: bigint, len: number) => Buffer.from(n.toString(16).padStart(len * 2, '0'), 'hex');
@@ -38,11 +38,6 @@ test('failure case: a wrong private number does not return the message', () => {
   expect(decrypt(encrypt(5n, k), { n: k.n, d: k.d + 1n })).not.toBe(5n);
 });
 
-test('without padding the same message always encrypts to the same number', () => {
-  const k = keygen(61n, 53n, 17n);
-  expect(encrypt(42n, k)).toBe(encrypt(42n, k));
-});
-
 test('trial division finds the width with nothing left over, and every earlier width leaves a remainder', () => {
   const { attempts, width, rows, tried } = trialDivide(77n);
   expect([width, rows]).toEqual([7n, 11n]);
@@ -72,4 +67,22 @@ test('long multiplication rebuilds the number digit by digit, one product per pa
     expect(longMultiply(p, q)).toEqual({ product: n, products: (d / 2) ** 2 });
   }
   expect(longMultiply(7n, 11n).product).toBe(keygen(7n, 11n, 7n).n);
+});
+
+test('every starting number that shares no factor with 77 loops back to one, and most loop lengths give the sides', () => {
+  let [starts, worked] = [0, 0];
+  for (let a = 2n; a < 77n; a++) {
+    if (gcd(a, 77n) !== 1n) continue;
+    starts++;
+    const r = loopLength(a, 77n);
+    expect(modpow(a, r, 77n)).toBe(1n);
+    expect(modpow(a, r + 1n, 77n)).toBe(a);
+    const sides = factorsFromLoop(a, r, 77n);
+    if (sides) {
+      worked++;
+      expect(sides[0] * sides[1]).toBe(77n);
+    }
+  }
+  expect(worked).toBeGreaterThan(starts / 2);
+  expect(worked).toBeLessThan(starts);
 });
