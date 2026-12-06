@@ -211,3 +211,23 @@ test('the stated ranges are the ones the signer uses: no kept answer is over the
     }
   }
 });
+
+test('toy totals are the grid times the first secret plus the second secret, number by number', () => {
+  for (let i = 0; i < 20; i++) {
+    const k = keygen(TOY, toySeed(i));
+    k.t1.forEach((p, r) => expect(p[0]).toBe((((k.A[r][0][0] * k.s1[0][0] + k.A[r][1][0] * k.s1[1][0] + k.s2[r][0]) % 97) + 97) % 97));
+  }
+});
+
+test('a signature starts with the challenge fingerprint and ends with hint bits: all zero at toy size, some set at full size', () => {
+  for (let i = 0; i < 30; i++) {
+    const { sk } = keygen(TOY, toySeed(i));
+    const out = sign(TOY, sk, text(`hint ${i}`));
+    expect(hex(out.sig.slice(0, TOY.ctilde))).toBe(hex(out.ctilde));
+    expect(out.h.flat().every((x) => x === 0)).toBe(true);
+    expect([...out.sig.slice(-(TOY.omega + TOY.k))].every((x) => x === 0)).toBe(true);
+  }
+  const { sk } = keygen(ML_DSA_65, new Uint8Array(32).fill(2));
+  const set = Array.from({ length: 3 }, (_, i) => sign(ML_DSA_65, sk, text(`hint ${i}`)).h.flat().filter((x) => x === 1).length);
+  expect(Math.min(...set)).toBeGreaterThan(0);
+});

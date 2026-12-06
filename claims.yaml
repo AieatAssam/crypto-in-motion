@@ -989,7 +989,7 @@
   pointer: https://doi.org/10.6028/NIST.FIPS.204
 
 - id: mldsa.sign.idea
-  text: To sign, the signer picks a secret mask and commits to it. The commitment is the public grid times the mask, rounded to one of six parts of the clock. The challenge is drawn from a fingerprint of the message and the commitment. The answer is the mask plus the challenge times the secret.
+  text: To sign, the signer picks a secret mask, a pair of numbers, and commits to it. The commitment is the public grid (a table of public numbers) times the mask, rounded to one of six parts of the clock. The challenge is drawn from a fingerprint of the message and the commitment. The answer is the mask plus the challenge times the secret.
   evidence: test
   pointer: tests/mldsa.test.ts
 
@@ -1014,7 +1014,7 @@
   pointer: tests/mldsa.test.ts
 
 - id: mldsa.verify.rebuild
-  text: The checker has only public numbers, namely the grid (a table of public numbers), the totals, the answer and the signed fingerprint. The challenge is the small number that the signed fingerprint gives. The grid times the answer, minus the challenge times the totals, gives a rebuilt number with the same part as the signer's commitment.
+  text: The checker has only public numbers, namely the grid (a table of public numbers), the totals (the grid times the secret, plus a second small secret), the answer and the signed fingerprint. The challenge is the small number that the signed fingerprint gives. The grid times the answer, minus the challenge times the totals, lands in the same part of the clock as the signer's commitment, which was the grid times the signer's mask, a secret pair of numbers.
   evidence: test
   pointer: tests/mldsa.test.ts
 
@@ -1034,7 +1034,7 @@
   pointer: tests/mldsa.test.ts
 
 - id: mldsa.note.round
-  text: The standard also drops low binary digits from each public total, 13 of them for ML-DSA-65. This picture keeps the whole totals.
+  text: The standard also drops low binary digits from each public total, 13 of them for ML-DSA-65, and its signatures carry hint bits, some of them set. This picture keeps the whole totals and every one of its hints is zero, so the hints are not drawn.
   evidence: test
   pointer: tests/mldsa.test.ts
 

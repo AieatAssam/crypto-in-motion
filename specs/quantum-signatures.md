@@ -108,29 +108,35 @@ All byte values are `value[0]` of a one-byte `Uint8Array`. A fresh `Adrs` is nee
 
 ## Scene 1: `mldsa-sign`, "Commit, challenge, answer"
 
-**One idea.** To sign, you commit to a secret mask, take a challenge from the fingerprint of the message and the commitment, and answer with mask plus challenge times secret.
+**One idea.** To sign, you commit to a secret mask, take a challenge from the fingerprint of the message and the commitment's part of the clock, and answer with the mask moved by challenge times secret.
 
-**Trace.** Uses `LOG.at(-1)` (the accepted try). Steps: `start`, `mask` (`y0 y1`, from the mask step on), `commit` (one per row, `rowNo`, `rowW`, `rowPart`, `w0`/`w1`, `part0`/`part1`), `challenge` (`fp0..fp2` = `LAST.ctilde`, `c`), `answer` (one per i: `ansNo`, `ansY`, `ansS`, `ansZ`, `z0`/`z1`). Each commitment is asserted to equal the grid times the mask, and each part to equal `highBits`; each answer is asserted against `SIG.z`.
+**Picture.** View 440 x 822, in the visual language of `mlkem.ts`: a table of numbers at the top, a clock of 97 positions (centre (220, 530), radius 140) with a hand, and two lines under the clock saying what the step did. The clock is split into its 6 parts by thick marks, each part numbered outside the rim; the parts are found by running `highBits` over every position, so they come from `src/crypto`. Each term of a sum is drawn as a move along the rim in its own lane (earlier moves of the same row stay as thin arcs), so the terms visibly add up. A part found is marked by a thick band just inside the rim.
 
-**Roles.**
-- Public grid and totals: `public` (published in the key).
-- Fingerprint `fp0..fp2`: `public` (sent in the signature).
-- Answer `z0`, `z1`: `public` (sent).
-- Secret `s0 s1` and mask `y0 y1`: `secret`. They appear under the header "Signer's own view: only the signer sees these", so the picture and the words agree. The mask appears only from its own step.
-- Commitment, part and challenge: `plain`, under the header "Signer's working, not sent". The challenge is not sent (the checker recomputes it from the fingerprint).
+**Trace.** Uses `LOG.at(-1)` (the accepted try). Steps:
+1. `start`: message, grid, secret.
+2. `mask`: the mask `y0 y1`.
+3. Per row (two rows): two `multiply` steps (grid number times mask number, added round the clock with `add`/`mul` from `crypto/mlkem`), then a `part` step (the commitment, its part from `highBits`, and the clock positions of that part). Asserts: the row total equals `LAST.w`, the part equals `LAST.w1`.
+4. `challenge`: fingerprint `fp` (first three bytes) and `fpHex` (all 32), challenge `c`. Asserts: `sampleInBall(ctilde)` equals `LAST.c`, the signature bytes start with the fingerprint, and no hint of this signature is set.
+5. Per answer: `answerStart` (hand at the mask number), then `answer` (hand moves by challenge times secret). Asserts the answer equals `SIG.z` and `LAST.z`.
+6. `sent`: the fingerprint and the answer boxed as the signature.
 
-**Draw.** View 460 x 330. The clock at (352, 170), radius 46, as in `mlkem.ts`, with a part label at each sector. Commitment dots are `plain`. A `cursor` outline (ink) marks the dot of the row being worked on.
+**Roles.** Message: `message`. Grid: `public`. Under the header "Kept by the signer, not sent:": secret and mask `secret`; commitment, part and challenge `plain` (the signer's working; the checker works out its own part and challenge in scene 3). Under "Sent, the signature:": fingerprint and answer `public`. On the clock the commitment hand is an ink `cursor-hand` labelled "row N so far" or "commitment"; the answer hand is `secret` at the mask (labelled "mask") and `public` once it lands (labelled "answer N" and "moved by" with challenge times secret); the move by challenge times secret is `secret`.
 
 **Captions** (values for "hello"):
-- `Public: the grid and the totals. Secret: the signer's own numbers.`
-- `Pick a secret mask: 6 and 1, a random pair. Nobody else sees it.`
-- `Row 1: the grid times the mask gives 75 on the clock, in part 5.`
-- `The fingerprint of the message and parts 5 and 5 gives the challenge 1.`
-- `Answer 1: mask 6 plus challenge 1 times secret -1 makes 5.`
+- `To sign hello, the signer uses the public grid and its own secret numbers.`
+- `The mask: two numbers, 6 and 1, drawn for this try and kept secret.`
+- `Row 1: grid 68 times mask 6 is 408, a move of 20 forward.`
+- `The commitment 75 falls in part 5. Only the part is kept.`
+- `A fingerprint of the message and parts 5 and 5 gives challenge 1.`
+- `Answer 1 starts where the mask is, at 6.`
+- `Challenge 1 times secret -1 is -1, so the mask moves to 5.`
+- `Sent: the fingerprint and the answer. The secret, mask, commitment and challenge stay.`
 
-**Check it yourself.** Field `msg` ("Message", default `hello`), trimmed and capped at 40 characters. Empty input returns `Type a message first.` Output: `Mask {y0} {y1}, parts {w1_0} {w1_1}, challenge {c}, answer {z0} {z1}, after {attempts} tries.`
+With "show the real numbers" on, a notation line is added: the product and running total, `HighBits`, the 32-byte fingerprint in hexadecimal, or `z = y + c·s₁`.
 
-**Claims** (wording in `claims.yaml`): `quantum.signatures`, `mldsa.standard` (intro); `mldsa.sign.idea` (intro); `mldsa.sign.size` (note). `mldsa.sign.idea` is proved by `toy commitment: the grid times the mask, rounded to one of six parts…` and `the answer is the mask plus the challenge times the secret, number by number`. `mldsa.sign.size` is proved by `the real sizes: ML-DSA-65 …` and `the real grid and challenge: …`. `quantum.signatures` cites Shor's paper, which gives factoring and discrete logarithms by period finding. `mldsa.standard` is VERIFIED (see the orchestrator review below).
+**Check it yourself.** Field `msg` ("Message", default `hello`), trimmed and capped at 40 characters. Empty input returns `Type a message first.` Output: `Mask {y0} {y1}, parts {w1_0} {w1_1}, challenge {c}, answer {z0} {z1}, after {attempts} tries.` ("try" for one.)
+
+**Claims** (wording in `claims.yaml`): `quantum.signatures`, `mldsa.standard`, `mldsa.sign.idea` (intro); `mldsa.sign.size`, `mldsa.note.round` (notes). `mldsa.sign.idea` is proved by `toy commitment: the grid times the mask, rounded to one of six parts…` and `the answer is the mask plus the challenge times the secret, number by number`. `mldsa.sign.size` is proved by `the real sizes: ML-DSA-65 …` and `the real grid and challenge: …`. `mldsa.note.round` is here because the picture says the signature is the fingerprint and the answer: the toy signature also ends in hint bytes, all zero. It is proved by `a signature starts with the challenge fingerprint and ends with hint bits…` and `the real grid and challenge…` (13 digits dropped). `quantum.signatures` cites Shor's paper. `mldsa.standard` is VERIFIED (see the orchestrator review below).
 
 ## Scene 2: `mldsa-reject`, "Throwing answers away"
 
@@ -162,30 +168,35 @@ All byte values are `value[0]` of a one-byte `Uint8Array`. A fresh `Adrs` is nee
 
 ## Scene 3: `mldsa-verify`, "Checking with public numbers only"
 
-**One idea.** The checker rebuilds the commitment from the public grid, the public totals, the answer and the challenge, then checks that the fingerprint it works out is the same as the signed one. A changed message gives a different fingerprint.
+**One idea.** The checker, with public things only, multiplies the grid by the answer and takes away challenge times the totals, lands in the same part of the clock as the signer, fingerprints the message and the parts, and compares with the fingerprint in the signature. A changed message gives a different fingerprint.
 
-**Trace.** `GOOD = verifyDetail(TOY, KEY.pk, enc(MSG), SIG.sig)`, `BAD = verifyDetail(TOY, KEY.pk, enc(MSG_CHANGED), SIG.sig)`, where `MSG_CHANGED` is `hellp`, one letter from `hello`. Steps: `start` (grid, totals, answer, challenge the checker works out from the signed fingerprint, signed fingerprint), `rebuild` (one per row: `rowNo`, `back`, `part`), `compare`, `tamper`.
-- Assert `back === (grid times answer minus challenge times totals) mod 97`.
-- Assert `part === LOG.at(-1).w1[r][0]` (the same part as the signer's commitment). The signer's part is not drawn: the checker never has it.
-- Assert `BAD` is not `ok` and its fingerprint differs from the signed one.
+**Picture.** The same clock, table and lines as scene 1 (view 440 x 822).
 
-**Roles.**
-- Grid, totals, answer and signed fingerprint: `public` (all sent or published).
-- Challenge, rebuilt commitment (`back`) and part: `plain`, labelled as the checker's working ("rebuilt", "part", "row").
-- Checked fingerprint `again0..2`: `plain` until `compare`. On `compare` it is `ok`, on `tamper` it is `fail`. These are the only outcome colours.
-- Message: `message`.
+**Trace.** `GOOD = verifyDetail(TOY, KEY.pk, enc(MSG), SIG.sig)`, `BAD = verifyDetail(TOY, KEY.pk, enc(MSG_CHANGED), SIG.sig)`, where `MSG_CHANGED` is `hellp`. The answer is `GOOD.z`, read back from the signature bytes, and the challenge is `GOOD.c`. Steps:
+1. `start`: message, grid, totals, and the received fingerprint and answer.
+2. `challenge`: the challenge the signed fingerprint gives.
+3. Per row: two `multiply` steps (grid number times answer number), a `subtract` step (take away challenge times total), then a `part` step. Asserts: the row total equals `GOOD.approx`; the part equals `GOOD.w1` and the signer's `LAST.w1`.
+4. `fingerprint`: the checker's own fingerprint of the message and the parts (`plain`). Asserts it equals the signed one.
+5. `compare`: the two side by side; the checker's bytes and the word "valid" turn `ok`.
+6. `tamper`: the message becomes `hellp`. Asserts `BAD.w1` equals `GOOD.w1` (same parts) and its fingerprint differs; shown `plain`.
+7. `reject`: compared again; the bytes and "rejected" turn `fail`.
 
-**Draw.** View 460 x 345. Dial at (356, 258), radius 44, used for the rebuilt parts, with a cursor on the row being rebuilt.
+**Roles.** Message: `message`. Grid, totals, received fingerprint and answer: `public`. Under "The checker's own working:": challenge, rebuilt commitment, part and its fingerprint, `plain`. `ok` and `fail` appear only on `compare` and `reject`. The hand is the ink `cursor-hand`, labelled "row N so far" or "rebuilt".
 
 **Captions:**
-- `The checker has public numbers only. From the signed fingerprint it works out the challenge, 1.`
-- `Row 1: grid times answer, minus challenge times totals, is 77. That is the rebuilt commitment, in part 5.`
-- `The checked fingerprint starts 226 142 55, the same as signed. Valid.`
-- `Change hello to hellp: the checked fingerprint starts 23 195 154 instead. Rejected.`
+- `The checker has public things only: the key, the message and the signature.`
+- `The signed fingerprint gives the challenge, 1, the same way it did for the signer.`
+- `Row 1: grid 68 times answer 5 is 340, a move of 48 back.`
+- `Take away challenge 1 times total 40: the hand goes to 77.`
+- `Rebuilt 77 falls in part 5, the part the signer's commitment was in.`
+- `The checker fingerprints the message and parts 5 and 5 itself.`
+- `It is the fingerprint in the signature, so the signature is valid.`
+- `Change the message to hellp: the same parts give another fingerprint.`
+- `It is not the fingerprint in the signature, so the signature is rejected.`
 
 **Check it yourself.** Field `msg` ("Message to check", default `hellp`). Output: `Checked fingerprint starts {a} {b} {c}, signed fingerprint starts {…}: {valid|rejected}.`
 
-**Claims** (wording in `claims.yaml`): `mldsa.verify.rebuild` (intro, glosses the grid, challenge and commitment); proved by `accepted tries: …`. `mldsa.verify.tamper` (intro): "Change the message and the fingerprint the checker works out differs from the signed one, so the check fails." Proved by `toy size: the same functions sign and verify…` (a changed message fails) and `full size: verification fails on a changed message…`. The page changes one letter, which is within what the sentence says. `mldsa.note.small`, `mldsa.note.guess`, `mldsa.note.round` (notes) are reworded to what their tests show. `mldsa.note.small` is proved by `at toy size the secret is found by trying every small list`.
+**Claims** (wording in `claims.yaml`): `mldsa.verify.rebuild` (intro; glosses the grid, the totals, the challenge, the part and the commitment); proved by `accepted tries: …`, `toy totals are the grid times the first secret plus the second secret…` and `toy commitment: …`. `mldsa.verify.tamper` (intro); proved by `toy size: the same functions sign and verify…` and `full size: verification fails on a changed message…`. `mldsa.note.small`, `mldsa.note.guess`, `mldsa.note.round` (notes). `mldsa.note.small` is proved by `at toy size the secret is found by trying every small list`.
 
 ## Scene 4: `slh-chains`, "Signing by revealing points on chains"
 
@@ -266,7 +277,7 @@ All byte values are `value[0]` of a one-byte `Uint8Array`. A fresh `Adrs` is nee
 
 - **Small secrets are found by trying** (`mldsa.note.small`). With hundreds of numbers they are not.
 - **The toy challenge can be guessed** (`mldsa.note.guess`). The real one cannot.
-- **The toy keeps the whole totals** (`mldsa.note.round`). The real scheme drops low binary digits and sends hints.
+- **The toy keeps the whole totals** (`mldsa.note.round`). The real scheme drops low binary digits and sends hints; the toy's hints are all zero, so the pictures call the signature the fingerprint and the answer.
 - **One-byte fingerprints are matched by trying** (`slhdsa.note.toy`). The real scheme uses longer fingerprints, and its trees are stacked (512 leaves, 7 layers). The pictures leave out the few-time layer.
 - **The toy has 6 chains of 4 positions** (`slhdsa.note.chains`). SLH-DSA-SHAKE-128s has 35 chains of 16 positions.
 
