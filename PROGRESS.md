@@ -44,3 +44,15 @@ Every review ran in a fresh session from screenshots first, then code. Recurring
 ### Phase 2 review: ChaCha20, modes and tags (fresh Haiku reviewer, 2026-12-06)
 
 Failed on colour and labels; fixed by the orchestrator in one pass: matching tag switches drawn public rather than verified, differ count hidden until a tag is compared, changed switch derived from the trace constant and labelled, repeat letters and boxes explained in words, GHASH claim cut back to what the tests prove. Not changed: mixed ChaCha words stay secret (every mixed word depends on the key; the reviewer read them as public).
+
+### Phase 2 review: fingerprints (fresh Haiku reviewer, 2026-12-06)
+
+Failed all seven scenes. Causes: comparisons visible only with real numbers on, attacker success drawn as failed, SHA-3 capacity drawn secret and labelled "never shown" while shown, two overclaims. Fixed by a Haiku pass under three rules now applied to every chapter: long hex only in real-numbers mode with a visible grid or count standing in; verified and failed only for an honest party's check; an attacker's success uses the attacker role.
+
+### Phase 2 review: randomness (fresh Haiku reviewer, 2026-12-06)
+
+Failed all three scenes. Causes: "undefined" in a real-numbers formula, a recovered key derived from the known time rather than the searched one, "nothing in this scene is reduced" while two inputs were left out, search hits drawn as verified, missing real-size and window notes, two overclaims. Fixed by a Haiku pass; the clock search now covers 200 seconds and says so.
+
+### Phase 2 reviews: Falcon/HQC/families, signatures, ML-DSA/SLH-DSA
+
+All failed first review. The first two went to Opus (see Escalations); ML-DSA/SLH-DSA is in a Haiku fix pass. A browser test that fails on any step showing null, undefined or NaN is added once the one known case (slh-tree step 1) is fixed.
