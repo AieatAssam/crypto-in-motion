@@ -28,6 +28,8 @@ const changedAt = (a: string, b: string) => Array.from({ length: 32 }, (_, i) =>
 interface DrbgStep {
   phase: 'start' | 'mix' | 'out' | 'forget' | 'again' | 'other';
   made: string;
+  /** The separator byte of the HMAC call that made K (00 or 01), from the trace. */
+  sep: string;
   K: string;
   V: string;
   out: string;
@@ -77,7 +79,7 @@ export const randDrbg: Scene<DrbgStep> = {
     if (hex(g.state.K) !== hex(outCalls[1].value) || hex(g.state.V) !== hex(outCalls[2].value)) throw new Error('the update calls must leave the new K and V');
 
     let cur: DrbgStep = {
-      phase: 'start', made: '', K: hex(start.K), V: hex(start.V), out: '', out8: '', out2: '', out2h: '', out3: '',
+      phase: 'start', made: '', sep: '', K: hex(start.K), V: hex(start.V), out: '', out8: '', out2: '', out2h: '', out3: '',
       seed: SEED, seed3: SEED3, value8: '', changed: 0, differ: 0,
     };
     const steps: DrbgStep[] = [cur];
@@ -86,13 +88,14 @@ export const randDrbg: Scene<DrbgStep> = {
       cur = { ...cur, ...patch, changed };
       steps.push(cur);
     };
-    for (const c of mixed) {
+    // The two update rounds in drbgInstantiate use separator 00 and then 01; the first two calls are the first round.
+    mixed.forEach((c, idx) => {
       const v = hex(c.value);
-      next({ phase: 'mix', made: c.made, value8: v.slice(0, 8), ...(c.made === 'K' ? { K: v } : { V: v }) });
-    }
-    next({ phase: 'out', out, out8: out.slice(0, 8) });
-    next({ phase: 'forget', made: 'K', K: hex(outCalls[1].value), value8: hex(outCalls[1].value).slice(0, 8) });
-    next({ phase: 'forget', made: 'V', V: hex(outCalls[2].value), value8: hex(outCalls[2].value).slice(0, 8) });
+      next({ phase: 'mix', made: c.made, sep: idx < 2 ? '00' : '01', value8: v.slice(0, 8), ...(c.made === 'K' ? { K: v } : { V: v }) });
+    });
+    next({ phase: 'out', made: 'V', out, out8: out.slice(0, 8) });
+    next({ phase: 'forget', made: 'K', sep: '00', K: hex(outCalls[1].value), value8: hex(outCalls[1].value).slice(0, 8) });
+    next({ phase: 'forget', made: 'V', sep: '', V: hex(outCalls[2].value), value8: hex(outCalls[2].value).slice(0, 8) });
     next({ phase: 'again', out2: again, out2h: again.slice(0, 8) });
     next({ phase: 'other', out3: hex(other), differ: differing(g.out, other) });
     return steps;
@@ -112,13 +115,19 @@ export const randDrbg: Scene<DrbgStep> = {
     }
     const pv = s.phase === 'again' ? s.out2 : s.out3;
     const p = s.phase === 'again' || s.phase === 'other';
-    const matchRole = (i: number): Role => (pv.slice(2 * i, 2 * i + 2) === s.out.slice(2 * i, 2 * i + 2) ? 'ok' : 'plain');
+    // The formula is shown only on steps that make K or V, with the separator from the trace.
+    const formula =
+      s.phase === 'mix' || s.phase === 'forget' || s.phase === 'out'
+        ? s.made === 'K'
+          ? `K = HMAC(K, V || ${s.sep}${s.phase === 'mix' ? ' || seed' : ''})`
+          : 'V = HMAC(K, V)'
+        : '';
     return [
       { key: 'seed', tag: 'text', role: 'secret', x: 8, y: 18, text: s.seed, k: 'seed' },
       ...byteRow('K', s.K, TOP.K, () => 'secret'),
       ...byteRow('V', s.V, TOP.V, () => 'secret'),
-      ...byteRow('O', s.out, TOP.O, () => 'public'),
-      ...(p ? byteRow('P', pv, TOP.P, matchRole) : []),
+      ...byteRow('O', s.out, TOP.O, () => 'secret'),
+      ...(p ? byteRow('P', pv, TOP.P, () => 'plain') : []),
       { key: 'label-K', tag: 'text', role: 'plain', x: 8, y: TOP.K + 15, text: 'key K' },
       { key: 'label-V', tag: 'text', role: 'plain', x: 8, y: TOP.V + 15, text: 'value V' },
       { key: 'label-O', tag: 'text', role: 'plain', x: 8, y: TOP.O + 15, text: 'output' },
@@ -126,11 +135,11 @@ export const randDrbg: Scene<DrbgStep> = {
       { key: 'changed', tag: 'text', role: 'plain', x: 8, y: 262, text: s.changed, k: 'changed' },
       { key: 'changed-label', tag: 'text', role: 'plain', x: 50, y: 262, text: 'bytes changed since the last step' },
       ...(s.out8 ? [
-        { key: 'out8', tag: 'text', role: 'public', x: 8, y: 290, text: s.out8, k: 'out8' } as El,
+        { key: 'out8', tag: 'text', role: 'secret', x: 8, y: 290, text: s.out8, k: 'out8' } as El,
         { key: 'out8-label', tag: 'text', role: 'plain', x: 112, y: 290, text: 'output starts' } as El,
       ] : []),
       ...(s.phase === 'again' ? [
-        { key: 'out2h', tag: 'text', role: 'public', x: 8, y: 318, text: s.out2h, k: 'out2h' } as El,
+        { key: 'out2h', tag: 'text', role: 'secret', x: 8, y: 318, text: s.out2h, k: 'out2h' } as El,
         { key: 'out2h-label', tag: 'text', role: 'plain', x: 112, y: 318, text: 'second run starts' } as El,
         { key: 'same', tag: 'text', role: 'ok', x: 8, y: 344, text: 'Identical to the first run' } as El,
       ] : []),
@@ -140,7 +149,7 @@ export const randDrbg: Scene<DrbgStep> = {
         { key: 'differ', tag: 'text', role: 'plain', x: 8, y: 344, text: s.differ, k: 'differ' } as El,
         { key: 'differ-label', tag: 'text', role: 'plain', x: 50, y: 344, text: 'switches differ from the first run' } as El,
       ] : []),
-      { key: 'real-k', tag: 'text', role: 'plain', real: true, x: 8, y: 370, text: 'K = HMAC(K, V || 00 || seed); V = HMAC(K, V).' },
+      ...(formula ? [{ key: 'real-k', tag: 'text', role: 'plain', real: true, x: 8, y: 370, text: formula } as El] : []),
       ...marks,
     ];
   },
@@ -214,8 +223,8 @@ export const randRepeat: Scene<RepeatStep> = {
   id: 'rand-repeat',
   title: 'One number used twice',
   intro: ['rand.repeat.same', 'rand.repeat.algebra'],
-  notes: ['rand.repeat.full', 'rand.repeat.fix'],
-  view: [480, 370],
+  notes: ['rand.repeat.full', 'rand.repeat.size', 'rand.repeat.fix'],
+  view: [480, 380],
   trace() {
     const z1 = ecdsaFingerprint(TOY.C, utf8(M1));
     const z2 = ecdsaFingerprint(TOY.C, utf8(M2));
@@ -262,28 +271,34 @@ export const randRepeat: Scene<RepeatStep> = {
     const ring: El[] = Array.from({ length: Number(s.order) }, (_, p): El => ({ key: `c${p}`, tag: 'circle', role: 'plain', ...onRing(BigInt(p), s.order), a: { r: 2 }, n: 'order' }));
     els.push(
       ...ring,
+      { key: 'zero', tag: 'text', role: 'plain', x: RING.cx, y: RING.cy - RING.r - 10, text: '0', a: { 'text-anchor': 'middle' } },
       { key: 'order', tag: 'text', role: 'plain', x: RING.cx, y: RING.cy, text: s.order, k: 'order', a: { 'text-anchor': 'middle' } },
       { key: 'order-label', tag: 'text', role: 'plain', x: RING.cx, y: RING.cy + 22, text: 'positions', a: { 'text-anchor': 'middle' } },
     );
     if (i >= 3) {
       const dz = s.dz!;
       const ds = s.ds!;
+      const at = (p: bigint) => onRing(p, s.order, RING.r + 14);
       els.push(
         { key: 'dz', tag: 'text', role: 'attacker', x: 252, y: 150, text: dz, k: 'dz' },
         { key: 'dz-label', tag: 'text', role: 'plain', x: 278, y: 150, text: 'fingerprints apart' },
         { key: 'ds', tag: 'text', role: 'attacker', x: 252, y: 178, text: ds, k: 'ds' },
         { key: 'ds-label', tag: 'text', role: 'plain', x: 278, y: 178, text: 'second halves apart' },
         { key: 'mark-dz', tag: 'circle', role: 'attacker', ...onRing(dz, s.order), a: { r: 5 } },
+        { key: 'mark-dz-t', tag: 'text', role: 'attacker', ...at(dz), text: dz, k: 'dz', a: { 'text-anchor': 'middle' } },
         { key: 'mark-ds', tag: 'circle', role: 'attacker', ...onRing(ds, s.order), a: { r: 5 } },
-        { key: 'real-k', tag: 'text', role: 'plain', real: true, x: 8, y: 340, text: `k = (${s.z1} - ${s.z2}) / (${s.s1} - ${s.s2}) mod ${s.order}` },
-        { key: 'real-d', tag: 'text', role: 'plain', real: true, x: 8, y: 362, text: `d = (${s.s1} * ${s.k} - ${s.z1}) / ${s.r} mod ${s.order}` },
+        { key: 'mark-ds-t', tag: 'text', role: 'attacker', ...at(ds), text: ds, k: 'ds', a: { 'text-anchor': 'middle' } },
+        { key: 'real-k', tag: 'text', role: 'plain', real: true, x: 8, y: 352, text: `k = (${s.z1} - ${s.z2}) / (${s.s1} - ${s.s2}) mod ${s.order}` },
       );
     }
     if (i >= 4) {
+      const k = s.k!;
       els.push(
-        { key: 'k', tag: 'text', role: 'attacker', x: 252, y: 206, text: s.k!, k: 'k' },
+        { key: 'k', tag: 'text', role: 'attacker', x: 252, y: 206, text: k, k: 'k' },
         { key: 'k-label', tag: 'text', role: 'plain', x: 278, y: 206, text: 'the repeated count' },
-        { key: 'mark-k', tag: 'circle', role: 'attacker', ...onRing(s.k!, s.order), a: { r: 5 } },
+        { key: 'mark-k', tag: 'circle', role: 'attacker', ...onRing(k, s.order), a: { r: 5 } },
+        { key: 'mark-k-t', tag: 'text', role: 'attacker', ...onRing(k, s.order, RING.r + 14), text: k, k: 'k', a: { 'text-anchor': 'middle' } },
+        { key: 'real-d', tag: 'text', role: 'plain', real: true, x: 8, y: 372, text: `d = (${s.s1} * ${s.k} - ${s.z1}) / ${s.r} mod ${s.order}` },
       );
     }
     if (i >= 5) {
@@ -342,31 +357,47 @@ export const randRepeat: Scene<RepeatStep> = {
 // ---------- Scene 3: guessing the seed ----------
 
 const T = Date.UTC(2023, 10, 14, 13) / 1000;
-const FIRST = T - 5;
+/** The search tries this many seconds, counting up to the program's second. 200 keeps a browser search well under a tenth of a second. */
 const SPAN = 200;
+const FIRST = T - SPAN + 1;
+/** The picture shows only the last few tries. */
+const SHOWN = 6;
 const BOX = [
-  { x: 8, y: 100 },
-  { x: 168, y: 100 },
-  { x: 328, y: 100 },
-  { x: 8, y: 180 },
-  { x: 168, y: 180 },
-  { x: 328, y: 180 },
+  { x: 8, y: 140 },
+  { x: 168, y: 140 },
+  { x: 328, y: 140 },
+  { x: 8, y: 218 },
+  { x: 168, y: 218 },
+  { x: 328, y: 218 },
 ];
 const clockOf = (t: number) => new Date(t * 1000).toISOString().slice(11, 19);
 const firstTwelve = (d: bigint) => d.toString(16).padStart(64, '0').slice(0, 12);
+
+interface Box {
+  second: string;
+  got8: string;
+  match: boolean;
+}
 
 interface ClockStep {
   phase: 'sent' | 'try' | 'key';
   seed: string;
   sent8: string;
   clock: string;
+  /** Seconds tried up to and including this step. */
   tries: number;
+  /** Seconds the search tries in all, from the trace search. */
+  total: number;
+  /** Boxes filled in the picture. */
+  shown: number;
+  /** Index of the box being tried, -1 when none. */
+  box: number;
   second: string;
   got8: string;
   match: boolean;
-  times: string[];
+  clockTimes: string[];
+  boxes: Box[];
   keyStart: string;
-  ok: boolean;
   found: string;
 }
 
@@ -375,64 +406,77 @@ export const randClock: Scene<ClockStep> = {
   title: 'Guessing the seed',
   intro: ['rand.clock.setup', 'rand.clock.search'],
   notes: ['rand.clock.key', 'rand.clock.seed', 'rand.clock.netscape', 'rand.clock.debian'],
-  view: [480, 370],
+  view: [480, 384],
   trace() {
     const sess = clockSession(T);
     const sent8 = hex(sess.sent).slice(0, 8);
     const found = searchClock(sess.sent, FIRST, T);
-    if (found.second !== T || found.tries !== 6) throw new Error('the search must find the program second after six tries');
-    const clockTimes = Array.from({ length: 6 }, (_, j) => clockOf(FIRST + j));
-    const common = { seed: String(T), sent8, clock: clockOf(T), times: clockTimes };
-    const blank = { tries: 0, second: '', got8: '', match: false, keyStart: '', ok: false, found: '' };
-    const steps: ClockStep[] = [{ ...common, ...blank, phase: 'sent' }];
-    for (let j = 0; j < 6; j++) {
-      const got8 = hex(drbgGenerate(clockSeeded(FIRST + j), 32).out).slice(0, 8);
-      steps.push({ ...common, ...blank, phase: 'try', tries: j + 1, second: clockOf(FIRST + j), got8, match: got8 === sent8 });
-    }
+    const foundAt = found.second;
+    if (foundAt !== T || found.tries !== SPAN) throw new Error(`the search must find the program second after ${SPAN} tries`);
     const programKey = scalarFromBytes(sess.secret, P256.order);
-    const foundKey = scalarFromBytes(clockSession(T).secret, P256.order);
-    const ok = pointsEqual(times(P256, foundKey, P256_G), times(P256, programKey, P256_G));
-    if (!ok) throw new Error('the listener must recover the program key');
-    steps.push({ ...common, ...blank, phase: 'key', tries: 6, keyStart: firstTwelve(foundKey), ok, found: clockOf(T) });
+    const foundKey = scalarFromBytes(clockSession(foundAt).secret, P256.order);
+    if (foundKey !== programKey || !pointsEqual(times(P256, foundKey, P256_G), times(P256, programKey, P256_G))) {
+      throw new Error('the key derived from the found second must equal the program key');
+    }
+    const total = found.tries;
+    const clockTimes = Array.from({ length: SHOWN }, (_, j) => clockOf(T - (SHOWN - 1) + j));
+    const base = { seed: String(T), sent8, clock: clockOf(T), total, clockTimes };
+    const steps: ClockStep[] = [{ ...base, phase: 'sent', tries: 0, shown: 0, box: -1, second: '', got8: '', match: false, boxes: [], keyStart: '', found: '' }];
+    const boxes: Box[] = [];
+    for (let j = 0; j < SHOWN; j++) {
+      const t = T - (SHOWN - 1) + j;
+      const got8 = hex(drbgGenerate(clockSeeded(t), 32).out).slice(0, 8);
+      boxes.push({ second: clockOf(t), got8, match: got8 === sent8 });
+      steps.push({
+        ...base, phase: 'try', tries: total - (SHOWN - 1) + j, shown: j + 1, box: j, second: clockOf(t), got8, match: got8 === sent8,
+        boxes: [...boxes], keyStart: '', found: '',
+      });
+    }
+    if (!boxes[SHOWN - 1].match) throw new Error('the last try must match the bytes sent');
+    steps.push({
+      ...base, phase: 'key', tries: total, shown: SHOWN, box: -1, second: '', got8: '', match: false,
+      boxes: [...boxes], keyStart: firstTwelve(foundKey), found: clockOf(foundAt),
+    });
     return steps;
   },
-  draw(s, _i, all) {
+  draw(s) {
     const els: El[] = [
       { key: 'sent-box', tag: 'rect', role: 'plain', x: 8, y: 8, a: { width: 464, height: 36 } },
       { key: 'sent8', tag: 'text', role: 'public', x: 16, y: 32, text: s.sent8, k: 'sent8' },
       { key: 'sent-label', tag: 'text', role: 'plain', x: 120, y: 32, text: 'bytes sent in the open' },
-      { key: 'clock', tag: 'text', role: 'plain', x: 8, y: 66, text: s.clock, k: 'clock' },
-      { key: 'clock-label', tag: 'text', role: 'plain', x: 100, y: 66, text: 'clock the program used' },
-      { key: 'tries', tag: 'text', role: 'plain', x: 8, y: 92, text: s.tries, k: 'tries' },
-      { key: 'tries-label', tag: 'text', role: 'plain', x: 40, y: 92, text: 'seconds tried' },
+      { key: 'clock-label', tag: 'text', role: 'plain', x: 8, y: 58, text: 'Clock the program used' },
+      { key: 'clock', tag: 'text', role: 'plain', x: 340, y:58, text: s.clock, k: 'clock' },
+      { key: 'tries-label', tag: 'text', role: 'plain', x: 8, y: 80, text: 'Seconds tried so far' },
+      { key: 'tries', tag: 'text', role: 'plain', x: 340, y:80, text: s.tries, k: 'tries' },
+      { key: 'total-label', tag: 'text', role: 'plain', x: 8, y: 102, text: 'Seconds the search tries in all' },
+      { key: 'total', tag: 'text', role: 'plain', x: 340, y:102, text: s.total, k: 'total' },
+      { key: 'shown-label', tag: 'text', role: 'plain', x: 8, y: 124, text: 'Last ones shown in the picture' },
+      { key: 'shown', tag: 'text', role: 'plain', x: 340, y:124, text: s.shown, k: 'shown' },
     ];
-    const current = s.phase === 'try' ? s.tries - 1 : -1;
-    for (let j = 0; j < 6; j++) {
+    for (let j = 0; j < SHOWN; j++) {
       const { x, y } = BOX[j];
-      const isCurrent = j === current;
-      els.push({ key: `box${j}`, tag: 'rect', role: isCurrent ? 'attacker' : 'plain', x, y, a: { width: 144, height: 70 } });
-      els.push({ key: `time${j}`, tag: 'text', role: 'plain', x: x + 8, y: y + 22, text: isCurrent ? s.second : s.times[j], k: isCurrent ? 'second' : undefined });
-      if (j < s.tries) {
-        const t = all[j + 1];
+      const tried = s.boxes[j];
+      const isCurrent = j === s.box;
+      els.push({ key: `box${j}`, tag: 'rect', role: tried ? 'attacker' : 'plain', x, y, a: { width: 144, height: 70 } });
+      els.push({ key: `time${j}`, tag: 'text', role: 'plain', x: x + 8, y: y + 22, text: tried ? tried.second : s.clockTimes[j], ...(isCurrent ? { k: 'second' } : {}) });
+      if (tried) {
         els.push(
-          { key: `got${j}`, tag: 'text', role: isCurrent ? 'attacker' : t.match ? 'ok' : 'fail', x: x + 8, y: y + 44, text: t.got8, k: isCurrent ? 'got8' : undefined },
-          { key: `verdict${j}`, tag: 'text', role: t.match ? 'ok' : 'fail', x: x + 8, y: y + 64, text: t.match ? 'Match' : 'No match' },
+          { key: `got${j}`, tag: 'text', role: 'attacker', x: x + 8, y: y + 44, text: tried.got8, ...(isCurrent ? { k: 'got8' } : {}) },
+          { key: `verdict${j}`, tag: 'text', role: 'attacker', x: x + 8, y: y + 64, text: tried.match ? 'Match' : 'No match' },
         );
       }
     }
-    if (current >= 0) els.push({ key: 'cursor', tag: 'rect', role: 'plain', x: BOX[current].x - 4, y: BOX[current].y - 4, a: { width: 152, height: 78 } });
+    if (s.box >= 0) els.push({ key: 'cursor', tag: 'rect', role: 'plain', x: BOX[s.box].x - 4, y: BOX[s.box].y - 4, a: { width: 152, height: 78 } });
     if (s.phase === 'key') {
       els.push(
-        { key: 'cursor-key', tag: 'rect', role: 'plain', x: 4, y: 272, a: { width: 132, height: 26 } },
-        { key: 'key-text', tag: 'text', role: 'secret', x: 8, y: 290, text: s.keyStart, k: 'keyStart' },
-        { key: 'key-label', tag: 'text', role: 'plain', x: 150, y: 290, text: 'private key, recovered' },
-        { key: 'key-match', tag: 'text', role: 'ok', x: 8, y: 312, text: 'matches the program key' },
+        { key: 'cursor-key', tag: 'rect', role: 'plain', x: 4, y: 300, a: { width: 132, height: 26 } },
+        { key: 'key-text', tag: 'text', role: 'secret', x: 8, y: 318, text: s.keyStart, k: 'keyStart' },
+        { key: 'key-label', tag: 'text', role: 'plain', x: 150, y: 318, text: 'private key, recovered' },
+        { key: 'key-match', tag: 'text', role: 'ok', x: 8, y: 340, text: 'Page check: same key as the program made' },
       );
     }
-    els.push(
-      { key: 'real-seed', tag: 'text', role: 'plain', real: true, x: 8, y: 340, text: `seed = ${s.seed}` },
-      { key: 'real-d', tag: 'text', role: 'plain', real: true, x: 8, y: 358, text: 'd = output mod (n - 1) + 1' },
-    );
+    els.push({ key: 'real-seed', tag: 'text', role: 'plain', real: true, x: 8, y: 358, text: `seed = ${s.seed}` });
+    if (s.phase === 'key') els.push({ key: 'real-d', tag: 'text', role: 'plain', real: true, x: 8, y: 376, text: 'd = output mod (n - 1) + 1' });
     return els;
   },
   caption(s) {
@@ -440,16 +484,16 @@ export const randClock: Scene<ClockStep> = {
       case 'sent':
         return `The program sent ${s.sent8} and so on. Its clock read ${s.clock}.`;
       case 'try':
-        return `Try ${s.second}. The generator gives ${s.got8} and so on.` + (s.match ? ' It matches the bytes sent. That was the seed.' : ' No match.');
+        return `Try ${s.tries} of ${s.total}, at ${s.second}. The generator gives ${s.got8} and so on.` + (s.match ? ' It matches the bytes sent. That was the seed.' : ' No match.');
       case 'key':
-        return `Run the generator on ${s.found}: the private key begins ${s.keyStart}.`;
+        return `Seeded with ${s.found}, the generator gives a private key beginning ${s.keyStart}.`;
     }
   },
   check: {
     label: 'Search',
     fields: [
-      { name: 'start', label: 'Program started, seconds after 13:00', value: '120' },
-      { name: 'from', label: 'Search from, seconds after 13:00', value: '0' },
+      { name: 'start', label: 'Program started, seconds after 13:00 (0 to 3599)', value: '120' },
+      { name: 'from', label: `Search starts, seconds after 13:00 (it tries ${SPAN} seconds)`, value: '0' },
     ],
     run(v) {
       const start = whole(v.start, 0, 3599);
