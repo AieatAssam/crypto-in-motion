@@ -1,5 +1,5 @@
 import type { Scene } from './engine/scene';
-import { rsaMultiply, rsaFactor, rsaCost } from './scenes/rsa';
+import { rsaMultiply, rsaFactor, rsaCost, rsaKeys, rsaLoop } from './scenes/rsa';
 
 export interface Chapter {
   id: string;
@@ -11,5 +11,5 @@ export interface Chapter {
 
 /** The spine: one page load, in order. Each algorithm appears at the moment it is used. */
 export const chapters: Chapter[] = [
-  { id: 'identity', title: 'Proving identity', moment: 'identity.moment', scenes: [rsaMultiply, rsaFactor, rsaCost] },
+  { id: 'identity', title: 'Proving identity', moment: 'identity.moment', scenes: [rsaMultiply, rsaFactor, rsaCost, rsaKeys, rsaLoop] },
 ];

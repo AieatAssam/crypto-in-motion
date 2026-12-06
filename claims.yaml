@@ -56,3 +56,38 @@
   text: Real attacks are much faster than trying widths. The best public method, the number field sieve, factored a 240-digit number in 2019. That is still far short of 617 digits.
   evidence: citation
   pointer: https://eprint.iacr.org/2020/697
+
+- id: rsa.keys.rect
+  text: Take the rectangle away from its owner's view for a moment and remove one row and one column. The count of dots that remain is the number both keys are built from. Only someone who knows the sides can work it out.
+  evidence: test
+  pointer: tests/rsa.test.ts
+
+- id: rsa.keys.pair
+  text: The owner picks a public number and finds its partner, the private number. The two are partners because multiplying them leaves exactly one dot over when laid out in rows of that remaining count.
+  evidence: test
+  pointer: tests/rsa.test.ts
+
+- id: rsa.keys.clock
+  text: To lock a message, multiply it by itself the public number of times on a clock as big as the published count. To open, keep going the private number of times. The hand comes back to the message.
+  evidence: test
+  pointer: tests/rsa.test.ts
+
+- id: rsa.keys.padding
+  text: Used this plainly, the same message always locks to the same number, which leaks information. Real RSA first mixes the message with random padding.
+  evidence: test
+  pointer: tests/rsa.test.ts
+
+- id: rsa.keys.notproven
+  text: Finding the sides breaks RSA. Nobody has proven the reverse, that breaking RSA requires finding the sides.
+  evidence: citation
+  pointer: https://people.csail.mit.edu/rivest/Rsapaper.pdf
+
+- id: rsa.loop.walk
+  text: Pick a number and keep multiplying by it on the same clock. Sooner or later the hand returns to one, and from then on it repeats. The length of that loop, fed into a short calculation, gives the two sides.
+  evidence: test
+  pointer: tests/rsa.test.ts
+
+- id: rsa.loop.shor
+  text: On this small clock we can walk the loop one step at a time. A quantum computer running Shor's algorithm finds the loop length without walking it. How it does that is summarised here, not shown.
+  evidence: citation
+  pointer: https://arxiv.org/abs/quant-ph/9508027
