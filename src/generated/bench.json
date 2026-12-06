@@ -7,6 +7,8 @@
   "dh.tries.4": "3,334",
   "dh.tries.5": "33,346",
   "dh.tries.6": "333,338",
+  "rand.clock.tries": "46,801",
+  "rand.clock.dayAll": "86,400",
   "rsa.tried.2": "4",
   "rsa.tried.4": "40",
   "rsa.tried.6": "400",
@@ -17,5 +19,7 @@
   "rsa.products.real": "95,481",
   "rsa.tried.growth": 10,
   "rsa.tried.realDigits": 617,
-  "rsa.tried.realZeros": 308
+  "rsa.tried.realZeros": 308,
+  "sig.cert.tried": "1,000",
+  "sig.cert.passed": 25
 }
