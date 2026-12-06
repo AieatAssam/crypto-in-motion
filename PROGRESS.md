@@ -4,8 +4,10 @@
 
 - [x] Foundation: toolchain, tokens, engine, scrubber, gate, claims registry, CI, Pages shell
 - [x] Vertical slice: RSA scenes 1 to 3 (built by Haiku, reviewed by a fresh Haiku session, fixed by the orchestrator)
-- [x] Phase 1 built, deployed and smoke-tested live: journey spine, AES, RSA 1 to 5, key agreement, ML-KEM, trust (review fixes still landing)
-- [ ] Phase 2: remaining chapters
+- [x] Phase 1 built, deployed and smoke-tested live: journey spine, AES, RSA 1 to 5, key agreement, ML-KEM, trust; all review fixes landed
+- [x] Phase 2 built, reviewed, fixed and deployed: fingerprints, ChaCha20 and modes, signatures and certificates, randomness, TLS 1.3 with the Signal ratchet and hybrid key agreement, ML-DSA, SLH-DSA, FN-DSA, HQC and the size comparison (52 scenes in 8 chapters)
+- [x] Live URL passes trace, bad-value and smoke tests on desktop and mobile (2026-12-06, after the ML-DSA redesign)
+- [ ] Final Opus correctness audit merged
 
 ## Escalations
 
