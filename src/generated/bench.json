@@ -11,6 +11,7 @@
   "rsa.tried.realDigits": 617,
   "rsa.tried.realZeros": 308,
   "aes.avalanche.runs": "2,000",
+  "aes.avalanche.bits": 128,
   "aes.avalanche.mean": "63.7",
   "dh.tries.2": "34",
   "dh.tries.3": "334",

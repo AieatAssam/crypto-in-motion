@@ -116,17 +116,18 @@ body:not(.real) .real {
 }
 .secret {
   fill: var(--c-secret);
-  stroke: var(--c-secret);
+  stroke: var(--ink);
+  stroke-width: var(--stroke);
 }
 .public {
-  fill: none;
-  stroke: var(--c-public);
-  stroke-width: var(--stroke);
+  fill: var(--c-public);
+  stroke: none;
 }
 .message {
   fill: var(--c-message);
   stroke: var(--ink);
   stroke-width: var(--stroke);
+  stroke-dasharray: 3 2;
 }
 .noise {
   fill: none;
@@ -201,4 +202,26 @@ nav ol {
 }
 nav li {
   padding: var(--s1) 0;
+}
+
+/* Lines have no inside to fill, so they take their role colour as stroke. */
+.scene svg line.public,
+.scene svg path.public {
+  stroke: var(--c-public);
+  stroke-width: var(--stroke);
+  fill: none;
+}
+.scene svg line.secret,
+.scene svg path.secret {
+  stroke: var(--c-secret);
+  fill: none;
+}
+.scene svg line.message,
+.scene svg path.message {
+  stroke: var(--c-message);
+  fill: none;
+}
+.scene svg line.plain,
+.scene svg path.plain {
+  stroke: var(--muted);
 }

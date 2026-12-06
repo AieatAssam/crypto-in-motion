@@ -103,7 +103,7 @@
   pointer: tests/aes-dh.test.ts
 
 - id: aes.rounds.avalanche
-  text: Flip one switch of the input and run both blocks side by side. Over {bench:aes.avalanche.runs} runs the outputs differed in {bench:aes.avalanche.mean} of 128 switches on average. That is about half, as if the two outputs had nothing to do with each other.
+  text: Flip one switch of the input and run both blocks side by side. Over {bench:aes.avalanche.runs} runs the outputs differed in {bench:aes.avalanche.mean} of {bench:aes.avalanche.bits} switches on average. That is about half, as if the two outputs had nothing to do with each other.
   evidence: measurement
   pointer: scripts/bench.ts
 

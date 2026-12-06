@@ -33,6 +33,7 @@ for (let i = 0; i < RUNS; i++) {
   differ += x.reduce((n, v, j) => n + (v ^ y[j]).toString(2).replaceAll('0', '').length, 0);
 }
 out['aes.avalanche.runs'] = fmt(RUNS);
+out['aes.avalanche.bits'] = block(0).length * 8;
 out['aes.avalanche.mean'] = (differ / RUNS).toFixed(1);
 
 // Diffie-Hellman: counts a listener needs on clocks of growing size, for a secret two thirds of the way round.
