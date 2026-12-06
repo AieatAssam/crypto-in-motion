@@ -1,4 +1,12 @@
 {
+  "aes.avalanche.runs": "2,000",
+  "aes.avalanche.bits": 128,
+  "aes.avalanche.mean": "63.7",
+  "dh.tries.2": "34",
+  "dh.tries.3": "334",
+  "dh.tries.4": "3,334",
+  "dh.tries.5": "33,346",
+  "dh.tries.6": "333,338",
   "rsa.tried.2": "4",
   "rsa.tried.4": "40",
   "rsa.tried.6": "400",
@@ -9,13 +17,5 @@
   "rsa.products.real": "95,481",
   "rsa.tried.growth": 10,
   "rsa.tried.realDigits": 617,
-  "rsa.tried.realZeros": 308,
-  "aes.avalanche.runs": "2,000",
-  "aes.avalanche.bits": 128,
-  "aes.avalanche.mean": "63.7",
-  "dh.tries.2": "34",
-  "dh.tries.3": "334",
-  "dh.tries.4": "3,334",
-  "dh.tries.5": "33,346",
-  "dh.tries.6": "333,338"
+  "rsa.tried.realZeros": 308
 }

@@ -13,7 +13,7 @@ Read first: `README.md` ("How to add a scene"), `DECISIONS.md`, `src/engine/scen
 - Captions: plain words, each string literal under 16 words, built from trace values. No symbols such as `mod`, `^`, `×`, `≡` outside an `El` with `real: true`. No exclamation marks, no emoji. Titles and labels in sentence case. Nothing from `gate/banned.txt` (this includes "just", "very", "simply", "actually", "really", "of course", "clearly").
 - `check.run` must return a readable sentence for bad input, never throw, and never hang: cap input sizes.
 - Keep every label inside the `view` box; nothing may overlap at any step. The page is 420 px wide on a phone, so keep `view` width at or under 480 and text large enough to read.
-- Do not edit `src/engine/`, `src/crypto/`, `src/style.css`, `src/tokens.css`, `src/main.ts`, `scripts/`, `gate/`, `tests/` or `package.json`. If you think one of them needs to change, stop and say so in your report.
+- Do not edit `src/engine/`, `src/crypto/`, `src/style.css`, `src/tokens.css`, `src/main.ts`, `src/journey.ts`, `scripts/`, `gate/`, `tests/` or `package.json`. If you think one of them needs to change, stop and say so in your report.
 
 ## Acceptance (all must pass)
 
