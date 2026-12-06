@@ -12,6 +12,7 @@
     "gate": "tsc --noEmit && node scripts/gate.mjs"
   },
   "devDependencies": {
+    "@noble/post-quantum": "^0.7.1",
     "@playwright/test": "^1.48.0",
     "@types/node": "^22.0.0",
     "typescript": "^5.6.0",
