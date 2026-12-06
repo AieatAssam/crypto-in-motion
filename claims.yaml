@@ -507,3 +507,117 @@
   text: PBKDF2 has settings for the salt, the number of repeats and the output length, but none for memory. This scene does not show memory hardness.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8018#section-5.2
+- id: chacha.state
+  text: ChaCha20 is a second scrambler. It works on sixteen numbers of 32 switches each, 512 switches in all. Four are fixed, eight come from the key, one is a block counter and three are a nonce, a number used once per message. This is the real size.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: chacha.quarter
+  text: A quarter round takes four of the sixteen numbers and does twelve operations on them. Each is one of three things. Add one number to another, letting anything past 32 switches fall off. Flip a number's switches where another's are on. Rotate a number's switches to the left, so the ones that fall off the left come back on the right.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: chacha.rounds
+  text: Twenty rounds of four quarter rounds make 960 operations. Then each number has its starting value added back, and the sixteen results are 64 bytes of keystream for this counter.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: chacha.picture
+  text: The picture follows the first quarter round one operation at a time, then jumps to the end of round one and of round twenty. Each number is drawn highest switch first.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: chacha.aes-timing
+  text: The standard for ChaCha20 notes that many AES programs are open to timing attacks that work through the computer's memory cache.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8439#section-1
+
+- id: chacha.no-table
+  text: ChaCha20 has no table. Which numbers it touches, and how many operations it does, never depend on the key.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8439#section-4
+
+- id: modes.ecb.same
+  text: AES scrambles 16 bytes at a time. The plainest way to send a longer message is to cut it into 16-byte blocks and scramble each one alone with the same key. Then the same block in always gives the same block out.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.ecb.picture
+  text: This message is a picture of eight lines of sixteen characters, so each line is one block. Four lines repeat an earlier line. After scrambling, four blocks repeat an earlier block, in the same places. A listener without the key still sees which lines match.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.ecb.drawn
+  text: Each sent byte is drawn by its first switch only. The blocks are real AES with the key from the earlier scenes, and blocks that match here match in all 128 switches.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.ctr.how
+  text: Counter mode does not scramble the message itself. It scrambles a counter, 1, then 2, and so on, and flips the message's switches wherever the scrambled counter has a switch on. Flipping again with the same scrambled counter gives the message back.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.ctr.chacha
+  text: ChaCha20 is used the same way. Each 64-byte block of its keystream comes from the same key and nonce with a higher block counter, and is flipped into the message.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8439#section-2.4
+
+- id: modes.ctr.reuse
+  text: The same counter must never be used twice with the same key. Here two messages use the same key and counters. Flip the two sent messages together and the scrambled counters cancel. What is left is the two messages flipped together, with no key involved.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.ctr.reveal
+  text: Where the two messages have the same character, the result is all off, so a listener sees that 15 of these 32 bytes match. Anyone who knows or guesses one message reads the other.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.ctr.picture
+  text: Sent this way, the picture from the last scene has no repeated blocks, because each line is flipped with a different scrambled counter.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.ctr.tls
+  text: TLS builds each record's nonce from a record number that goes up by one per record. If that number would wrap round, the connection must change keys or close.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#section-5.3
+
+- id: modes.tag.change
+  text: Scrambling hides a message but does not stop changes. Flip one switch of a message sent in counter mode and the same switch flips in what the receiver reads, with nothing else changed.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.tag.tls
+  text: TLS 1.3 requires every implementation to support AES-GCM and recommends ChaCha20-Poly1305.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#section-9.1
+
+- id: modes.tag.both
+  text: Both scramble in counter mode and add a tag, a 16-byte check value computed from what is sent. AES-GCM counts from the nonce followed by 2.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.tag.poly
+  text: This scene shows Poly1305, the tag of ChaCha20-Poly1305. It reads 16 bytes at a time. For each block it adds the block to a running total, multiplies by a secret number r, and wraps round a clock of 2 to the power 130 minus 5 positions. A second secret number is added at the end, and 16 bytes of the result are the tag.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.tag.key
+  text: The two secret numbers are new for every message. They are the first 32 bytes of ChaCha20 keystream with the counter at 0, and the message is scrambled from counter 1.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.tag.tamper
+  text: This message has 912 switches. In our test, flipping any one of them gave a tag that did not match the one sent, and the receiver unscrambled nothing.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.tag.ghash
+  text: The tag of AES-GCM, called GHASH, also adds each block and multiplies, but in a number system where adding means flipping switches. It is built and tested here but not drawn.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.tag.drop
+  text: In TLS, a record whose tag does not match ends the connection.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#section-5.2
