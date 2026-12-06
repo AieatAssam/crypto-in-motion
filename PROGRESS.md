@@ -8,6 +8,8 @@
 - [x] Phase 2 built, reviewed, fixed and deployed: fingerprints, ChaCha20 and modes, signatures and certificates, randomness, TLS 1.3 with the Signal ratchet and hybrid key agreement, ML-DSA, SLH-DSA, FN-DSA, HQC and the size comparison (52 scenes in 8 chapters)
 - [x] Live URL passes trace, bad-value and smoke tests on desktop and mobile (2026-12-06, after the ML-DSA redesign)
 - [x] Final Opus correctness audit merged: 34 claims corrected or narrowed, one added, none removed; eight captions corrected; four tests added; no defect found in `src/crypto`
+- [x] Gap round (2026-12-06): Falcon-512 checked against the official round 3 vectors; full-size HQC-1 KEM built (Opus) and matching the official known-answer and Reed-Solomon vectors; SLH-DSA-SHAKE-128s signing byte-identical to the library at full size (`SLOW=1 npm test`); HMAC_DRBG vectors compared with NIST's own file; journey order asserted in the smoke test
+- [x] Page redesign (2026-12-06): one stop and one scene at a time, with tabs, Back/Next links, arrow keys and swipe; clock, RSA, signature and curve scenes keep their walk drawn
 
 ## Escalations
 
@@ -67,3 +69,9 @@ Parallel worktrees shared preview port 4173 with `reuseExistingServer`, so a bro
 ### Final correctness audit (Opus, 2026-12-06)
 
 Read every claim against its test or source and every scene against the algorithm. Wrong as written and corrected: three sentences on RSA and Diffie-Hellman that described the wrong multiplication, the site-wide "only the size is reduced" (false for Falcon, HQC, ML-KEM rounding and textbook RSA), the TLS requirement for AES-GCM (only the 128-bit suite is required), and several history sentences in "Who chose the numbers" that stated reported things as fact. Left in place and known: the intro and chapter-moment sentences are checked only by the smoke test; the HMAC_DRBG vectors were copied from a third-party mirror of the NIST file (backed by the RFC 6979 match); the Debian advisory page could not be re-opened by the auditor (it was read when the claim was written); informational RFCs are called standards.
+
+### Second fresh review of the reworked chapters (three Opus reviewers, 2026-12-06)
+
+39 findings. Three sentences were wrong and are corrected: the SLH-DSA checksum claim (single checksum digits can go up; the checksum as one number goes down, now asserted), "the tag of AES-GCM is called GHASH", and the SHA-256 padding caption that read as a 24-bit length field. The rest were misleading wording, attacker success drawn as `ok`, hand-typed values in scenes, and undefined terms. Randomness and signature findings fixed by the orchestrator; fingerprints/modes and together/quantum by two Haiku fixers, each diff read and merged by the orchestrator. Not changed: byte grids stay visible without the real-numbers toggle (project convention), and the families bars keep ML-DSA-44 and SLH-DSA-SHA2-128s, now stated in the claim.
+
+Still open: the joined X25519MLKEM768 secret has no official vector and no independent implementation to compare with (see DECISIONS.md).

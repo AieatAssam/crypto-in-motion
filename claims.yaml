@@ -837,7 +837,7 @@
   pointer: https://pqc-hqc.org/doc/hqc_specifications_v5.1.pdf
 
 - id: pqhqc.reduced
-  text: This page uses one small inner code only, a pattern of 8 switches written 4 times, with no outer code. It leaves out the step that turns the choices into a shared key, so it is a reduced model.
+  text: This page uses one small inner code only, a pattern of 8 switches written 4 times, with no outer code. It leaves out the step that turns the choices into a shared key, so the picture is a reduced model. The full HQC-1, with both codes and the key step, is built from the same code and reproduces the official test values, but is not drawn.
   evidence: test
   pointer: tests/hqc.test.ts
 

@@ -17,9 +17,9 @@ Calls made without asking, newest last.
 
 ## 13. Phase 2 reference gaps, stated on the page rather than hidden
 
-- HQC runs only as a reduced model (inner code only, no KEM layer); the `pqhqc.reduced` claim says so and HQC gets no measured bar in the size comparison.
+- The HQC picture is a reduced model (inner code only, no KEM layer) and the `pqhqc.reduced` claim says so. The full HQC-1 KEM (specification v5.1) is in `src/crypto/hqc.ts`, shares its samplers, inner code and PKE with the toy, and matches the official known-answer and Reed-Solomon vectors (https://gitlab.com/pqc-hqc/hqc, tag v5.1.0; entries in `tests/fixtures/hqc1-kat.json`). It is not constant-time.
 - Falcon-512 verification is checked against the official round 3 answer file (`falcon512-KAT.rsp` from https://falcon-sign.info/falcon-round3.zip, first three entries in `tests/fixtures/falcon512-kat.json`), downloaded at the user's request, and against `@noble/post-quantum`.
-- The joined X25519MLKEM768 secret has no published test values (RFC 10024 has none); each half is checked against a library and the page says exactly that.
+- The joined X25519MLKEM768 secret has no published test values (RFC 10024 has none); each half is checked against a library and the page says exactly that. Re-checked 2026-12-06: the RFC still has none, and OpenSSL 3.5 cannot export a hybrid key to check against.
 - SLH-DSA-SHAKE-128s signing with our code takes about two minutes, so that test runs only with `SLOW=1 npm test`; it is byte-identical to `@noble/post-quantum` (last run 2026-12-06). The default run checks our verifier on the library's 128s signatures and our signer at 128f.
 - Claims dropped for lack of a readable primary source: PS3 repeated-number story, "guidance prefers memory-hard hashing", "SHA-3 resists length extension".
 - HMAC-SHA256 exists once (`src/crypto/fingerprints.ts`); three reference tasks each wrote one and two were removed at merge.

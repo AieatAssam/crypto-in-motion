@@ -48,6 +48,7 @@ for (const [at, text] of copy) {
   }
   if (/![\s"')]|!$/.test(text)) fail('writing', at, 'exclamation mark');
   if (/\p{Extended_Pictographic}/u.test(text)) fail('writing', at, 'emoji');
+  if (/[\u2013\u2014\u2026]/.test(text)) fail('writing', at, 'long dash or ellipsis character');
   if (!at.startsWith('claims') && at.endsWith('.ts') && text.split(/\s+/).length >= 16 && /[a-z]{3}/.test(text)) fail('content', at, `prose belongs in claims.yaml: "${text.slice(0, 40)}..."`);
 }
 for (const f of src.filter((f) => f.endsWith('.ts'))) {
