@@ -224,6 +224,11 @@ nav li {
   stroke: var(--c-message);
   fill: none;
 }
+.scene svg line.attacker,
+.scene svg path.attacker {
+  stroke: var(--c-attacker);
+  fill: none;
+}
 .scene svg line.plain,
 .scene svg path.plain {
   stroke: var(--muted);

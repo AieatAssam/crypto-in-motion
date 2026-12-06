@@ -4,11 +4,11 @@ import { type El, type Role, type Scene } from '../engine/scene';
 
 // Shared clock geometry: position 0 at the top, ticks run clockwise.
 // The clock sits high and to the right of centre, so the words beside its markers fit inside the view.
-const CX = 200;
-const CY = 130;
+const CX = 240;
+const CY = 150;
 const RIM = 95;
-const OUTSIDE = RIM + 16;
-const INSIDE = RIM - 16;
+const NUMBERS = RIM + 13;
+const OUTSIDE = RIM + 28;
 
 const P = 23n;
 const G = 5n;
@@ -24,12 +24,32 @@ function clockPoint(value: bigint, p: bigint, radius: number): { x: number; y: n
 /** The face of a clock: a rim, and one dot per tick. `tiedTo` names the trace field the tick count equals, if the scene has one. */
 function clockFace(p: bigint, tiedTo?: string): El[] {
   const ticks = Array.from({ length: Number(p) }, (_, i): El => ({ key: `tick${i}`, tag: 'circle', role: 'plain', ...clockPoint(BigInt(i), p, RIM), a: { r: 2.5 }, n: tiedTo }));
-  return [{ key: 'rim', tag: 'circle', role: 'plain', x: CX, y: CY, a: { r: RIM } }, ...ticks];
+  const numbers = Array.from({ length: Number(p) }, (_, i): El => {
+    const { x, y } = clockPoint(BigInt(i), p, NUMBERS);
+    return { key: `num${i}`, tag: 'text', role: 'plain', x, y: y + 4, text: i, a: { 'font-size': 11, 'text-anchor': 'middle' } };
+  });
+  return [{ key: 'rim', tag: 'circle', role: 'plain', x: CX, y: CY, a: { r: RIM } }, ...ticks, ...numbers];
+}
+
+/**
+ * The walk so far, kept on the clock: one line per multiplication, starting from 1, and a dot where each landed.
+ * Earlier lines are faint, the newest is solid. `tiedTo` names the trace field the number of lines equals.
+ */
+function hops(values: bigint[], p: bigint, role: Role, tiedTo?: string): El[] {
+  return values.flatMap((v, i): El[] => {
+    const from = clockPoint(i ? values[i - 1] : 1n, p, RIM);
+    const to = clockPoint(v, p, RIM);
+    const opacity = i === values.length - 1 ? 1 : 0.4;
+    return [
+      { key: `hop${i}`, tag: 'line', role, a: { x1: from.x, y1: from.y, x2: to.x, y2: to.y, opacity }, n: tiedTo },
+      { key: `landed${i}`, tag: 'circle', role, ...to, a: { r: 4, opacity } },
+    ];
+  });
 }
 
 /** A text element for the list under a clock. */
-function txt(key: string, x: number, y: number, text: string | number | bigint, role: Role = 'plain', k?: string): El {
-  return { key, tag: 'text', role, x, y, text, k, a: { 'font-size': 14 } };
+function txt(key: string, x: number, y: number, text: string | number | bigint, role: Role = 'plain', k?: string, weight = 400): El {
+  return { key, tag: 'text', role, x, y, text, k, a: { 'font-size': 14, 'font-weight': weight } };
 }
 
 /** A word beside a marker on the clock rim, on the side away from the centre. */
@@ -61,6 +81,8 @@ interface ClockStep {
   b: bigint;
   sentA: bigint | null;
   sentB: bigint | null;
+  endA: bigint | null;
+  endB: bigint | null;
   shared: bigint | null;
 }
 
@@ -74,7 +96,7 @@ export const dhClock: Scene<ClockStep> = {
   title: 'Meeting on a clock',
   intro: ['dh.clock.walk', 'dh.clock.shared'],
   notes: ['dh.clock.size'],
-  view: [480, 380],
+  view: [480, 400],
   trace() {
     const walkA = chain(G, Number(BROWSER_SECRET), G);
     const sentA = walkA.at(-1)!;
@@ -92,32 +114,44 @@ export const dhClock: Scene<ClockStep> = {
     const base = { p: P, g: G, a: BROWSER_SECRET, b: SERVER_SECRET };
     const steps: ClockStep[] = [];
     walkA.forEach((value, i) =>
-      steps.push({ ...base, phase: 'walk', who: 'browser', count: i + 1, value, sentA: i + 1 === walkA.length ? sentA : null, sentB: null, shared: null }),
+      steps.push({ ...base, phase: 'walk', who: 'browser', count: i + 1, value, sentA: i + 1 === walkA.length ? sentA : null, sentB: null, endA: null, endB: null, shared: null }),
     );
     walkB.forEach((value, i) =>
-      steps.push({ ...base, phase: 'walk', who: 'server', count: i + 1, value, sentA, sentB: i + 1 === walkB.length ? sentB : null, shared: null }),
+      steps.push({ ...base, phase: 'walk', who: 'server', count: i + 1, value, sentA, sentB: i + 1 === walkB.length ? sentB : null, endA: null, endB: null, shared: null }),
     );
-    finA.forEach((value, i) => steps.push({ ...base, phase: 'finish', who: 'browser', count: i + 1, value, sentA, sentB, shared: null }));
-    finB.forEach((value, i) => steps.push({ ...base, phase: 'finish', who: 'server', count: i + 1, value, sentA, sentB, shared: null }));
-    steps.push({ ...base, phase: 'same', who: 'both', count: null, value: sharedB, sentA, sentB, shared: sharedB });
+    finA.forEach((value, i) => steps.push({ ...base, phase: 'finish', who: 'browser', count: i + 1, value, sentA, sentB, endA: i + 1 === finA.length ? sharedA : null, endB: null, shared: null }));
+    finB.forEach((value, i) => steps.push({ ...base, phase: 'finish', who: 'server', count: i + 1, value, sentA, sentB, endA: sharedA, endB: i + 1 === finB.length ? sharedB : null, shared: null }));
+    steps.push({ ...base, phase: 'same', who: 'both', count: null, value: sharedB, sentA, sentB, endA: sharedA, endB: sharedB, shared: sharedB });
     return steps;
   },
-  draw(s) {
+  draw(s, i, all) {
     const total = s.who === 'server' ? Number(s.b) : Number(s.a);
     const role: Role = s.phase === 'walk' ? (s.count === total ? 'public' : 'plain') : 'secret';
-    const who = s.who === 'server' ? 'server' : 'browser';
-    const countLabel = s.phase === 'walk' ? `${who}'s secret count so far` : 'multiplications done, of the secret count';
+    // This side's walk so far stays on the clock, so any step shows how it got here.
+    // The last step keeps the walk that just finished.
+    const of = s.count === null ? all[i - 1] : s;
+    const walked = all.slice(0, i + 1).filter((t) => t.phase === of.phase && t.who === of.who).map((t) => t.value);
+    // The board under the clock fills in as the meeting goes on and never loses a row.
+    const cell = (key: string, x: number, y: number, v: bigint | null, r: Role, k: string) => (v === null ? txt(key, x, y, 'not yet') : txt(key, x, y, v, r, k));
+    const [colA, colB] = [250, 360];
     return [
       ...clockFace(s.p, 'p'),
+      ...hops(walked, s.p, s.phase === 'walk' ? 'plain' : 'secret', s.count === null ? undefined : 'count'),
       { key: 'hand', tag: 'circle', role, ...clockPoint(s.value, s.p, RIM), a: { r: 7 } },
-      ...(s.sentA !== null ? [{ key: 'sentA', tag: 'circle' as const, role: 'public' as const, ...clockPoint(s.sentA, s.p, OUTSIDE), a: { r: 5 } }, markerLabel('sentA-tag', s.sentA, s.p, 'browser')] : []),
-      ...(s.sentB !== null ? [{ key: 'sentB', tag: 'circle' as const, role: 'public' as const, ...clockPoint(s.sentB, s.p, OUTSIDE), a: { r: 5 } }, markerLabel('sentB-tag', s.sentB, s.p, 'server')] : []),
-      ...(s.count !== null ? [txt('count', 20, 268, s.count, 'secret', 'count'), txt('count-label', 52, 268, countLabel)] : []),
-      txt('value', 20, 292, s.value, role, 'value'),
-      txt('value-label', 52, 292, 'clock position now'),
-      ...(s.shared !== null ? [txt('shared', 20, 316, s.shared, 'secret', 'shared'), txt('shared-label', 52, 316, 'both hold this, never sent')] : []),
-      ...(s.sentA !== null ? [txt('sentA-value', 20, 340, s.sentA, 'public', 'sentA'), txt('sentA-label', 52, 340, 'browser sent')] : []),
-      ...(s.sentB !== null ? [txt('sentB-value', 20, 364, s.sentB, 'public', 'sentB'), txt('sentB-label', 52, 364, 'server sent')] : []),
+      ...(s.sentA !== null ? [{ key: 'sentA', tag: 'circle' as const, role: 'public' as const, ...clockPoint(s.sentA, s.p, OUTSIDE), a: { r: 5 } }, markerLabel('sentA-tag', s.sentA, s.p, 'browser sent')] : []),
+      ...(s.sentB !== null ? [{ key: 'sentB', tag: 'circle' as const, role: 'public' as const, ...clockPoint(s.sentB, s.p, OUTSIDE), a: { r: 5 } }, markerLabel('sentB-tag', s.sentB, s.p, 'server sent')] : []),
+      ...(s.shared !== null ? [{ key: 'both', tag: 'circle' as const, role: 'secret' as const, ...clockPoint(s.shared, s.p, OUTSIDE), a: { r: 5 } }, markerLabel('both-tag', s.shared, s.p, 'both end here')] : []),
+      txt('head-a', colA, 316, 'browser', 'plain', undefined, s.who === 'server' ? 400 : 700),
+      txt('head-b', colB, 316, 'server', 'plain', undefined, s.who === 'browser' ? 400 : 700),
+      txt('row-secret', 20, 340, 'secret count, kept'),
+      txt('a', colA, 340, s.a, 'secret', 'a'),
+      txt('b', colB, 340, s.b, 'secret', 'b'),
+      txt('row-sent', 20, 364, 'landing point, sent'),
+      cell('sentA-value', colA, 364, s.sentA, 'public', 'sentA'),
+      cell('sentB-value', colB, 364, s.sentB, 'public', 'sentB'),
+      txt('row-end', 20, 388, 'second landing, kept'),
+      cell('endA', colA, 388, s.endA, 'secret', 'endA'),
+      cell('endB', colB, 388, s.endB, 'secret', 'endB'),
     ];
   },
   caption(s) {
@@ -165,7 +199,7 @@ export const dhListener: Scene<ListenStep> = {
   title: 'What a listener has to do',
   intro: ['dh.listener.count', 'dh.listener.growth'],
   notes: ['dh.listener.note'],
-  view: [480, 380],
+  view: [480, 390],
   trace() {
     const target = dhPublic(G, BROWSER_SECRET, P);
     const n = listenerTries(G, target, P);
@@ -179,14 +213,13 @@ export const dhListener: Scene<ListenStep> = {
       ...clockFace(P),
       { key: 'target', tag: 'circle', role: 'public', ...clockPoint(s.target, P, OUTSIDE), a: { r: 5 } },
       markerLabel('target-tag', s.target, P, 'seen on the wire'),
-      // Trail dots are larger than the rim ticks, so the walk reads as marks, not as the clock face.
-      ...all.slice(0, i + 1).map((t): El => ({ key: `v${t.count}`, tag: 'circle', role: 'attacker', ...clockPoint(t.value, P, INSIDE), a: { r: 5 }, n: 'count' })),
+      ...hops(all.slice(0, i + 1).map((t) => t.value), P, 'attacker', 'count'),
       { key: 'hand', tag: 'circle', role: 'attacker', ...clockPoint(s.value, P, RIM), a: { r: 7 } },
-      txt('count', 20, 268, s.count, 'attacker', 'count'),
-      txt('count-label', 52, 268, 'steps walked'),
-      txt('target', 20, 292, s.target, 'public', 'target'),
-      txt('target-label', 52, 292, 'seen on the wire'),
-      ...(s.found ? [txt('secret', 20, 316, s.count, 'attacker'), txt('secret-label', 52, 316, "the browser's secret count")] : []),
+      txt('count', 20, 320, s.count, 'attacker', 'count'),
+      txt('count-label', 52, 320, 'steps walked'),
+      txt('target', 20, 344, s.target, 'public', 'target'),
+      txt('target-label', 52, 344, 'seen on the wire'),
+      ...(s.found ? [txt('secret', 20, 368, s.count, 'attacker'), txt('secret-label', 52, 368, "the browser's secret count")] : []),
     ];
   },
   caption(s) {
