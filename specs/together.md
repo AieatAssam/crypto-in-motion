@@ -206,7 +206,7 @@ Default output: `Label "c hs traffic" turns handshake secret 1dc826e9 into b3edd
   pointer: tests/together.test.ts
 
 - id: together.schedule.stages
-  text: Handshake keys scramble the certificate and the signature. The keys for the page are made from a hash that includes the server's closing check, so they only exist once that check has been sent.
+  text: Handshake keys scramble the certificate and the signature. The keys for the page are made from a hash that includes the server's closing check, so they only exist once that check has been made.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-7.1
 
@@ -388,7 +388,7 @@ Assert: step 7's `next` equals `toHex(kdfCk(bob.CKr)[1]).slice(0, 8)` and each e
 **Captions:**
 - step 1: `Chain key 5736d72a gives message key c0defcb5 for message one, then is deleted.`
 - step 5: `Message three arrives before two. Bob makes key 57ace64f for two and keeps it.`
-- step 7: `A thief with chain key 9fd15f76 can make a71956ff next, but not the earlier keys.`
+- step 7: `A thief with chain key 9fd15f76 makes a71956ff next. No known way gives earlier keys.`
 
 **Check it yourself.** Label `Steal and run forward`. Field `steps`, label `Steps forward, 1 to 2000`, default `2000`. Validate, else `Type a whole number from 1 to 2000.` From Bob's chain key after step 6, apply `kdfCk` `steps` times; collect message keys; count how many of the three earlier keys appear. Return
 `` `${steps} steps forward made ${steps} new keys. ` + `Earlier keys found among them: ${found} of 3.` ``
@@ -532,7 +532,7 @@ Steps (5). Every step carries `clientBytes: 1216`, `clientKem: 1184`, `clientX: 
 **Captions:**
 - step 0: `The browser sends 1216 bytes: a 1184-byte ML-KEM key, then a 32-byte X25519 key.`
 - step 1: `The server answers with 1120 bytes and gets two halves, 2fc7a036 and e77a6823.`
-- step 4: `A quantum listener could find the X25519 half, but not the ML-KEM half.`
+- step 4: `A quantum listener could find the X25519 half. No known method finds the ML-KEM half.`
 
 **Check it yourself.** Label `Run both`. Field `seed`, label `Any word`, default `hello`. Trim, cap at 40 characters, empty gives `Type a word first.` Run `hybridClient`, `hybridServer`, `hybridClientFinish` with `s(seed + ' d')`, `s(seed + ' z')`, `s(seed + ' m')`, `s(seed + ' client')`, `s(seed + ' server')`. Wrap in try/catch and return the error message as `Could not run: ${message}.` Return
 `` `ML-KEM half ${kem8}, X25519 half ${ecdh8}. ` + `Joined: ${joined} bytes. Both sides agree: ${agreeWord}.` `` with `agreeWord = agree ? 'yes' : 'no'` computed first and `joined` the length of the secret.

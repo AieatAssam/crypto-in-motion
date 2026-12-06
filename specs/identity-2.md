@@ -30,7 +30,7 @@ Toy fingerprint: `rsaToyFingerprint(msg, 77n)` keeps the leftmost 6 bits of SHA-
 | steps | fields | from |
 | --- | --- | --- |
 | 1 `message` | `msg`, `z` 16, `value` = z | `rsaToyFingerprint(utf8('Pay Bob 50'), 77n)` |
-| 43 `sign` | `count` 1 to 43, `value` = z multiplied by itself `count` times; `sig` 37 on the last | assert last `value === rsaSign(z, k)` |
+| 43 `sign` | `count` 1 to 43, `value` = one multiplied by z `count` times; `sig` 37 on the last | assert last `value === rsaSign(z, k)` |
 | 1 `send` | `sig` | unchanged |
 | 7 `check` | `count` 1 to 7, `value`; on the last `back` 16 and `ok` true | assert last `value === rsaCheck(sig, k) === z` |
 | 1 `tamper` | `msg2`, `z2` 4, `ok` false | `rsaToyFingerprint(utf8('Pay Bob 500'), 77n)`; assert `back !== z2` |
@@ -38,8 +38,8 @@ Toy fingerprint: `rsaToyFingerprint(msg, 77n)` keeps the leftmost 6 bits of SHA-
 **Draw** (view 480 by 330). 77 ticks on a ring, each with `n: 'size'`. A hand (`cursor` ring) at `value`, sliding one position per step. Markers: fingerprint (`message`), signature (`public`, from the end of signing). The landing point is `ok` only at the last check step and `fail` only at the tamper step, each with a plain-word verdict; the changed fingerprint is `message`, never `fail`. A text list on the right: message, fingerprint, signature, private number (`secret`, signing only), public number (`public`, checking on), multiplications done (`k: 'count'`), where the hand is (`k: 'value'`). `real: true` lines: `16^43 mod 77 = 37`, `37^7 mod 77 = 16`.
 
 **Captions** (each literal under 16 words):
-- Signing: `Signing: ${z} multiplied ${count} of ${d} times. The hand is at ${value}.`; last: `After ${d} multiplications the hand is at ${sig}: the signature.`
-- Checking: `Anyone checks: ${sig} multiplied ${count} of ${e} times. The hand is at ${value}.`; last: `After ${e} multiplications the hand is back on ${back}, the fingerprint. Good.`
+- Signing: `Signing: multiplied by ${z}, ${count} of ${d} times. The hand is at ${value}.`; last: `After ${d} multiplications the hand is at ${sig}: the signature.`
+- Checking: `Anyone checks: multiplied by ${sig}, ${count} of ${e} times. The hand is at ${value}.`; last: `After ${e} multiplications the hand is back on ${back}, the fingerprint. Good.`
 - Tamper: `The changed message has fingerprint ${z2}. The signature still lands on ${back}. No match.`
 
 **Check it yourself.** Label `Sign and check`. Fields: `msg` "Message" default `Pay Bob 50`; `other` "Message to check" default `Pay Bob 500`. Reject either longer than 200 characters: `Use messages up to 200 characters.` Output:
@@ -49,7 +49,7 @@ Toy fingerprint: `rsaToyFingerprint(msg, 77n)` keeps the leftmost 6 bits of SHA-
 
 ```yaml
 - id: sig.rsa.reverse
-  text: A signature runs the round trip the other way. The owner multiplies the fingerprint by itself the private number of times on the clock. Anyone can multiply the result by itself the public number of times and see the fingerprint come back.
+  text: A signature runs the round trip the other way. The owner starts at one and multiplies by the fingerprint the private number of times on the clock. Anyone can start at one, multiply by the result the public number of times, and see the fingerprint come back.
   evidence: test
   pointer: tests/signatures.test.ts
 

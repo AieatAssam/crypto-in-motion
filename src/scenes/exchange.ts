@@ -131,7 +131,7 @@ export const dhClock: Scene<ClockStep> = {
     const who = s.who === 'server' ? 'Server' : 'Browser';
     const start = s.who === 'server' ? s.sentA : s.sentB;
     const theirs = s.who === 'server' ? "the browser's" : "the server's";
-    return `${who} starts from ${start}, ${theirs} landing point: ${s.count} of ${total} times. Now at ${s.value}.`;
+    return `${who} multiplies by ${start}, ${theirs} landing point: ${s.count} of ${total} times. Now at ${s.value}.`;
   },
   check: {
     label: 'Try your own counts',

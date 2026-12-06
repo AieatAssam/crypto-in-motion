@@ -3,17 +3,17 @@
 # Numbers from benchmarks are written {bench:key} and filled from src/generated/bench.json.
 
 - id: journey.intro
-  text: This page follows one page load, from typing a web address to the page appearing, and stops at each piece of cryptography the browser uses on the way.
+  text: This page follows one page load, from typing a web address to the page appearing, and stops at the main pieces of cryptography the browser uses on the way.
   evidence: test
   pointer: tests/e2e/smoke.spec.ts
 
 - id: journey.toy
-  text: Every picture below is a recording of the real algorithm run on small numbers. Only the size is reduced, and each scene states the real size.
+  text: Every picture below is a recording of code run on small numbers, or at full size where that fits, and each scene states the real size. Where a picture also leaves out or changes a step of the real algorithm, its scene says so.
   evidence: test
   pointer: tests/e2e/trace.spec.ts
 
 - id: identity.moment
-  text: The server has sent its certificate. Your browser now checks a signature that only the real site could have made. One widely used way to make such signatures is RSA.
+  text: The server has sent its certificate. Your browser now checks a signature made with the private key that matches that certificate. One widely used way to make such signatures is RSA.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-4.4.3
 
@@ -33,7 +33,7 @@
   pointer: tests/rsa.test.ts
 
 - id: rsa.multiply.size
-  text: In real use each prime is about 309 digits long and the count of dots about 617 digits long.
+  text: At the common real size of 2048 bits, each prime is about 309 digits long and the count of dots about 617 digits long.
   evidence: test
   pointer: tests/rsa.test.ts
 
@@ -58,7 +58,7 @@
   pointer: scripts/bench.ts
 
 - id: rsa.cost.note
-  text: Real attacks are much faster than trying widths. The fastest published method for numbers this large, the number field sieve, factored a 240-digit number in 2019. That is still far short of 617 digits.
+  text: Real attacks are much faster than trying widths. Researchers using the number field sieve, the method behind the factoring records, reported in 2020 factoring numbers of 240 and 250 digits. That is still far short of 617 digits.
   evidence: citation
   pointer: https://eprint.iacr.org/2020/697
 
@@ -98,7 +98,7 @@
   pointer: tests/aes-dh.test.ts
 
 - id: aes.rounds.count
-  text: AES repeats these four steps ten times for a 128-bit key and fourteen times for a 256-bit key, with a different round key each time.
+  text: AES runs ten rounds of these steps for a 128-bit key and fourteen for a 256-bit key, each with its own round key. One extra key mix comes before the first round, and the last round leaves out the column step.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
@@ -112,7 +112,7 @@
   evidence: citation
   pointer: https://eprint.iacr.org/2011/449
 - id: rsa.keys.rect
-  text: Take the rectangle away from its owner's view for a moment and remove one row and one column. The count of dots that remain is the number both keys are built from. Working it out this way needs the sides.
+  text: Take the rectangle away from its owner's view for a moment and remove one row and one column. The count of dots that remain is the number this page builds both keys from. Working it out this way needs the sides.
   evidence: test
   pointer: tests/rsa.test.ts
 
@@ -122,7 +122,7 @@
   pointer: tests/rsa.test.ts
 
 - id: rsa.keys.clock
-  text: To lock a message, multiply it by itself the public number of times on a clock as big as the published count. To open, keep going the private number of times. The hand comes back to the message.
+  text: To lock a message, start at one and multiply by the message the public number of times, on a clock as big as the published count. To open, start at one again and multiply by the locked number the private number of times. The hand comes back to the message.
   evidence: test
   pointer: tests/rsa.test.ts
 
@@ -137,7 +137,7 @@
   pointer: https://crypto.stanford.edu/~dabo/pubs/papers/RSA-survey.pdf
 
 - id: rsa.loop.walk
-  text: Pick a number and keep multiplying by it on the same clock. Sooner or later the hand returns to one, and from then on it repeats. The length of that loop, fed into a short calculation, often gives the two sides. When it does not, another starting number is tried.
+  text: Pick a number that shares no factor with the count, and keep multiplying by it on the same clock. Sooner or later the hand returns to one, and from then on it repeats. The length of that loop, fed into a short calculation, often gives the two sides. When it does not, another starting number is tried.
   evidence: test
   pointer: tests/rsa.test.ts
 
@@ -156,12 +156,12 @@
   pointer: tests/mlkem.test.ts
 
 - id: mlkem.key.hard
-  text: Without the errors, school algebra would give the secret back from the totals. With two numbers, as here, trying every small secret still finds it at once. The difficulty only appears with hundreds of numbers, and this picture cannot show that.
+  text: Without the errors, school algebra would give the secret back from the totals. With two numbers, as here, trying every small secret still finds it at once. No fast method is known once there are hundreds of numbers, and this picture cannot show that.
   evidence: test
   pointer: tests/mlkem.test.ts
 
 - id: mlkem.size
-  text: The standard does this with 256 numbers at a time in each slot, on a clock with 3329 positions.
+  text: ML-KEM-768 does this with a grid of three by three slots and 256 numbers at a time in each slot, on a clock with 3329 positions.
   evidence: test
   pointer: tests/mlkem.test.ts
 
@@ -189,6 +189,12 @@
   text: The on-off choices sent this way are not the web page. The sender picks 256 of them at random, and both sides turn them into the same key.
   evidence: test
   pointer: tests/mlkem.test.ts
+
+- id: mlkem.open.compress
+  text: The standard also rounds each number it sends to fewer binary digits, 10 or 4 instead of 12, to save space. That adds a little more error. This picture leaves the rounding out.
+  evidence: citation
+  pointer: https://doi.org/10.6028/NIST.FIPS.203
+
 - id: agree.moment
   text: Your browser and the server have never met, and everything they send can be read on the way. They still need to end up holding the same secret number. Setting that up is the first thing they do.
   evidence: citation
@@ -200,12 +206,12 @@
   pointer: tests/aes-dh.test.ts
 
 - id: dh.clock.shared
-  text: Each then takes the other's landing point and repeats their own secret count of multiplications from there. Both land on the same number, and that number was never sent.
+  text: Each then multiplies by the other's landing point instead, their own secret count of times. Both land on the same number, and that number was never sent.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
 - id: dh.clock.size
-  text: This clock is tiny. A real one has a number of positions 617 digits long.
+  text: This clock is tiny. A common real size, 2048 bits, has a number of positions 617 digits long.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
@@ -230,7 +236,7 @@
   pointer: tests/aes-dh.test.ts
 
 - id: curve.ladder
-  text: The secret count is not walked one step at a time. For each on-off choice in the secret the computer doubles where it is, and moves one further if the choice is on. The real curve uses 255 choices, so 255 rounds.
+  text: The secret count is not walked one step at a time. For each on-off choice in the secret the computer doubles the point it tracks, and moves one further if the choice is on. It also keeps the point one step further along, so each round does one doubling and one adding whatever the choice. The real curve uses 255 choices, so 255 rounds.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
@@ -249,12 +255,12 @@
   evidence: test
   pointer: tests/aes-dh.test.ts
 - id: trust.moment
-  text: Every method above depends on a few fixed numbers that someone chose. A table, a curve, a starting point. Each scene below recomputes one such choice, so you can check it on your own device.
+  text: Most methods above depend on a few fixed numbers that someone chose. A table, a curve, a starting point. Three scenes below recompute such a choice, so you can check it on your own device. One shows what an unexplained choice can hide.
   evidence: test
   pointer: tests/e2e/smoke.spec.ts
 
 - id: trust.roots.rule
-  text: SHA-256, a fingerprint function, needs 64 fixed numbers. Its standard takes them from the cube roots of the first 64 primes. Drop the whole part of each root and keep the first 32 switches of what follows.
+  text: SHA-256, a fingerprint function, mixes in 64 fixed numbers, one per round. Its standard takes them from the cube roots of the first 64 primes. Drop the whole part of each root and keep the first 32 switches of what follows.
   evidence: test
   pointer: tests/trust.test.ts
 
@@ -269,12 +275,12 @@
   pointer: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-4.pdf
 
 - id: trust.seeds.story
-  text: For years the only accounts said the seeds were fingerprints of phrases since forgotten. One account was second-hand. The other was a 2015 email by Jerry Solinas, the NSA mathematician who supplied the seeds. No phrase was ever produced.
+  text: For years the only accounts said the seeds were fingerprints of phrases since forgotten. Most were second-hand. One was a 2015 email by Jerry Solinas of the NSA, who, according to the main author of the earlier ANSI standard, supplied the seeds. No phrase was ever produced.
   evidence: citation
   pointer: https://saweis.net/posts/nist-curve-seed-origins.html
 
 - id: trust.seeds.found
-  text: In October 2026 the AI company Anthropic reported that its model Claude had traced the seeds to a standard random number routine of the C programming language, started from the computer's clock in 1997 and 1998.
+  text: In October 2026 the AI company Anthropic reported that its model Claude had traced the seeds to lrand48, a random number routine of C libraries, started from the computer's clock in 1997 and 1998.
   evidence: citation
   pointer: https://www.anthropic.com/research/ecdsa-curve-origins
 
@@ -289,7 +295,7 @@
   pointer: https://words.filippo.io/seeds-solved/
 
 - id: trust.seeds.open
-  text: What stays open is why these candidates were picked. The authors report that other candidates from the same runs would also have passed, and that nothing shows how many runs were made.
+  text: What stays open is why these candidates were picked. The authors report that other candidates from the same runs also appear to give usable curves, and that nothing shows how many runs were made.
   evidence: citation
   pointer: https://www.anthropic.com/research/ecdsa-curve-origins
 
@@ -299,37 +305,37 @@
   pointer: tests/trust.test.ts
 
 - id: trust.dualec.how
-  text: Dual_EC_DRBG made random numbers from two fixed points on a curve. Multiplying a point by a number means combining the point with itself that many times, as in the curve scene earlier. Each round the generator multiplied the first point by its hidden state to get the next state, and the second point to get the output.
+  text: Dual_EC_DRBG made random numbers from two fixed points on a curve. Multiplying a point by a number means combining the point with itself that many times, as in the curve scene earlier. Each round the generator multiplied the first point by its hidden state to get the next state, then multiplied the second point by that new state to get the output. Both times it kept only the left-right position.
   evidence: test
   pointer: tests/trust.test.ts
 
 - id: trust.dualec.shortcut
-  text: If someone knows how many times the second point goes into the first, one output is enough. Multiply the output by that secret number and the next hidden state falls out, and with it every later output.
+  text: If someone knows how many times the second point goes into the first, one output is enough in this small version. Take the point whose left-right position is the output, multiply it by that secret number, and the next hidden state falls out, and with it every later output.
   evidence: test
   pointer: tests/trust.test.ts
 
 - id: trust.dualec.2007
-  text: Two Microsoft researchers showed this in 2007. They noted that the standard did not say how its second point was chosen, and said they were not accusing anyone of planting a back door.
+  text: Two Microsoft researchers showed this in 2007. They noted that the standard did not say how its second point was chosen, and said they were not claiming that NIST had put in a back door on purpose.
   evidence: citation
   pointer: https://rump2007.cr.yp.to/15-shumow.pdf
 
 - id: trust.dualec.2013
-  text: In 2013 ProPublica, reporting with the New York Times and the Guardian from leaked documents, wrote that the NSA had become the sole editor of the standard containing this flaw. This is reporting, not proof.
+  text: In 2013 ProPublica, reporting with the New York Times and the Guardian from leaked documents, quoted a classified NSA memo saying the agency had become the sole editor of the standard containing this flaw. This is reporting, not proof.
   evidence: citation
   pointer: https://www.propublica.org/article/the-nsas-secret-campaign-to-crack-undermine-internet-encryption
 
 - id: trust.dualec.2014
-  text: In 2014 NIST withdrew the generator, citing a lack of public confidence in it.
+  text: In 2014 NIST removed the generator from its recommendations, citing its own evaluation and a lack of public confidence in it.
   evidence: citation
   pointer: https://www.nist.gov/news-events/news/2014/04/nist-removes-cryptography-algorithm-random-number-generator-recommendations
 
 - id: trust.dualec.juniper
-  text: In 2015 Juniper announced that it had found unauthorised code in its firewall software. Researchers then found that the second point had been replaced, and showed this let an outsider decrypt recorded traffic. Who made the change is not publicly known.
+  text: In 2015 Juniper announced that it had found unauthorised code in its firewall software. Researchers then found that the second point had been replaced, and showed that whoever chose the new point could decrypt recorded VPN traffic. Who made the change is not publicly known.
   evidence: citation
   pointer: https://eprint.iacr.org/2016/376
 
 - id: trust.dualec.size
-  text: The real generator also threw away 16 switches of each output, so the shortcut has to try 65536 possibilities. This small version skips that.
+  text: The real generator also threw away the top 16 switches of each output, so the shortcut has to try 65536 possibilities, and a little more output picks out the right one. This small version skips that.
   evidence: citation
   pointer: https://rump2007.cr.yp.to/15-shumow.pdf
 
@@ -588,7 +594,7 @@
   pointer: tests/modes.test.ts
 
 - id: modes.tag.tls
-  text: TLS 1.3 requires every implementation to support AES-GCM and recommends ChaCha20-Poly1305.
+  text: TLS 1.3 requires every implementation to support AES-128-GCM, and says they should also support ChaCha20-Poly1305.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-9.1
 
@@ -598,12 +604,12 @@
   pointer: tests/modes.test.ts
 
 - id: modes.tag.poly
-  text: This scene shows Poly1305, the tag of ChaCha20-Poly1305. It reads 16 bytes at a time. For each block it adds the block to a running total, multiplies by a secret number r, and wraps round a clock of 2 to the power 130 minus 5 positions. A second secret number is added at the end, and 16 bytes of the result are the tag.
+  text: This scene shows Poly1305, the tag of ChaCha20-Poly1305. It reads 16 bytes at a time. For each block it adds the block, with one extra switch turned on after its last byte, to a running total, multiplies by a secret number r, and wraps round a clock of 2 to the power 130 minus 5 positions. A second secret number is added at the end, and 16 bytes of the result are the tag.
   evidence: test
   pointer: tests/modes.test.ts
 
 - id: modes.tag.key
-  text: The two secret numbers are new for every message. They are the first 32 bytes of ChaCha20 keystream with the counter at 0, and the message is scrambled from counter 1.
+  text: The two secret numbers are new for every message, as long as the nonce is never reused. They are the first 32 bytes of ChaCha20 keystream with the counter at 0, and the message is scrambled from counter 1.
   evidence: test
   pointer: tests/modes.test.ts
 
@@ -875,7 +881,7 @@
   evidence: citation
   pointer: https://doi.org/10.6028/NIST.FIPS.205
 - id: sig.rsa.reverse
-  text: A signature runs the round trip the other way. The owner multiplies the fingerprint by itself the private number of times on the clock. Anyone can multiply the result by itself the public number of times and see the fingerprint come back.
+  text: A signature runs the round trip the other way. The owner starts at one and multiplies by the fingerprint the private number of times on the clock. Anyone can start at one, multiply by the result the public number of times, and see the fingerprint come back.
   evidence: test
   pointer: tests/signatures.test.ts
 
@@ -1074,7 +1080,7 @@
   pointer: tests/slhdsa.test.ts
 
 - id: slhdsa.tree.hash
-  text: The standard builds SLH-DSA from fingerprint functions alone, and every step shown here is one of them.
+  text: The standard builds SLH-DSA from fingerprint functions alone, and every step shown here is one of them. The standard also signs the message with a separate set of keys under the trees, called FORS, which this page does not show.
   evidence: citation
   pointer: https://csrc.nist.gov/pubs/fips/205/final
 
@@ -1124,7 +1130,7 @@
   pointer: tests/together.test.ts
 
 - id: together.order.note
-  text: This example sends a key share for X25519 only, 32 bytes long. Its certificate holds a 1024-bit RSA key, signs itself, and is valid until 30 July 2026.
+  text: This example sends a key share for X25519 only, 32 bytes long. Its certificate holds a 1024-bit RSA key, signs itself, and was valid until 30 July 2026.
   evidence: test
   pointer: tests/together.test.ts
 
@@ -1139,7 +1145,7 @@
   pointer: tests/together.test.ts
 
 - id: together.schedule.stages
-  text: Handshake keys scramble the certificate and the signature. The keys for the page are made from a hash that includes the server's closing check, so they only exist once that check has been sent.
+  text: Handshake keys scramble the certificate and the signature. The keys for the page are made from a hash that includes the server's closing check, so they only exist once that check has been made.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-7.1
 
