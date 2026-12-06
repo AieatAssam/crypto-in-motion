@@ -190,8 +190,8 @@ export function rfc8448() {
 
 // ---------- X25519MLKEM768 (RFC 10024) ----------
 
-const EK = 1184;
-const CT = 1088;
+export const EK = 1184;
+export const CT = 1088;
 
 /** FIPS 203 section 7.2: every 12-bit number in the encapsulation key must already be below 3329. */
 export function ekValid(ek: Uint8Array): boolean {

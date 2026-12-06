@@ -195,6 +195,7 @@ test('at toy size the secret is found by trying every small list', () => {
         const t = keygenCore(TOY, k.A, [[a], [b]], [[0], [0]]).t;
         if (t.every((x, r) => Math.abs(centred(k.t1[r][0] - x[0], TOY.q)) <= TOY.eta)) fits.push([a, b]);
       }
+    expect(fits).toHaveLength(1);
     expect(fits).toContainEqual(k.s1.map((x) => centred(x[0], TOY.q)));
   }
 });
