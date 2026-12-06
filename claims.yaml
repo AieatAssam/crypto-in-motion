@@ -11,3 +11,48 @@
   text: Every picture below is a recording of the real algorithm run on small numbers. Only the size is reduced, and each scene states the real size.
   evidence: test
   pointer: tests/e2e/trace.spec.ts
+
+- id: identity.moment
+  text: The server has sent its certificate. Your browser now checks a signature that only the real site could have made. One widely used way to make such signatures is RSA.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#section-4.4.3
+
+- id: rsa.multiply.rect
+  text: Take two prime numbers. Lay out dots in a rectangle with one prime as the width and the other as the height. Counting the dots is multiplying, and it takes one step.
+  evidence: test
+  pointer: tests/rsa.test.ts
+
+- id: rsa.multiply.public
+  text: The count of dots is published. The two side lengths are kept secret.
+  evidence: test
+  pointer: tests/rsa.test.ts
+
+- id: rsa.multiply.size
+  text: In real use each prime is about 309 digits long and the count of dots about 617 digits long.
+  evidence: test
+  pointer: tests/rsa.test.ts
+
+- id: rsa.factor.widths
+  text: Going backwards means finding the sides from the count alone. The plainest method tries every width in turn. Lay the dots out in rows of two, then three, and so on. Dots that do not fill the last row are the remainder.
+  evidence: test
+  pointer: tests/rsa.test.ts
+
+- id: rsa.factor.found
+  text: A width that leaves no dots over is a side of the rectangle. Dividing gives the other side, and the secret is out.
+  evidence: test
+  pointer: tests/rsa.test.ts
+
+- id: rsa.cost.growth
+  text: Multiplying stays one step however long the numbers get. Trying widths does not. In our runs each two extra digits meant about {bench:rsa.tried.growth} times as many widths to try, reaching {bench:rsa.tried.12} for a twelve-digit number.
+  evidence: measurement
+  pointer: scripts/bench.ts
+
+- id: rsa.cost.real
+  text: At that rate a real {bench:rsa.tried.realDigits}-digit number would need a count of widths with about {bench:rsa.tried.realZeros} zeros.
+  evidence: measurement
+  pointer: scripts/bench.ts
+
+- id: rsa.cost.note
+  text: Real attacks are much faster than trying widths. The best public method, the number field sieve, factored a 240-digit number in 2019. That is still far short of 617 digits.
+  evidence: citation
+  pointer: https://eprint.iacr.org/2020/697
