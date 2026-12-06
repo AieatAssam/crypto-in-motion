@@ -1,0 +1,132 @@
+// Where secret numbers come from. HMAC_DRBG (NIST SP 800-90A Rev. 1, section 10.1.2) with SHA-256:
+// a short seed is stretched into as many bytes as needed. The same core gives RFC 6979's
+// per-signature number, and the clock-seed search below runs it with a guessable seed.
+import { hmacSha256 } from './fingerprints';
+import { modinv } from './rsa';
+
+const cat = (...parts: Uint8Array[]) => Uint8Array.from(parts.flatMap((p) => [...p]));
+
+/** The generator's whole memory: a key K and a value V, 32 bytes each. */
+export interface DrbgState {
+  K: Uint8Array;
+  V: Uint8Array;
+}
+
+/** One HMAC call inside the generator: which of K, V or an output block it produced. */
+export interface DrbgCall {
+  made: 'K' | 'V';
+  value: Uint8Array;
+}
+
+type Rec = (c: DrbgCall) => void;
+
+/** HMAC_DRBG_Update: mix `provided` into K and V. Two HMAC calls, four if something is provided. */
+function update(s: DrbgState, provided: Uint8Array, record: Rec): DrbgState {
+  let { K, V } = s;
+  for (const sep of provided.length ? [0, 1] : [0]) {
+    record({ made: 'K', value: (K = hmacSha256(K, cat(V, Uint8Array.of(sep), provided))) });
+    record({ made: 'V', value: (V = hmacSha256(K, V)) });
+  }
+  return { K, V };
+}
+
+/** The fixed starting values the standard gives: K all zeros, V all ones. */
+export const drbgStart = (): DrbgState => ({ K: new Uint8Array(32), V: new Uint8Array(32).fill(1) });
+
+/** Start from drbgStart() and mix in entropy, nonce and personalisation, in that order. */
+export function drbgInstantiate(entropy: Uint8Array, nonce = new Uint8Array(), pers = new Uint8Array(), record: Rec = () => {}): DrbgState {
+  return update(drbgStart(), cat(entropy, nonce, pers), record);
+}
+
+/** Produce `bytes` bytes: V = HMAC(K, V) repeatedly, each V is output. Then update K and V so the past cannot be recomputed. */
+export function drbgGenerate(s: DrbgState, bytes: number, record: Rec = () => {}): { out: Uint8Array; state: DrbgState } {
+  let { K, V } = s;
+  const out: number[] = [];
+  while (out.length < bytes) {
+    record({ made: 'V', value: (V = hmacSha256(K, V)) });
+    out.push(...V);
+  }
+  return { out: Uint8Array.from(out.slice(0, bytes)), state: update({ K, V }, new Uint8Array(), record) };
+}
+
+// ---------- Bits and numbers (RFC 6979 section 2.3) ----------
+
+export const bitLength = (n: bigint) => n.toString(2).length;
+export const toInt = (b: Uint8Array) => b.reduce((acc, v) => (acc << 8n) | BigInt(v), 0n);
+export const toBytes = (n: bigint, len: number) => Uint8Array.from({ length: len }, (_, i) => Number((n >> BigInt(8 * (len - 1 - i))) & 0xffn));
+/** Keep the leftmost `qlen` bits of a byte string. ECDSA uses this to turn a fingerprint into a number. */
+export const bits2int = (b: Uint8Array, qlen: number) => {
+  const x = toInt(b);
+  return 8 * b.length > qlen ? x >> BigInt(8 * b.length - qlen) : x;
+};
+
+/**
+ * RFC 6979 section 3.2: derive the per-signature number k from the private key x and the message fingerprint h.
+ * It is HMAC_DRBG seeded with x and h: generate, keep the leftmost bits, and retry until 1 <= k < q.
+ * Each candidate is passed to `accept`; return false from it to ask for the next one (as ECDSA must when r or s is 0).
+ */
+export function rfc6979K(q: bigint, x: bigint, h: Uint8Array, accept: (k: bigint) => boolean = () => true, record: Rec = () => {}): { k: bigint; candidates: bigint[] } {
+  const qlen = bitLength(q);
+  const rlen = Math.ceil(qlen / 8);
+  let s = drbgInstantiate(cat(toBytes(x, rlen), toBytes(bits2int(h, qlen) % q, rlen)), undefined, undefined, record);
+  const candidates: bigint[] = [];
+  for (;;) {
+    const g = drbgGenerate(s, rlen, record);
+    s = g.state;
+    const k = bits2int(g.out, qlen);
+    candidates.push(k);
+    if (k >= 1n && k < q && accept(k)) return { k, candidates };
+  }
+}
+
+// ---------- A repeated per-signature number gives the private key away ----------
+
+export interface Recovery {
+  /** Differences of the two fingerprints and the two s values, on the clock of size n. */
+  dz: bigint;
+  ds: bigint;
+  k: bigint;
+  d: bigint;
+}
+
+/**
+ * Two ECDSA signatures (r, s1) on fingerprint z1 and (r, s2) on z2 made with the same k.
+ * s = (z + r d) / k for both, so k = (z1 - z2) / (s1 - s2) and then d = (s1 k - z1) / r, all on the clock of size n.
+ * Throws when the two fingerprints are equal on that clock: then the two signatures are the same equation.
+ */
+export function recoverFromRepeat(n: bigint, r: bigint, z1: bigint, s1: bigint, z2: bigint, s2: bigint): Recovery {
+  const m = (a: bigint) => ((a % n) + n) % n;
+  const dz = m(z1 - z2);
+  const ds = m(s1 - s2);
+  if (dz === 0n || ds === 0n) throw new Error('the two fingerprints are the same on this clock, so there is nothing to subtract');
+  const k = m(dz * modinv(ds, n));
+  return { dz, ds, k, d: m((s1 * k - z1) * modinv(r, n)) };
+}
+
+// ---------- A generator started from the clock ----------
+
+/** Turn 32 generated bytes into a private number from 1 to n - 1 . FIPS 186-5 A.2.1 asks for 8 more bytes to remove a slight bias; the search below does not depend on that. */
+export const scalarFromBytes = (b: Uint8Array, n: bigint) => (toInt(b) % (n - 1n)) + 1n;
+
+/** A careless program: seed HMAC_DRBG with nothing but the clock time in whole seconds (8 bytes). */
+export const clockSeeded = (unixSeconds: number) => drbgInstantiate(toBytes(BigInt(unixSeconds), 8));
+
+/** What such a program does: first 32 bytes it sends in the open (like a handshake random), then 32 bytes for a private key. */
+export function clockSession(unixSeconds: number): { sent: Uint8Array; secret: Uint8Array } {
+  const a = drbgGenerate(clockSeeded(unixSeconds), 32);
+  return { sent: a.out, secret: drbgGenerate(a.state, 32).out };
+}
+
+/**
+ * The listener saw `sent` and knows roughly when. Try every second from `from` to `to` until the open bytes match.
+ * Returns the second found (or null) and how many seconds were tried.
+ */
+export function searchClock(sent: Uint8Array, from: number, to: number): { second: number | null; tries: number } {
+  const want = sent.join();
+  let tries = 0;
+  for (let t = from; t <= to; t++) {
+    tries++;
+    if (drbgGenerate(clockSeeded(t), 32).out.join() === want) return { second: t, tries };
+  }
+  return { second: null, tries };
+}

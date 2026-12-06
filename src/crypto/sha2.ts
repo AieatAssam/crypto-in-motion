@@ -106,3 +106,41 @@ export function sha256Rounds(msg: Uint8Array): { digest: Uint8Array; rounds: Rou
   const digest = sha256(msg, (block, round, s, w, k) => rounds.push({ block, round, s: [...s], w, k }), undefined, (_, __, after) => chain.push(after));
   return { digest, rounds, chain };
 }
+
+// ---------- SHA-512 (FIPS 180-4 section 6.4), used by Ed25519 ----------
+// Same rule with 64-bit words: 80 constants from cube roots of the first 80 primes.
+
+const M64 = (1n << 64n) - 1n;
+const PRIMES80 = primes(80);
+/** The first 64 bits after the point of the k-th root of p. */
+const rootBits64 = (p: bigint, k: bigint) => iroot(p << (64n * k), k) & M64;
+export const K512 = PRIMES80.map((p) => rootBits64(p, 3n));
+export const H512 = PRIMES80.slice(0, 8).map((p) => rootBits64(p, 2n));
+const rotr64 = (x: bigint, n: bigint) => ((x >> n) | (x << (64n - n))) & M64;
+
+export function sha512(msg: Uint8Array): Uint8Array {
+  const padded = new Uint8Array(Math.ceil((msg.length + 17) / 128) * 128);
+  padded.set(msg);
+  padded[msg.length] = 0x80;
+  new DataView(padded.buffer).setBigUint64(padded.length - 8, BigInt(msg.length) * 8n);
+  let h = [...H512];
+  for (let off = 0; off < padded.length; off += 128) {
+    const view = new DataView(padded.buffer, off, 128);
+    const w = Array.from({ length: 16 }, (_, i) => view.getBigUint64(8 * i));
+    for (let i = 16; i < 80; i++) {
+      const s0 = rotr64(w[i - 15], 1n) ^ rotr64(w[i - 15], 8n) ^ (w[i - 15] >> 7n);
+      const s1 = rotr64(w[i - 2], 19n) ^ rotr64(w[i - 2], 61n) ^ (w[i - 2] >> 6n);
+      w.push((w[i - 16] + s0 + w[i - 7] + s1) & M64);
+    }
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 80; i++) {
+      const t1 = (hh + (rotr64(e, 14n) ^ rotr64(e, 18n) ^ rotr64(e, 41n)) + ((e & f) ^ (~e & M64 & g)) + K512[i] + w[i]) & M64;
+      const t2 = ((rotr64(a, 28n) ^ rotr64(a, 34n) ^ rotr64(a, 39n)) + ((a & b) ^ (a & c) ^ (b & c))) & M64;
+      [hh, g, f, e, d, c, b, a] = [g, f, e, (d + t1) & M64, c, b, a, (t1 + t2) & M64];
+    }
+    h = h.map((v, i) => (v + [a, b, c, d, e, f, g, hh][i]) & M64);
+  }
+  const out = new Uint8Array(64);
+  h.forEach((v, i) => new DataView(out.buffer).setBigUint64(8 * i, v));
+  return out;
+}

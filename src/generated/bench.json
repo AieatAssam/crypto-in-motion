@@ -58,5 +58,9 @@
   "pqsign.ed25519.sig": "64",
   "pqsign.rsa.pk": "256",
   "pqsign.rsa.sig": "256",
-  "pqsign.slhdsa.edRatio": 123
+  "pqsign.slhdsa.edRatio": 123,
+  "rand.clock.tries": "46,801",
+  "rand.clock.dayAll": "86,400",
+  "sig.cert.tried": "1,000",
+  "sig.cert.passed": 25
 }
