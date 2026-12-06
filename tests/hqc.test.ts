@@ -1,6 +1,9 @@
+import { createCipheriv } from 'node:crypto';
 import { expect, test } from 'vitest';
 import * as hqc from '../src/crypto/hqc';
-import { codeLength, decrypt, encrypt, keygen, leftover, primitivePrimeAbove, qcMul, rmDecode, rmEncode, sampleToy, weight, xor, type Bits, type HqcParams } from '../src/crypto/hqc';
+import { codeLength, decaps, decrypt, encaps, encrypt, HQC1, kemKeygen, keygen, leftover, pkeDecrypt, pkeEncrypt, pkeKeygen, primitivePrimeAbove, qcMul, rmDecode, rmEncode, rsDecode, rsEncode, rsGenerator, sampleToy, weight, xor, type Bits, type HqcParams } from '../src/crypto/hqc';
+import { sha3_256, shake256 } from '../src/crypto/keccak';
+import fixture from './fixtures/hqc1-kat.json';
 
 // The toy on the page: rows of 37 switches, a code of 4 message bits written as 8 switches, 4 times over.
 const P: HqcParams = { n: 37, m: 3, mult: 4, w: 2, wr: 2, we: 2 };
@@ -145,11 +148,111 @@ test('the sent rows: u is r1 plus h times r2, and v is the pattern plus s times 
   }
 });
 
-test("the model's shape: one inner pattern of 8 switches written 4 times, no outer code, and opening gives the four choices, not a shared key", () => {
+test("the toy's shape: one inner pattern of 8 switches written 4 times, no outer code, and opening gives the four choices, not a shared key", () => {
+  expect(P.n1).toBeUndefined();
   expect(codeLength(P)).toBe(2 ** P.m * P.mult);
-  const { out } = run('shape', [1, 0, 1, 1]);
-  expect(Object.keys(out).sort()).toEqual(['msg', 'peak', 'received', 'scores', 'sums', 'uy']);
+  const { out } = run('the shape', [1, 0, 1, 1]);
+  expect(Object.keys(out).sort()).toEqual(['msg', 'received', 'scores', 'sums', 'uy']);
   expect(out.msg).toEqual([1, 0, 1, 1]);
-  // Everything the module offers: the row arithmetic, the Reed-Muller pattern and HQC-PKE. Nothing derives a shared key.
-  expect(Object.keys(hqc).sort()).toEqual(['codeLength', 'decrypt', 'encrypt', 'keygen', 'leftover', 'primitivePrimeAbove', 'qcMul', 'rmDecode', 'rmEncode', 'sampleToy', 'truncate', 'weight', 'xor']);
+  expect(out.sums.length).toBe(8);
+  // The toy run uses the row functions and HQC-PKE only; the KEM functions take the outer code's byte sizes and are run at HQC-1 below.
+  expect(Object.keys(hqc).sort()).toEqual(['HQC1', 'bitsToBytes', 'bytesToBits', 'codeLength', 'decaps', 'decrypt', 'encaps', 'encrypt', 'gfMul', 'kemKeygen', 'keygen', 'leftover', 'pkeDecrypt', 'pkeEncrypt', 'pkeKeygen', 'primitivePrimeAbove', 'qcMul', 'rmDecode', 'rmEncode', 'rsDecode', 'rsEncode', 'rsGenerator', 'sampleFixedWeight', 'sampleFixedWeightUniform', 'sampleToy', 'sampleVect', 'truncate', 'weight', 'xor']);
+});
+
+// ---------- HQC-1 at full size ----------
+
+// Official known-answer values from the HQC team's reference package, tag v5.1.0 (commit 06567ccbad10580d78dd7863b15d23f41076d57f),
+// https://gitlab.com/pqc-hqc/hqc/-/archive/v5.1.0/hqc-v5.1.0.tar.gz, which matches HQC specification v5.1:
+//   kat: https://gitlab.com/pqc-hqc/hqc/-/raw/v5.1.0/kats/ref/hqc-1/PQCkemKAT_32.rsp, entries count = 0 to 4 (seed, pk, sk, ct, ss copied unchanged).
+//   rs:  https://gitlab.com/pqc-hqc/hqc/-/raw/v5.1.0/kats/rs/hqc-1/rs.tv, the first 3 samples of each of its 8 scenarios.
+// @noble/post-quantum 0.7.1 has no HQC, so there is no library cross-check.
+const h2b = (s: string) => Uint8Array.from(Buffer.from(s, 'hex'));
+const hex = (b: Uint8Array) => Buffer.from(b).toString('hex').toUpperCase();
+
+/**
+ * The randomness the KAT program used: NIST's AES-256 CTR_DRBG (lib/nist-rng/rng.c in the package), started from each
+ * entry's 48-byte seed. Each call encrypts a counter V for each 16 bytes, then refreshes the key and V.
+ */
+function nistDrbg(seed: Uint8Array) {
+  let [key, v] = [Buffer.alloc(32), Buffer.alloc(16)];
+  const block = () => {
+    for (let j = 15; j >= 0; j--) if (++v[j] !== 256) break;
+    const c = createCipheriv('aes-256-ecb', key, null).setAutoPadding(false);
+    return c.update(v);
+  };
+  const update = (data?: Uint8Array) => {
+    const t = Buffer.concat([block(), block(), block()]);
+    if (data) t.forEach((_, i) => (t[i] ^= data[i]));
+    [key, v] = [t.subarray(0, 32), Buffer.from(t.subarray(32))];
+  };
+  update(seed);
+  return (n: number) => {
+    const out = Buffer.concat(Array.from({ length: Math.ceil(n / 16) }, block)).subarray(0, n);
+    update();
+    return Uint8Array.from(out);
+  };
+}
+
+test('full size: HQC-1 keygen, encaps and decaps match the official known-answer values byte for byte (5 entries)', () => {
+  for (const k of fixture.kat) {
+    // The KAT program asks for 32 bytes for keygen, then 16 for the message and 16 for the salt, in three calls.
+    const rb = nistDrbg(h2b(k.seed));
+    const { ek, dk } = kemKeygen(HQC1, rb(32));
+    expect(hex(ek), `count ${k.count} pk`).toBe(k.pk);
+    expect(hex(dk), `count ${k.count} sk`).toBe(k.sk);
+    const { key, c } = encaps(HQC1, ek, rb(16), rb(16));
+    expect(hex(c), `count ${k.count} ct`).toBe(k.ct);
+    expect(hex(key), `count ${k.count} ss`).toBe(k.ss);
+    expect(hex(decaps(HQC1, h2b(k.sk), h2b(k.ct))), `count ${k.count} decaps`).toBe(k.ss);
+  }
+  // Sizes from spec Table 9.
+  const k = fixture.kat[0];
+  expect([k.pk, k.sk, k.ct, k.ss].map((s) => s.length / 2)).toEqual([2241, 32, 4433, 32]);
+});
+
+test('full size: a changed ciphertext gives a different key, the one implicit rejection specifies: J(H(pk) || sigma || ciphertext)', () => {
+  const k = fixture.kat[0];
+  const [ek, dk, ct] = [h2b(k.pk), h2b(k.sk), h2b(k.ct)];
+  const sigma = shake256(Uint8Array.from([...dk, 16]), 48).slice(32);
+  const Hpk = sha3_256(Uint8Array.from([...ek, 1]));
+  // A byte of u, a byte of v, a byte of the salt, and a padding bit above switch n in u's last byte (2209 bytes of u).
+  for (const [at, bit] of [[0, 1], [100, 0x10], [2209 + 50, 4], [4433 - 1, 0x80], [2208, 0x80]]) {
+    const bad = Uint8Array.from(ct);
+    bad[at] ^= bit;
+    const got = hex(decaps(HQC1, dk, bad));
+    expect(got, `byte ${at}`).not.toBe(k.ss);
+    expect(got, `byte ${at}`).toBe(hex(sha3_256(Uint8Array.from([...Hpk, ...sigma, ...bad, 3]))));
+  }
+  // A different key opens to a different shared key too.
+  expect(hex(decaps(HQC1, h2b(fixture.kat[1].sk), ct))).not.toBe(k.ss);
+});
+
+test('full size: the outer Reed-Solomon code matches the official vectors, including words with more than 15 wrong bytes', () => {
+  // The generator polynomial printed in spec section 3.5.2, rebuilt from alpha = 3.
+  expect(rsGenerator(HQC1)).toEqual([74, 81, 224, 114, 221, 115, 110, 88, 91, 151, 139, 151, 84, 184, 21, 242, 97, 199, 87, 113, 104, 184, 197, 111, 89, 81, 156, 71, 128, 217, 1]);
+  expect(new Set(fixture.rs.map((v) => v.scenario)).size).toBe(8);
+  for (const v of fixture.rs) {
+    expect(hex(rsEncode(HQC1, h2b(v.message))), v.scenario).toBe(v.codeword.toUpperCase());
+    expect(hex(rsDecode(HQC1, h2b(v.corrupted))), v.scenario).toBe(v.decoded.toUpperCase());
+  }
+  // Any 15 wrong bytes anywhere are repaired.
+  const msg = Uint8Array.from({ length: 16 }, (_, i) => 7 * i + 1);
+  const cw = rsEncode(HQC1, msg);
+  for (let start = 0; start < 46; start += 5) {
+    const bad = Uint8Array.from(cw);
+    for (let i = 0; i < 15; i++) bad[(start + 3 * i) % 46] ^= 1 + i;
+    expect([...rsDecode(HQC1, bad)]).toEqual([...msg]);
+  }
+});
+
+test('full size: HQC-PKE opens what it sealed: the two codes repair the thousands of flips a real encryption leaves', () => {
+  const k = fixture.kat[2];
+  const { ek, dk } = pkeKeygen(HQC1, h2b(k.seed).slice(0, 32));
+  const m = Uint8Array.from({ length: 16 }, (_, i) => i * 17);
+  const c = pkeEncrypt(HQC1, ek, m, h2b(k.seed).slice(16, 48));
+  expect(c.length).toBe(2209 + 2208);
+  expect([...pkeDecrypt(HQC1, dk, c)]).toEqual([...m]);
+  // 46 bytes, each a block of 128 switches written 3 times: 17664 switches, cut from rows of 17669.
+  expect(codeLength(HQC1)).toBe(17664);
+  expect(primitivePrimeAbove(codeLength(HQC1))).toBe(HQC1.n);
 });

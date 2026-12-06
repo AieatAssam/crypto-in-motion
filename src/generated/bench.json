@@ -79,7 +79,7 @@
   "size.ed25519.pk": 32,
   "size.ed25519.sig": 64,
   "hqc.toy.runs": "10,000",
-  "hqc.toy.fails": 228,
+  "hqc.toy.fails": 216,
   "hqc.toy.pairs": 666,
   "hqc.real.choicesDigits": 190
 }
