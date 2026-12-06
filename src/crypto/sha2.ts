@@ -47,18 +47,62 @@ export function schedule(block: Uint8Array): number[] {
   return w;
 }
 
-/** `record` receives the eight working numbers after every round of every block. */
-export function sha256(msg: Uint8Array, record: (block: number, round: number, s: number[]) => void = () => {}): Uint8Array {
+/** Padding: one switch on (the byte 0x80), zeros, then the message length in bits as 8 bytes, filling whole 64-byte blocks.
+ * `before` counts bytes already fingerprinted ahead of `msg`; the length field covers both. */
+export function pad(msg: Uint8Array, before = 0): Uint8Array {
   const padded = new Uint8Array(Math.ceil((msg.length + 9) / 64) * 64);
   padded.set(msg);
   padded[msg.length] = 0x80;
-  new DataView(padded.buffer).setBigUint64(padded.length - 8, BigInt(msg.length) * 8n);
-  let h = [...H0];
+  new DataView(padded.buffer).setBigUint64(padded.length - 8, BigInt(before + msg.length) * 8n);
+  return padded;
+}
+
+/** What `record` sees after a round: the eight working numbers, the schedule word and round constant mixed in. */
+export interface Round {
+  block: number;
+  round: number;
+  s: number[];
+  w: number;
+  k: number;
+}
+
+/** Where to start: the eight chaining numbers and how many bytes they already cover (a multiple of 64). */
+export interface Start {
+  h: number[];
+  len: number;
+}
+
+/**
+ * `record` receives the eight working numbers after every round of every block.
+ * `fed` receives each block's chaining numbers before and after the block is added back in.
+ * Passing `start` resumes from a previous run, which is all a length extension needs.
+ */
+export function sha256(
+  msg: Uint8Array,
+  record: (block: number, round: number, s: number[], w: number, k: number) => void = () => {},
+  start: Start = { h: H0, len: 0 },
+  fed: (block: number, before: number[], after: number[]) => void = () => {},
+): Uint8Array {
+  const padded = pad(msg, start.len);
+  let h = [...start.h];
   for (let off = 0; off < padded.length; off += 64) {
     const w = schedule(padded.subarray(off, off + 64));
     let s = [...h];
-    for (let i = 0; i < 64; i++) record(off / 64, i, (s = round(s, K[i], w[i])));
-    h = h.map((v, i) => (v + s[i]) >>> 0);
+    for (let i = 0; i < 64; i++) record(off / 64, i, (s = round(s, K[i], w[i])), w[i], K[i]);
+    const next = h.map((v, i) => (v + s[i]) >>> 0);
+    fed(off / 64, h, next);
+    h = next;
   }
   return Uint8Array.from(h.flatMap((v) => [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]));
+}
+
+/** Read a fingerprint back as the eight chaining numbers it was made from. */
+export const words = (d: Uint8Array) => Array.from({ length: 8 }, (_, i) => new DataView(d.buffer, d.byteOffset).getUint32(4 * i));
+
+/** Every round of a run as a list, for drawing. */
+export function sha256Rounds(msg: Uint8Array): { digest: Uint8Array; rounds: Round[]; chain: number[][] } {
+  const rounds: Round[] = [];
+  const chain: number[][] = [[...H0]];
+  const digest = sha256(msg, (block, round, s, w, k) => rounds.push({ block, round, s: [...s], w, k }), undefined, (_, __, after) => chain.push(after));
+  return { digest, rounds, chain };
 }

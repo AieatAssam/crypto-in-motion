@@ -41,8 +41,14 @@ export function keccakF(a: bigint[]): bigint[] {
   return a;
 }
 
-/** Absorb the message `rate` bytes at a time, then squeeze `outLen` bytes. */
-export function sponge(rate: number, suffix: number, msg: Uint8Array, outLen: number): Uint8Array {
+export type Phase = 'absorb' | 'stir' | 'squeeze';
+
+/**
+ * Absorb the message `rate` bytes at a time, then squeeze `outLen` bytes.
+ * `record` sees a copy of the state after each block is mixed in (absorb), after each Keccak-f (stir),
+ * and each time output bytes are read (squeeze). `block` counts absorbed blocks, then squeezes.
+ */
+export function sponge(rate: number, suffix: number, msg: Uint8Array, outLen: number, record: (phase: Phase, state: bigint[], block: number) => void = () => {}): Uint8Array {
   const padded = new Uint8Array(Math.ceil((msg.length + 1) / rate) * rate);
   padded.set(msg);
   padded[msg.length] ^= suffix;
@@ -50,17 +56,26 @@ export function sponge(rate: number, suffix: number, msg: Uint8Array, outLen: nu
   let state: bigint[] = Array(25).fill(0n);
   for (let off = 0; off < padded.length; off += rate) {
     for (let i = 0; i < rate; i++) state[i >> 3] ^= BigInt(padded[off + i]) << BigInt(8 * (i & 7));
+    record('absorb', [...state], off / rate);
     state = keccakF(state);
+    record('stir', [...state], off / rate);
   }
   const out = new Uint8Array(outLen);
-  for (let o = 0; o < outLen; ) {
+  for (let o = 0, n = 0; o < outLen; n++) {
     for (let i = 0; i < rate && o < outLen; i++) out[o++] = Number((state[i >> 3] >> BigInt(8 * (i & 7))) & 0xffn);
+    record('squeeze', [...state], n);
     if (o < outLen) state = keccakF(state);
   }
   return out;
 }
 
-export const sha3_256 = (m: Uint8Array) => sponge(136, 0x06, m, 32);
+/** The 1600 switches of the state. Switch 64 * lane + z is bit z (0 = lowest) of lane x + 5y; message byte i fills switches 8i to 8i + 7. */
+export const stateBits = (a: bigint[]) => a.flatMap((v) => Array.from({ length: 64 }, (_, z) => Number((v >> BigInt(z)) & 1n)));
+
+/** SHA3-256 mixes the message into the first 136 bytes (1088 switches); the other 512 switches, the capacity, are never read or written directly. */
+export const SHA3_256_RATE = 136;
+
+export const sha3_256 = (m: Uint8Array, record?: (phase: Phase, state: bigint[], block: number) => void) => sponge(SHA3_256_RATE, 0x06, m, 32, record);
 export const sha3_512 = (m: Uint8Array) => sponge(72, 0x06, m, 64);
 export const shake128 = (m: Uint8Array, n: number) => sponge(168, 0x1f, m, n);
 export const shake256 = (m: Uint8Array, n: number) => sponge(136, 0x1f, m, n);
