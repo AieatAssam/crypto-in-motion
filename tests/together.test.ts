@@ -59,7 +59,7 @@ test('RFC 8448: the key schedule reproduces every secret, key and IV of section 
   expect(Object.keys(v).sort()).toEqual(Object.keys(RFC8448).sort());
 });
 
-test('RFC 8448: one 32-byte shared secret becomes 22 values: 6 secrets for the steps, 4 traffic secrets, 4 keys, 4 IVs, 2 finished keys and 2 more for later use', () => {
+test('RFC 8448: one 32-byte shared secret becomes 22 different values: 5 stage secrets, 4 traffic secrets, 4 keys, 4 IVs, 2 finished keys and 3 for later use', () => {
   expect(run.schedule.nodes.length).toBe(22);
   expect(run.schedule.nodes.filter((n) => n.label === 'key').map((n) => n.bytes)).toEqual([16, 16, 16, 16]);
   expect(run.schedule.nodes.filter((n) => n.label === 'iv').map((n) => n.bytes)).toEqual([12, 12, 12, 12]);
@@ -155,7 +155,8 @@ test('RFC 8448: everything after ServerHello is scrambled, including the certifi
 test('RFC 8448: the CertificateVerify signature checks against the key in the Certificate (RSA-PSS by node:crypto)', () => {
   const cert = fromHex(data.certificate);
   const der = cert.subarray(11, 11 + ((cert[8] << 16) | (cert[9] << 8) | cert[10]));
-  const key = new X509Certificate(der).publicKey;
+  const x509 = new X509Certificate(der);
+  const key = x509.publicKey;
   const cv = fromHex(data.certificateVerify);
   expect(toHex(cv.subarray(4, 6))).toBe('0804');
   const sig = cv.subarray(8);
@@ -165,7 +166,10 @@ test('RFC 8448: the CertificateVerify signature checks against the key in the Ce
   expect(verify('sha256', signed, opts, sig)).toBe(true);
   signed[signed.length - 1] ^= 1;
   expect(verify('sha256', signed, opts, sig)).toBe(false);
+  // The example certificate: self-signed, 1024-bit RSA, valid until 30 July 2026.
   expect(key.asymmetricKeyDetails?.modulusLength).toBe(1024);
+  expect(x509.subject).toBe(x509.issuer);
+  expect(x509.validTo).toBe('Jul 30 01:23:59 2026 GMT');
 });
 
 // ---------- The Finished check ----------
