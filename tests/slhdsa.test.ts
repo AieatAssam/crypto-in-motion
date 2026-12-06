@@ -109,11 +109,17 @@ test('one-time signature: the signature reveals one point per chain, and finishi
   expect([chains.length, wots(TOY).w, d.slice(0, 4).every((x) => x <= 3)]).toEqual([6, 4, true]);
 });
 
-test('the checksum digits go down when a message digit goes up, so moving forward along a chain cannot forge', () => {
+test('the checksum, read as one number, goes down when a message digit goes up, so moving forward along a chain cannot forge', () => {
+  const asNumber = (d: number[], w: number) => d.reduce((acc, v) => acc * w + v, 0);
+  const w = wots(TOY).w;
   for (let x = 0; x < 256; x++)
     for (let y = 0; y < 256; y++) {
       const [a, b] = [digits(TOY, Uint8Array.of(x)), digits(TOY, Uint8Array.of(y))];
       if (x !== y && b.message.every((v, i) => v >= a.message[i])) expect(b.checksum.some((v, i) => v < a.checksum[i])).toBe(true);
+      // Exactly one message digit goes up and the rest stay: the checksum number strictly decreases.
+      const changed = b.message.map((v, i) => v - a.message[i]);
+      if (changed.filter((v) => v !== 0).length === 1 && changed.some((v) => v > 0))
+        expect(asNumber(b.checksum, w)).toBeLessThan(asNumber(a.checksum, w));
     }
 });
 

@@ -181,7 +181,7 @@
   pointer: tests/mlkem.test.ts
 
 - id: mlkem.open.rate
-  text: For the size browsers use, ML-KEM-768, the standard states the chance of a wrong answer as below one in a number 49 digits long.
+  text: For the size browsers use, ML-KEM-768, the standard states the chance of a wrong answer as below one in a number 50 digits long.
   evidence: citation
   pointer: https://doi.org/10.6028/NIST.FIPS.203
 
@@ -995,7 +995,7 @@
   pointer: https://doi.org/10.6028/NIST.FIPS.204
 
 - id: mldsa.sign.idea
-  text: To sign, the signer picks a secret mask, a pair of numbers, and commits to it. The commitment is the public grid (a table of public numbers) times the mask, rounded to one of six parts of the clock. The challenge is drawn from a fingerprint of the message and the commitment. The answer is the mask plus the challenge times the secret.
+  text: To sign, the signer picks a secret mask, a pair of numbers, and commits to it. The commitment is the public grid (a table of public numbers) times the mask, rounded to one of six parts of the clock. The challenge is drawn from a fingerprint of the message and the commitment. The answer is the mask plus the challenge times the secret. A second list of small secret numbers is added into the public totals.
   evidence: test
   pointer: tests/mldsa.test.ts
 
@@ -1040,7 +1040,7 @@
   pointer: tests/mldsa.test.ts
 
 - id: mldsa.note.round
-  text: The standard also drops low binary digits from each public total, 13 of them for ML-DSA-65, and its signatures carry hint bits, some of them set. This picture keeps the whole totals and every one of its hints is zero, so the hints are not drawn.
+  text: The standard also drops low binary digits from each public total, 13 of them for ML-DSA-65, and its signatures carry hint bits, small corrections that tell the checker which side of a border a number falls on, some of them set. This picture keeps the whole totals and every one of its hints is zero, so the hints are not drawn.
   evidence: test
   pointer: tests/mldsa.test.ts
 
@@ -1055,7 +1055,7 @@
   pointer: tests/slhdsa.test.ts
 
 - id: slhdsa.chain.checksum
-  text: Anyone can fingerprint a revealed point further along, which would raise a message digit. The two checksum digits go down whenever a message digit goes up, so the checksum would no longer match.
+  text: Anyone can fingerprint a revealed point further along, which would raise a message digit. The checksum, read as one number, goes down whenever a message digit goes up, so at least one checksum digit would have to move back along its chain.
   evidence: test
   pointer: tests/slhdsa.test.ts
 
@@ -1135,7 +1135,7 @@
   pointer: tests/together.test.ts
 
 - id: together.schedule.tree
-  text: The 32-byte shared secret from the key agreement is stretched into 22 different values. Each direction of each stage gets its own key and starting value, and each side gets its own key for the closing check.
+  text: Starting from a fixed value, the schedule makes 22 values. The shared secret is mixed in at the third, and every later value depends on it. Each direction of each stage gets its own key and starting value, and each side gets its own key for the closing check.
   evidence: test
   pointer: tests/together.test.ts
 
@@ -1215,7 +1215,7 @@
   pointer: tests/together.test.ts
 
 - id: together.reply.dh
-  text: Each reply carries a new X25519 public key. The receiver does a fresh key agreement with it, mixes the result into a root key (a shared value both sides keep updating), and starts a new chain of keys in each direction.
+  text: Each reply carries a new X25519 public key. The receiver does a key agreement with it to start its receiving chain, then makes a new key pair of its own and does a second agreement to start its sending chain.
   evidence: test
   pointer: tests/together.test.ts
 
@@ -1230,7 +1230,7 @@
   pointer: https://signal.org/docs/specifications/doubleratchet/#recovery-from-compromise
 
 - id: together.hybrid.forward
-  text: ML-KEM is a key encapsulation method designed to withstand attacks from quantum computers. This scene shows it used next to X25519. The quantum chapter after this one explains how it works.
+  text: ML-KEM is a way to agree a key in which one side locks a fresh secret to the other's public key, designed to withstand attacks from quantum computers. This scene shows it used next to X25519. The quantum chapter after this one explains how it works.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc10024#section-1
 
@@ -1240,7 +1240,7 @@
   pointer: https://www.rfc-editor.org/rfc/rfc10024#section-7.1
 
 - id: together.hybrid.shares
-  text: The browser sends an ML-KEM-768 public key of 1184 bytes followed by an X25519 public key of 32 bytes, 1216 bytes in all. The server answers with a 1088-byte ML-KEM ciphertext and its own 32-byte X25519 key.
+  text: The browser sends an ML-KEM-768 public key of 1184 bytes followed by an X25519 public key of 32 bytes, 1216 bytes in all. The server answers with a 1088-byte ML-KEM answer and its own 32-byte X25519 key.
   evidence: test
   pointer: tests/together.test.ts
 

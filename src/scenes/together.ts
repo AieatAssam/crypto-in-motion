@@ -4,7 +4,7 @@ import { flip } from '../crypto/fingerprints';
 import * as rfc from '../crypto/rfc8448';
 import { initAlice, initBob, kdfCk, keyPair, ratchetDecrypt, ratchetEncrypt, seededKeys, type Header, type KeyPair, type RatchetEvent, type State } from '../crypto/ratchet';
 import { sha256 } from '../crypto/sha2';
-import { deriveSecret, finished, fromHex, hybridClient, hybridClientFinish, hybridServer, keySchedule, rfc8448, toHex, type KeyNode } from '../crypto/tls';
+import { CT, EK, deriveSecret, finished, fromHex, hybridClient, hybridClientFinish, hybridServer, keySchedule, rfc8448, toHex, type KeyNode } from '../crypto/tls';
 import type { El, Role, Scene } from '../engine/scene';
 
 // Every value below comes from src/crypto. Scenes only lay out what the trace says.
@@ -300,7 +300,7 @@ export const togetherSchedule: Scene<S2> = {
     return els;
   },
   caption(s) {
-    if (s.i === 0) return `Early secret ${s.short}: the first step, with no earlier value.`;
+    if (s.i === 0) return `Early secret ${s.short}: first step, no earlier value, same for every connection like this one.`;
     const parent = NAME[s.parentId];
     if (s.op === 'extract') return `${cap(NAME[s.id])} ${s.short}: ${s.mixed} mixed into ${parent} ${s.parent}.`;
     if (['key', 'iv', 'finished'].includes(s.label)) return `The ${NAME[s.id]} is ${s.short}, ${s.bytes} bytes, made from ${parent} ${s.parent}.`;
@@ -418,7 +418,7 @@ export const togetherFinished: Scene<S3> = {
     if (s.phase === 'result') els.push(T('nomatch', 20, 386, 'no match: connection ends', { role: 'fail', size: 14 }));
     if (i >= 5) {
       const x0 = 20 + (s.position * 440) / s.transcriptBytes;
-      els.push(R('pos', x0, 26, 3, 36, 'fail'));
+      els.push(R('pos', x0, 26, 3, 36, 'attacker'));
       els.push(T('before', 20, 408, s.before ?? '', { size: 13, k: 'before' }));
       els.push(T('became', 52, 408, 'became', { size: 11 }));
       els.push(T('after', 118, 408, s.after ?? '', { size: 13, k: 'after' }));
@@ -433,7 +433,7 @@ export const togetherFinished: Scene<S3> = {
     if (s.phase === 'key') return `Both sides make the check key from the server handshake secret: ${s.key}.`;
     if (s.phase === 'send') return `The server sends check value ${s.serverMac}, made with the check key.`;
     if (s.phase === 'compare') return `The browser makes its own check value, ${s.browserMac}, and the two match.`;
-    if (s.phase === 'tamper') return `The copies differ: byte ${s.position} is ${s.before} in one and ${s.after} in the other.`;
+    if (s.phase === 'tamper') return `Someone in the middle changes byte ${s.position}: ${s.before} becomes ${s.after}, so the copies differ.`;
     if (s.phase === 'rehash') return `The server hashes its copy again and gets ${s.serverHash}, not ${s.browserHash}.`;
     return `One byte differs: the server's value is ${s.serverMac}, the browser expects ${s.browserMac}.`;
   },
@@ -841,7 +841,7 @@ export const togetherReply: Scene<S5> = {
     if (s.phase === 'start') return `Both sides start from root key ${s.root}, with their first public keys.`;
     if (s.phase === 'bobNew') return `Bob makes a new key pair, public part ${s.bobPub}, and agrees ${s.dh} with Alice.`;
     if (s.phase === 'bobSends') return `Bob encrypts ${s.body} with key ${s.mk} and sends it with public key ${s.sentKey}.`;
-    if (s.phase === 'aliceReceives') return `Alice opens ${s.body}. Her fresh agreement ${s.dh} gives message key ${s.mk}.`;
+    if (s.phase === 'aliceReceives') return `Alice opens ${s.body}. Old private key plus new public key gives ${s.dh}, message key ${s.mk}.`;
     if (s.phase === 'aliceNew') return `Alice makes new key pair ${s.alicePub}. Fresh result ${s.dh} starts her new chain.`;
     if (s.phase === 'aliceSends') return `Alice encrypts ${s.body} with key ${s.mk} and sends it with public key ${s.sentKey}.`;
     return `The thief's copy opens ${s.bodyFour}, but not ${s.bodyFive}: Alice's new private key was never copied.`;
@@ -884,10 +884,10 @@ function hybridSteps(): S6[] {
   const done = hybridClientFinish(client, server.share);
   assert(toHex(done.secret) === toHex(server.secret), 'both sides get the same secret');
   const hs = keySchedule(server.secret, tls.messages).value.handshake;
-  const clientKem = client.share.slice(0, 1184).length;
-  const clientX = client.share.slice(1184).length;
-  const serverKem = server.share.slice(0, 1088).length;
-  const serverX = server.share.slice(1088).length;
+  const clientKem = client.share.slice(0, EK).length;
+  const clientX = client.share.slice(EK).length;
+  const serverKem = server.share.slice(0, CT).length;
+  const serverX = server.share.slice(CT).length;
   const guess = keySchedule(cat(new Uint8Array(32), server.ecdh), tls.messages).value.handshake;
   assert(guess !== hs, 'a guessed ML-KEM half gives another handshake secret');
   const base = { clientBytes: client.share.length, clientKem, clientX, serverBytes: server.share.length, serverKem, serverX };
