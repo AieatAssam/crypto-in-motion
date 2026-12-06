@@ -648,7 +648,7 @@
   pointer: tests/randomness.test.ts
 
 - id: rand.drbg.standard
-  text: The generator runs at full size, with 32-byte K and V and SHA-256. The page leaves out two optional inputs, a nonce and a personal label. Our code reproduces the published NIST test values for this generator.
+  text: The generator runs at full size, with 32-byte K and V and SHA-256. The page leaves out two further inputs the standard describes, a second short seed and an optional personal label. Our code reproduces the published NIST test values for this generator.
   evidence: test
   pointer: tests/randomness.test.ts
 
@@ -683,7 +683,7 @@
   pointer: tests/randomness.test.ts
 
 - id: rand.clock.search
-  text: A listener who knows the day tries each second from midnight, runs the generator and compares with the bytes sent. A program started at one in the afternoon was found after {bench:rand.clock.tries} tries. The whole day is {bench:rand.clock.dayAll} tries.
+  text: A listener who knows the day tries each second from midnight, runs the generator and compares with the bytes sent. A program started at one in the afternoon was found after {bench:rand.clock.tries} tries. The whole day is {bench:rand.clock.dayAll} tries. The picture runs a short search that starts a few minutes before the right second.
   evidence: measurement
   pointer: scripts/bench/randomness.ts
 
@@ -698,7 +698,7 @@
   pointer: tests/randomness.test.ts
 
 - id: rand.clock.netscape
-  text: In January 1996 Ian Goldberg and David Wagner reported that the Netscape browser seeded its generator from the time of day and two process numbers. With the seconds and the process numbers known, about a million seeds remained, and they reported testing all of them in about 25 seconds.
+  text: In January 1996 Ian Goldberg and David Wagner reported that the Netscape browser seeded its generator from the time of day and two numbers the system gives to running programs. With the seconds and those two numbers known, about a million seeds remained, and they reported testing all of them in about 25 seconds.
   evidence: citation
   pointer: https://people.eecs.berkeley.edu/~daw/papers/ddj-netscape.html
 
@@ -896,7 +896,7 @@
   pointer: tests/signatures.test.ts
 
 - id: sig.rsa.pss
-  text: Real RSA signatures do not sign the fingerprint this plainly. For new uses the RSA standard requires a method called PSS, which mixes in a randomly generated salt and fills the whole length of the key before signing.
+  text: Real RSA signatures do not sign the fingerprint this plainly. For new uses the RSA standard requires a method called PSS, which mixes in a fresh random number and fills the whole length of the key before signing.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8017#section-8
 
@@ -906,7 +906,7 @@
   pointer: tests/signatures.test.ts
 
 - id: sig.ecdsa.sign
-  text: Here the private key is a secret count, and the public key is where that many steps from a fixed starting point land. A long walk is quick, because each hop can double the steps so far and add one more when needed. To sign, the owner walks a second secret count and keeps the left-right position where it lands. That is the first half. The second half combines it with the fingerprint and both secret counts.
+  text: Here the private key is a secret count, and the public key is where that many steps from a fixed starting point land. A long walk is quick, because each hop can double the steps so far and add one more when needed. To sign, the owner walks a second secret count and keeps the left-right position where it lands, wrapped onto the clock that counts the steps. That is the first half. The second half combines it with the fingerprint and both secret counts.
   evidence: test
   pointer: tests/signatures.test.ts
 
@@ -981,7 +981,7 @@
   pointer: scripts/bench/signatures.ts
 
 - id: sig.chain.real
-  text: A real certificate holds more than a name and a key, including a serial number, the issuer, the dates it is valid and extensions, and the signature covers all of them.
+  text: A real certificate holds more than a name and a key, including a serial number, the issuer, the dates it is valid and extra fields such as what the key may be used for, and the signature covers all of them.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc5280#section-4.1
 - id: quantum.signatures

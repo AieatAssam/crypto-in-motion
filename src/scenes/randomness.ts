@@ -88,13 +88,12 @@ export const randDrbg: Scene<DrbgStep> = {
       cur = { ...cur, ...patch, changed };
       steps.push(cur);
     };
-    // The two update rounds in drbgInstantiate use separator 00 and then 01; the first two calls are the first round.
-    mixed.forEach((c, idx) => {
+    mixed.forEach((c) => {
       const v = hex(c.value);
-      next({ phase: 'mix', made: c.made, sep: idx < 2 ? '00' : '01', value8: v.slice(0, 8), ...(c.made === 'K' ? { K: v } : { V: v }) });
+      next({ phase: 'mix', made: c.made, sep: c.sep === undefined ? '' : hex(Uint8Array.of(c.sep)), value8: v.slice(0, 8), ...(c.made === 'K' ? { K: v } : { V: v }) });
     });
     next({ phase: 'out', made: 'V', out, out8: out.slice(0, 8) });
-    next({ phase: 'forget', made: 'K', sep: '00', K: hex(outCalls[1].value), value8: hex(outCalls[1].value).slice(0, 8) });
+    next({ phase: 'forget', made: 'K', sep: hex(Uint8Array.of(outCalls[1].sep!)), K: hex(outCalls[1].value), value8: hex(outCalls[1].value).slice(0, 8) });
     next({ phase: 'forget', made: 'V', sep: '', V: hex(outCalls[2].value), value8: hex(outCalls[2].value).slice(0, 8) });
     next({ phase: 'again', out2: again, out2h: again.slice(0, 8) });
     next({ phase: 'other', out3: hex(other), differ: differing(g.out, other) });
@@ -127,7 +126,7 @@ export const randDrbg: Scene<DrbgStep> = {
       ...byteRow('K', s.K, TOP.K, () => 'secret'),
       ...byteRow('V', s.V, TOP.V, () => 'secret'),
       ...byteRow('O', s.out, TOP.O, () => 'secret'),
-      ...(p ? byteRow('P', pv, TOP.P, () => 'plain') : []),
+      ...(p ? byteRow('P', pv, TOP.P, () => 'secret') : []),
       { key: 'label-K', tag: 'text', role: 'plain', x: 8, y: TOP.K + 15, text: 'key K' },
       { key: 'label-V', tag: 'text', role: 'plain', x: 8, y: TOP.V + 15, text: 'value V' },
       { key: 'label-O', tag: 'text', role: 'plain', x: 8, y: TOP.O + 15, text: 'output' },
@@ -156,7 +155,7 @@ export const randDrbg: Scene<DrbgStep> = {
   caption(s) {
     switch (s.phase) {
       case 'start':
-        return 'Start: K is all zeros and V is all ones.';
+        return 'Start: every byte of K is 00 and every byte of V is 01.';
       case 'mix':
         return `The seed is mixed in. ${s.made} becomes ${s.value8} and so on.`;
       case 'out':
@@ -166,7 +165,7 @@ export const randDrbg: Scene<DrbgStep> = {
       case 'again':
         return `Same seed, run again: ${s.out2h} and so on, every byte the same.`;
       case 'other':
-        return `Seed 43 gives ${s.out3.slice(0, 8)} and so on: ${s.differ} switches differ.`;
+        return `Seed ${s.seed3} gives ${s.out3.slice(0, 8)} and so on: ${s.differ} switches differ.`;
     }
   },
   check: {
@@ -305,7 +304,7 @@ export const randRepeat: Scene<RepeatStep> = {
       els.push(
         { key: 'd', tag: 'text', role: 'secret', x: 252, y: 236, text: s.d!, k: 'd' },
         { key: 'd-label', tag: 'text', role: 'plain', x: 278, y: 236, text: 'private count' },
-        { key: 'match', tag: 'text', role: 'ok', x: 252, y: 266, text: 'matches the public key' },
+        { key: 'match', tag: 'text', role: 'attacker', x: 252, y: 266, text: 'matches the public key' },
       );
     }
     return els;
@@ -317,7 +316,7 @@ export const randRepeat: Scene<RepeatStep> = {
       case 'sign2':
         return `Second signature: the first half is ${s.r2} too.`;
       case 'notice':
-        return `Both signatures start with ${s.r}. The same secret count was used twice.`;
+        return `Both signatures start with ${s.r}. Almost certainly the same secret count was used twice.`;
       case 'subtract':
         return `Fingerprints differ by ${s.dz}, second halves by ${s.ds}.`;
       case 'count':
@@ -448,7 +447,7 @@ export const randClock: Scene<ClockStep> = {
       { key: 'clock', tag: 'text', role: 'plain', x: 340, y:58, text: s.clock, k: 'clock' },
       { key: 'tries-label', tag: 'text', role: 'plain', x: 8, y: 80, text: 'Seconds tried so far' },
       { key: 'tries', tag: 'text', role: 'plain', x: 340, y:80, text: s.tries, k: 'tries' },
-      { key: 'total-label', tag: 'text', role: 'plain', x: 8, y: 102, text: 'Seconds the search tries in all' },
+      { key: 'total-label', tag: 'text', role: 'plain', x: 8, y: 102, text: 'Seconds in this short search' },
       { key: 'total', tag: 'text', role: 'plain', x: 340, y:102, text: s.total, k: 'total' },
       { key: 'shown-label', tag: 'text', role: 'plain', x: 8, y: 124, text: 'Last ones shown in the picture' },
       { key: 'shown', tag: 'text', role: 'plain', x: 340, y:124, text: s.shown, k: 'shown' },
@@ -472,7 +471,7 @@ export const randClock: Scene<ClockStep> = {
         { key: 'cursor-key', tag: 'rect', role: 'plain', x: 4, y: 300, a: { width: 132, height: 26 } },
         { key: 'key-text', tag: 'text', role: 'secret', x: 8, y: 318, text: s.keyStart, k: 'keyStart' },
         { key: 'key-label', tag: 'text', role: 'plain', x: 150, y: 318, text: 'private key, recovered' },
-        { key: 'key-match', tag: 'text', role: 'ok', x: 8, y: 340, text: 'Page check: same key as the program made' },
+        { key: 'key-match', tag: 'text', role: 'attacker', x: 8, y: 340, text: 'Page check: same key as the program made' },
       );
     }
     els.push({ key: 'real-seed', tag: 'text', role: 'plain', real: true, x: 8, y: 358, text: `seed = ${s.seed}` });

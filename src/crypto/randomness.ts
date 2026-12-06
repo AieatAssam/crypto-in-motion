@@ -16,6 +16,8 @@ export interface DrbgState {
 export interface DrbgCall {
   made: 'K' | 'V';
   value: Uint8Array;
+  /** The separator byte, for a K made in an update round. */
+  sep?: number;
 }
 
 type Rec = (c: DrbgCall) => void;
@@ -24,7 +26,7 @@ type Rec = (c: DrbgCall) => void;
 function update(s: DrbgState, provided: Uint8Array, record: Rec): DrbgState {
   let { K, V } = s;
   for (const sep of provided.length ? [0, 1] : [0]) {
-    record({ made: 'K', value: (K = hmacSha256(K, cat(V, Uint8Array.of(sep), provided))) });
+    record({ made: 'K', sep, value: (K = hmacSha256(K, cat(V, Uint8Array.of(sep), provided))) });
     record({ made: 'V', value: (V = hmacSha256(K, V)) });
   }
   return { K, V };
