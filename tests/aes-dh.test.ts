@@ -165,3 +165,27 @@ test('AES column mixing: each column is mixed on its own, so the order of column
     expect(mixColumns(only).slice(4 * c, 4 * c + 4)).toEqual(whole.slice(4 * c, 4 * c + 4));
   }
 });
+
+test('walking: multiplying by the starting number count times in a row lands where the shared function says, for every count', () => {
+  let at = 1n;
+  for (let count = 1n; count < 23n; count++) {
+    at = (at * 5n) % 23n;
+    expect(at).toBe(dhPublic(5n, count, 23n));
+  }
+});
+
+test('measured listener walks grow about tenfold per extra digit of clock size', () => {
+  const walk = (digits: number) => {
+    let p = 5n * 10n ** BigInt(digits - 1);
+    const prime = (n: bigint) => { for (let d = 2n; d * d <= n; d++) if (n % d === 0n) return false; return true; };
+    while (!prime(p)) p++;
+    let g = 2n;
+    while (listenerTries(g, 1n, p) !== Number(p - 1n)) g++;
+    return listenerTries(g, dhPublic(g, ((p - 1n) * 2n) / 3n, p), p);
+  };
+  const [a, b, c] = [2, 3, 4].map(walk);
+  for (const ratio of [b / a, c / b]) {
+    expect(ratio).toBeGreaterThan(8);
+    expect(ratio).toBeLessThan(12);
+  }
+});

@@ -195,7 +195,7 @@
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-2
 
 - id: dh.clock.walk
-  text: Both sides start from the same public number on the same public clock. Each picks a secret count and multiplies the starting number by itself that many times, wrapping round the clock. Each sends where they landed.
+  text: Both sides start from the same public number on the same public clock. Each picks a secret count and multiplies by the starting number that many times in a row, wrapping round the clock. Each sends where they landed.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
@@ -220,12 +220,12 @@
   pointer: scripts/bench.ts
 
 - id: dh.listener.note
-  text: Real attacks are faster than walking, and clocks of 512 bits have been broken that way. No public method comes close for a well-chosen 2048-bit clock.
+  text: Real attacks are faster than walking, and clocks of 512 bits have been broken that way. The researchers who showed this recommend clocks of 2048 bits or more.
   evidence: citation
   pointer: https://weakdh.org/imperfect-forward-secrecy-ccs15.pdf
 
 - id: curve.points
-  text: Most browsers now use positions of another type. Each dot here is a point on a curve whose two coordinates live on a small clock. The step is a rule that combines two points into a third.
+  text: The same meeting can use positions of another type. Each dot here is a point on a curve whose two coordinates live on a small clock. The step is a rule that combines two points into a third.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
@@ -245,7 +245,7 @@
   pointer: tests/aes-dh.test.ts
 
 - id: curve.picture
-  text: Drawn with ordinary numbers this curve would be a smooth line. On a clock its points scatter as shown, and the scatter is what the computer works with. Only the left-right position of a point is tracked.
+  text: With ordinary numbers a curve like this is a smooth line. With clock numbers its points scatter over a grid as shown, and the scatter is what the computer works with. Only the left-right position of a point is tracked.
   evidence: test
   pointer: tests/aes-dh.test.ts
 - id: trust.moment
