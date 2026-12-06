@@ -249,9 +249,9 @@
   evidence: test
   pointer: tests/aes-dh.test.ts
 - id: trust.moment
-  text: Every method above depends on a few fixed numbers that someone chose. A table, a curve, a starting point. This chapter looks at how some of them were chosen and what anyone can check.
+  text: Every method above depends on a few fixed numbers that someone chose. A table, a curve, a starting point. Each scene below recomputes one such choice, so you can check it on your own device.
   evidence: test
-  pointer: tests/trust.test.ts
+  pointer: tests/e2e/smoke.spec.ts
 
 - id: trust.roots.rule
   text: SHA-256, a fingerprint function, needs 64 fixed numbers. Its standard takes them from the cube roots of the first 64 primes. Drop the whole part of each root and keep the first 32 switches of what follows.
@@ -260,8 +260,8 @@
 
 - id: trust.roots.why
   text: A designer who wanted a hidden weakness would need freedom to pick the numbers. A rule this plain leaves almost none, and anyone can redo the sum.
-  evidence: test
-  pointer: tests/trust.test.ts
+  evidence: citation
+  pointer: https://safecurves.cr.yp.to/rigid.html
 
 - id: trust.seeds.published
   text: The curve called P-256 is built from a 20-byte seed printed in its standard. The standard gives the seed and not where it came from.
@@ -269,12 +269,12 @@
   pointer: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.186-4.pdf
 
 - id: trust.seeds.story
-  text: For years the only account was second-hand. It said an NSA mathematician, Jerry Solinas, made the seeds by fingerprinting phrases that were later forgotten. That account was never confirmed.
+  text: For years the only accounts said the seeds were fingerprints of phrases since forgotten. One account was second-hand. The other was a 2015 email by Jerry Solinas, the NSA mathematician who supplied the seeds. No phrase was ever produced.
   evidence: citation
   pointer: https://saweis.net/posts/nist-curve-seed-origins.html
 
 - id: trust.seeds.found
-  text: In October 2026 the AI company Anthropic reported that its model Claude had traced the seeds to an ordinary random number routine found on most computers, started from the computer's clock in 1997 and 1998.
+  text: In October 2026 the AI company Anthropic reported that its model Claude had traced the seeds to a standard random number routine of the C programming language, started from the computer's clock in 1997 and 1998.
   evidence: citation
   pointer: https://www.anthropic.com/research/ecdsa-curve-origins
 
@@ -284,7 +284,7 @@
   pointer: tests/trust.test.ts
 
 - id: trust.seeds.confirm
-  text: Filippo Valsorda, who had offered a bounty for the answer, wrote that he re-ran the method in his own code and paid out. His is the one outside check this page relies on.
+  text: Filippo Valsorda, who had offered a bounty for the answer, wrote that he re-implemented the method in his own code to check it, and that the bounty was claimed and donated to a nonprofit. His is the one outside check this page relies on.
   evidence: citation
   pointer: https://words.filippo.io/seeds-solved/
 
@@ -299,7 +299,7 @@
   pointer: tests/trust.test.ts
 
 - id: trust.dualec.how
-  text: Dual_EC_DRBG made random numbers from two fixed points on a curve. Each round it multiplied its hidden state by the first point to get the next state, and by the second point to get the output.
+  text: Dual_EC_DRBG made random numbers from two fixed points on a curve. Multiplying a point by a number means combining the point with itself that many times, as in the curve scene earlier. Each round the generator multiplied the first point by its hidden state to get the next state, and the second point to get the output.
   evidence: test
   pointer: tests/trust.test.ts
 
@@ -314,7 +314,7 @@
   pointer: https://rump2007.cr.yp.to/15-shumow.pdf
 
 - id: trust.dualec.2013
-  text: In 2013 ProPublica, the New York Times and the Guardian reported, from leaked documents, that the NSA had become the sole editor of the standard containing this flaw. This is reporting, not proof.
+  text: In 2013 ProPublica, reporting with the New York Times and the Guardian from leaked documents, wrote that the NSA had become the sole editor of the standard containing this flaw. This is reporting, not proof.
   evidence: citation
   pointer: https://www.propublica.org/article/the-nsas-secret-campaign-to-crack-undermine-internet-encryption
 
@@ -324,7 +324,7 @@
   pointer: https://www.nist.gov/news-events/news/2014/04/nist-removes-cryptography-algorithm-random-number-generator-recommendations
 
 - id: trust.dualec.juniper
-  text: In 2015 Juniper found that someone had changed the second point inside its firewall software. Researchers showed the change let an outsider decrypt recorded traffic. Who made the change is not publicly known.
+  text: In 2015 Juniper announced that it had found unauthorised code in its firewall software. Researchers then found that the second point had been replaced, and showed this let an outsider decrypt recorded traffic. Who made the change is not publicly known.
   evidence: citation
   pointer: https://eprint.iacr.org/2016/376
 
@@ -334,12 +334,12 @@
   pointer: https://rump2007.cr.yp.to/15-shumow.pdf
 
 - id: trust.small.prime
-  text: Curve25519 needed a prime close below a round number, because that makes its sums fast. Start from two multiplied by itself 255 times, count down, and test each number. The first prime is 19 below.
+  text: Curve25519 uses a prime close below a round number. Start from 255 twos multiplied together, count down, and test each number. The first prime is 19 below.
   evidence: test
   pointer: tests/trust.test.ts
 
 - id: trust.small.rule
-  text: The curve's other number was fixed the same way, as the smallest value that passes a published list of requirements. A rule like that leaves its author nothing to choose.
+  text: The curve's other number was fixed in the same spirit. Its standard describes it as the smallest value that meets a short list of conditions. A rule like that leaves its author little to choose.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc7748#appendix-A
 
@@ -357,3 +357,8 @@
   text: A newer standard, ML-KEM, agrees on a secret using a different problem, one that this quantum method does not help with as far as anyone has shown.
   evidence: citation
   pointer: https://doi.org/10.6028/NIST.FIPS.203
+
+- id: trust.dualec.toy
+  text: The picture uses a small curve with 101 points, counting one that cannot be drawn. The real generator used standard curves far too large to draw.
+  evidence: test
+  pointer: tests/trust.test.ts

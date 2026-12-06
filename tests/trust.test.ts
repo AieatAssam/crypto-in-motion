@@ -18,6 +18,8 @@ test('the first constants are the values printed in FIPS 180-4', () => {
   expect(K.slice(0, 4).map((k) => k.toString(16))).toEqual(['428a2f98', '71374491', 'b5c0fbcf', 'e9b5dba5']);
   expect(H0[0].toString(16)).toBe('6a09e667');
   expect(K.length).toBe(64);
+  // The last one too, and all 64 are in use: SHA-256 above only matches OpenSSL if every constant is right.
+  expect(K[63].toString(16)).toBe('c67178f2');
 });
 
 test('all five published P-curve seeds come out of lrand48 started from the reported clock times', () => {

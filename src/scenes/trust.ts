@@ -59,9 +59,9 @@ export const trustRoots: Scene<RootStep> = {
       { key: 'line', tag: 'line', role: 'plain', x: x0, y, a: { x1: 0, y1: 0, x2: len, y2: 0 } },
       { key: 'whole', tag: 'text', role: 'plain', x: 8, y: y + 6, text: s.whole, k: 'whole' },
       { key: 'whole-next', tag: 'text', role: 'plain', x: x0 + len + 8, y: y + 6, text: s.whole + 1 },
-      { key: 'mark', tag: 'circle', role: 'public', x: x0 + Number('0.' + s.fraction) * len, y, a: { r: 6 } },
+      { key: 'mark', tag: 'circle', role: 'public', x: x0 + (parseInt(s.constant, 16) / 2 ** 32) * len, y, a: { r: 6 } },
       { key: 'fraction', tag: 'text', role: 'plain', x: 10, y: 110, text: s.fraction, k: 'fraction' },
-      { key: 'fraction-label', tag: 'text', role: 'plain', x: 130, y: 110, text: 'after the point' },
+      { key: 'fraction-label', tag: 'text', role: 'plain', x: 130, y: 110, text: 'first digits after the point' },
       ...switches,
       { key: 'ones', tag: 'text', role: 'plain', x: 10, y: 218, text: s.ones, k: 'ones' },
       { key: 'ones-label', tag: 'text', role: 'plain', x: 50, y: 218, text: 'switches on' },
@@ -72,7 +72,7 @@ export const trustRoots: Scene<RootStep> = {
   caption(s) {
     return (
       `Prime number ${s.index} is ${s.prime}: its cube root is ${s.whole} and a bit.` +
-      ' The bit after the point becomes these 32 switches.'
+      ' In zeros and ones, the part after the point starts with these switches.'
     );
   },
   check: {
@@ -163,7 +163,7 @@ export const trustSeeds: Scene<SeedStep> = {
           a: { width: 14, height: 14 },
           n: ok ? 'matched' : undefined,
         },
-        { key: `m${i}`, tag: 'text', role: 'attacker', x: cellX(i), y, text: b, k: `bytes.${i}`, a: { 'text-anchor': 'middle' } },
+        { key: `m${i}`, tag: 'text', role: 'plain', x: cellX(i), y, text: b, k: `bytes.${i}`, a: { 'text-anchor': 'middle' } },
       ];
     });
     return [
@@ -247,7 +247,7 @@ export const trustDualEc: Scene<DualStep> = {
   id: 'trust-dualec',
   title: 'A generator with a shortcut built in',
   intro: ['trust.dualec.how', 'trust.dualec.shortcut'],
-  notes: ['trust.dualec.2007', 'trust.dualec.2013', 'trust.dualec.2014', 'trust.dualec.juniper', 'trust.dualec.size'],
+  notes: ['trust.dualec.toy', 'trust.dualec.2007', 'trust.dualec.2013', 'trust.dualec.2014', 'trust.dualec.juniper', 'trust.dualec.size'],
   view: [480, 330],
   trace() {
     const real = dualEc(TOY_W, TOY_P, TOY_Q, 5n, 4);
@@ -424,7 +424,7 @@ export const trustSmallest: Scene<SmallStep> = {
   },
   check: {
     label: 'Count down',
-    fields: [{ name: 'bits', label: 'Times two is multiplied by itself', value: '255' }],
+    fields: [{ name: 'bits', label: 'How many twos to multiply together', value: '255' }],
     run(v) {
       const bits = Number(v.bits);
       if (!Number.isInteger(bits) || bits < 8 || bits > 600) return 'Use a whole number from 8 to 600.';
