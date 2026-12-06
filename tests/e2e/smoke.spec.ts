@@ -15,13 +15,20 @@ test('page loads, every scene steps and every live check runs', async ({ page })
   // trust.moment: three scenes that recompute a choice and one that shows what a choice can hide.
   await expect(page.locator('#trust section[data-scene]')).toHaveCount(4);
 
-  for (const sec of await page.locator('section[data-scene]').all()) {
+  // One scene shows at a time; Next walks through all of them in order.
+  const ids = await page.locator('section[data-scene]').evaluateAll((ss) => ss.map((x) => x.id));
+  for (const [i, id] of ids.entries()) {
+    const sec = page.locator(`#${id}`);
+    await expect(page.locator('section[data-scene]:visible')).toHaveCount(1);
+    await expect(sec).toBeVisible();
+    if (i) await expect(page.locator('.pager .prev').first()).toHaveAttribute('href', `#${ids[i - 1]}`);
     const range = sec.locator('input[type=range]');
     await range.focus();
     await page.keyboard.press('End');
     await expect(sec.locator('.controls span')).toHaveText(/^step (\d+) of \1$/);
     await sec.locator('form button').click();
     await expect(sec.locator('output')).not.toBeEmpty();
+    if (i < ids.length - 1) await page.locator('.pager .next').last().click();
   }
   // No sideways scroll at this viewport.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

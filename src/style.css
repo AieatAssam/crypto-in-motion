@@ -21,9 +21,7 @@ h1 {
 }
 h2 {
   font-size: var(--t3);
-  margin: var(--s6) 0 var(--s2);
-  border-top: var(--stroke) solid var(--ink);
-  padding-top: var(--s3);
+  margin: var(--s3) 0 var(--s2);
 }
 h3 {
   font-size: var(--t2);
@@ -198,13 +196,46 @@ text.fail {
   margin-right: var(--s2);
 }
 
-nav ol {
-  margin: 0 0 var(--s4);
-  padding-left: var(--s4);
-  border-left: var(--stroke) solid var(--ink);
+/* Stops: one row that scrolls sideways on a narrow screen. */
+.stops {
+  display: flex;
+  gap: var(--s3);
+  overflow-x: auto;
+  margin: var(--s4) 0 0;
+  border-bottom: var(--stroke) solid var(--ink);
 }
-nav li {
-  padding: var(--s1) 0;
+.stops a {
+  flex: none;
+  padding: var(--s2) 0;
+  text-decoration: none;
+  color: var(--muted);
+  border-bottom: calc(2 * var(--stroke)) solid transparent;
+}
+.stops a[aria-current] {
+  color: var(--ink);
+  font-weight: 700;
+  border-bottom-color: var(--ink);
+}
+.pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s3);
+  margin: var(--s3) 0;
+  font-size: var(--t0);
+}
+.pager span {
+  color: var(--muted);
+  flex: none;
+}
+.pager a {
+  flex: 1 1 0;
+}
+.pager .next {
+  text-align: right;
+}
+[hidden] {
+  display: none !important;
 }
 
 /* Lines have no inside to fill, so they take their role colour as stroke. */
