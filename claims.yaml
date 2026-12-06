@@ -362,3 +362,148 @@
   text: The picture uses a small curve with 101 points, counting one that cannot be drawn. The real generator used standard curves far too large to draw.
   evidence: test
   pointer: tests/trust.test.ts
+
+- id: fingerprints.moment
+  text: While the two sides agree on a secret, each keeps a fingerprint of every handshake message sent so far. Many of the computations that follow use that fingerprint.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#section-4.4.1
+- id: fp.what.size
+  text: SHA-256 turns an input of any length into a fingerprint of exactly 256 switches. Nothing in this scene is reduced. The grid shows all 256.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.what.same
+  text: The same input always gives the same fingerprint. There is no key and no randomness, so anyone can compute it again and compare.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.what.flip
+  text: Changing one switch of the input changes many switches of the fingerprint. In our test, each of the 128 single-switch changes to a 16-byte input changed between 91 and 165 of the 256 output switches.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.what.avalanche
+  text: Over {bench:fingerprints.avalanche.runs} runs, each flipping one switch of a different input, the two fingerprints differed in {bench:fingerprints.avalanche.mean} of {bench:fingerprints.avalanche.bits} switches on average. That is about half, as if the two had nothing to do with each other.
+  evidence: measurement
+  pointer: scripts/bench.ts
+- id: fp.what.goals
+  text: The standard calls SHA-256 secure because two jobs are meant to be far too much work. One is finding an input for a given fingerprint. The other is finding two different inputs with the same fingerprint.
+  evidence: citation
+  pointer: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf
+- id: fp.sha2.pad
+  text: SHA-256 first pads the input with one switch on, then zeros, then the input's length, until it fills whole blocks of 64 bytes. The three letters abc fill one block.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.sha2.rounds
+  text: Each block is stirred into eight words of 32 switches over 64 rounds. Each round mixes in one word made from the block and one fixed constant. Two words are new and the other six move along one place.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.sha2.add
+  text: After the last round the eight starting words are added back in. For a one-block input the result is the fingerprint. A longer input carries the result forward as the start of the next block.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.sha2.real
+  text: This scene runs at real size on a real message. The values match the worked example for abc that NIST publishes alongside the standard.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.sha3.state
+  text: SHA-3 keeps a state of 1600 switches, drawn here as 25 rows of 64. Nothing in this scene is reduced.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.sha3.absorb
+  text: Absorbing mixes one block of the input into the first 1088 switches only. For SHA3-256 the other 512 switches, the capacity, are never written by the input and never read as output.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.sha3.stir
+  text: Stirring runs one permutation over all 1600 switches, 24 rounds of five steps. Squeezing reads the fingerprint, 256 switches, from the start of the state. The result matches OpenSSL, and the empty input gives the value NIST publishes.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.sha3.capacity
+  text: Someone who sees the 256 output switches has not seen the other 1344, so they cannot restart the sponge from where it stopped.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.sha3.layout
+  text: The standard arranges the state as a 5 by 5 square of lanes, each lane 64 switches deep. The picture lays the 25 lanes out one under another, in the order the input fills them.
+  evidence: citation
+  pointer: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf
+- id: fp.collide.pairs
+  text: Keep only the first 16 switches of each SHA-256 fingerprint, so there are 65,536 possible values. Fingerprint numbered inputs one after another until two share a value.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.collide.why
+  text: A match can come from any pair of tries, not only from the newest one, and the number of pairs grows much faster than the number of tries. That is why a match comes long before every value has been tried.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.collide.growth
+  text: We ran {bench:fingerprints.birthday.searches} searches at each size. With {bench:fingerprints.birthday.values.16} possible values a match took {bench:fingerprints.birthday.tries.16} tries on average, with {bench:fingerprints.birthday.values.20} it took {bench:fingerprints.birthday.tries.20}, and with {bench:fingerprints.birthday.values.24} it took {bench:fingerprints.birthday.tries.24}. Between the last two sizes, {bench:fingerprints.birthday.valueGrowth} times the values meant about {bench:fingerprints.birthday.growth} times the tries.
+  evidence: measurement
+  pointer: scripts/bench.ts
+- id: fp.collide.real
+  text: If the tries keep doubling with every two more switches, as they did here, all {bench:fingerprints.birthday.realBits} switches would need a count of tries about {bench:fingerprints.birthday.realDigits} digits long. That last number is arithmetic, not a measurement.
+  evidence: measurement
+  pointer: scripts/bench.ts
+- id: fp.collide.note
+  text: The picture keeps 16 switches so that a match turns up in a few hundred tries. The two inputs that match here still have different full fingerprints.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.collide.sha1
+  text: Collisions are hard, not impossible. In 2017 researchers published two different files with the same SHA-1 fingerprint. SHA-1 is an older design with 160 switches. They reported work equal to about ten billion billion runs of its mixing step, using a shortcut much faster than counting pairs.
+  evidence: citation
+  pointer: https://eprint.iacr.org/2017/190
+- id: fp.extend.naive
+  text: A tempting way to prove a message came from someone holding a key is to publish the SHA-256 fingerprint of the key followed by the message. This does not work.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.extend.how
+  text: The fingerprint is the eight words SHA-256 ended on. An outsider can start from those words, add the padding SHA-256 used and any text they like, and get the right fingerprint for the longer message without knowing the key.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.extend.len
+  text: The outsider needs the length of the key, not the key itself. In our test only the right length out of 65 guesses worked, and lengths are easy to try one by one.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.hmac.nest
+  text: HMAC fingerprints the message twice. First comes the key mixed with one fixed pattern, followed by the message. Then comes the key mixed with a second pattern, followed by that first fingerprint.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.hmac.stops
+  text: The outer pass hides the inner fingerprint. Extending the published value gives an answer that does not match the HMAC of the longer message, so the trick from the previous scene fails.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.hmac.vectors
+  text: Our HMAC gives the published answers of RFC 4231 and matches OpenSSL for short, block-sized and long keys.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.hmac.std
+  text: HMAC was published in 1997 as RFC 2104. It can be used with any fingerprint function that works block by block, such as SHA-256.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc2104
+- id: fp.pw.salt
+  text: A site can store a value computed from each password instead of the password, and still check a login. A salt is a random value stored beside it. With different salts the same password gives unrelated stored values, so one guess cannot be checked against everyone at once.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.pw.slow
+  text: PBKDF2 repeats HMAC over and over, feeding each result into the next. Each repeat is two runs of SHA-256, and the site chooses the number of repeats, called the iteration count.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.pw.cost
+  text: We counted the fingerprint runs one password guess costs. With {bench:fingerprints.pbkdf2.count.1000} repeats it took {bench:fingerprints.pbkdf2.calls.1000} runs, and with {bench:fingerprints.pbkdf2.count.10000} repeats {bench:fingerprints.pbkdf2.calls.10000}. The site pays this once per login. Someone guessing pays it for every guess.
+  evidence: measurement
+  pointer: scripts/bench.ts
+- id: fp.pw.minimum
+  text: RFC 8018 quotes NIST guidance that the iteration count should be as large as users will accept, and at least 1,000. The picture uses 3 so that each repeat can be seen.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8018#section-4.2
+- id: fp.pw.vectors
+  text: Our PBKDF2 gives the published answers in section 11 of RFC 7914, including the one with 80,000 repeats, and matches OpenSSL.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.pw.scrypt
+  text: scrypt, described in RFC 7914, needs a large amount of memory for each guess. Its authors say this gives added protection against attacks using custom hardware.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc7914
+- id: fp.pw.argon
+  text: RFC 9106 describes Argon2, another password hash that needs a lot of memory. Its first recommended setting is Argon2id with 2 GiB of memory for each run.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc9106#section-4
+- id: fp.pw.notshown
+  text: PBKDF2 has settings for the salt, the number of repeats and the output length, but none for memory. This scene does not show memory hardness.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8018#section-5.2
