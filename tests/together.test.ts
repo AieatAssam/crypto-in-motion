@@ -49,6 +49,10 @@ const SERVER_FINISHED = '9b9b141d906337fbd2cbdce71df4deda4ab42c309572cb7fffee545
 const CLIENT_FINISHED = 'a8ec436d677634ae525ac1fcebe11a039ec17694fac6e98527b642f2edd5ce61';
 
 test('RFC 8448: X25519 of each private key gives the key share in its hello, and both sides reach the same shared secret', () => {
+  // The ClientHello lists nine groups it could use, but sends a key share for X25519 (group 0x001d) only.
+  const ch = data.clientHello;
+  expect(ch).toContain('000a00140012' + '001d00170018001901000101010201030104');
+  expect(ch).toContain('003300260024' + '001d0020' + CLIENT_PUBLIC);
   expect(run.clientShare).toBe(CLIENT_PUBLIC);
   expect(run.serverShare).toBe(SERVER_PUBLIC);
   expect(run.shared).toBe(SHARED);
@@ -169,6 +173,7 @@ test('RFC 8448: the CertificateVerify signature checks against the key in the Ce
   // The example certificate: self-signed, 1024-bit RSA, valid until 30 July 2026.
   expect(key.asymmetricKeyDetails?.modulusLength).toBe(1024);
   expect(x509.subject).toBe(x509.issuer);
+  expect(x509.verify(key)).toBe(true);
   expect(x509.validTo).toBe('Jul 30 01:23:59 2026 GMT');
 });
 
@@ -183,6 +188,14 @@ test('Finished: changing any one byte of any handshake message before it changes
     expect(finished(fromHex(v.sHsTraffic), bad).mac, `byte ${i}`).not.toBe(good);
   }
   expect(t.length).toBe(196 + 90 + 40 + 445 + 136);
+});
+
+test('Finished: in a real connection a changed ClientHello also changes the handshake keys, so the first scrambled record fails to open', () => {
+  const m = { ...run.messages, clientHello: Uint8Array.from(run.messages.clientHello) };
+  m.clientHello[6] ^= 1;
+  const changed = keySchedule(fromHex(run.shared), m).value;
+  expect(changed.sHsTraffic).not.toBe(v.sHsTraffic);
+  expect(() => openRecord(data.records[0].hex, changed.sHsKey, changed.sHsIv, 0)).toThrow();
 });
 
 test('Finished: the client check covers the server Finished too, and uses a different key from the server check', () => {
@@ -331,6 +344,30 @@ test('ratchet: two parties exchange messages both ways, with messages arriving o
   expect(toHex(a3.header.dh)).not.toBe(toHex(a[0].header.dh));
   expect(bob.skipped.size).toBe(0);
   expect(alice.skipped.size).toBe(0);
+});
+
+test('ratchet: messages left behind in an old chain are kept when a new chain starts (the previous-chain-length path)', () => {
+  const { alice, bob, send, recv } = pair();
+  const a = ['a0', 'a1', 'a2'].map((t) => send(alice, t));
+  recv(bob, a[0], 'bob');
+  recv(alice, send(bob, 'b0'), 'alice');
+  const a3 = send(alice, 'a3');
+  expect(a3.header.pn).toBe(3);
+  expect(recv(bob, a3, 'bob')).toBe('a3');
+  expect(bob.skipped.size).toBe(2);
+  expect(recv(bob, a[2], 'bob')).toBe('a2');
+  expect(recv(bob, a[1], 'bob')).toBe('a1');
+  expect(bob.skipped.size).toBe(0);
+});
+
+test('ratchet: after each message opened, the receiving chain key is replaced by the next one', () => {
+  const { alice, bob, send, recv } = pair();
+  const seen = new Set<string>();
+  for (let i = 0; i < 4; i++) {
+    recv(bob, send(alice, `m${i}`), 'bob');
+    expect(seen.has(toHex(bob.CKr!))).toBe(false);
+    seen.add(toHex(bob.CKr!));
+  }
 });
 
 test('ratchet: each message key opens one message only; a replayed message fails and leaves the state unchanged', () => {

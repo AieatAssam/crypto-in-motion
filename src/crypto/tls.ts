@@ -140,7 +140,11 @@ export interface Sent {
   hex: string;
 }
 
-/** Run the RFC 8448 "Simple 1-RTT Handshake" from its inputs. Throws if any computed message disagrees with what was sent. */
+/**
+ * Run the RFC 8448 "Simple 1-RTT Handshake" from its inputs. Throws if a public key does not match its hello, if the two
+ * sides reach different shared secrets, or if a record's size does not match its contents. The full check of every value
+ * against the RFC is in tests/together.test.ts.
+ */
 export function rfc8448() {
   const m: Messages = {
     clientHello: fromHex(rfc.clientHello),

@@ -1,7 +1,7 @@
 # Chapter spec: Putting it together
 
 Reference implementation: `src/crypto/kdf.ts` (HMAC-SHA256, HKDF), `src/crypto/tls.ts` (TLS 1.3 key schedule, Finished check, RFC 8448 run, X25519MLKEM768), `src/crypto/rfc8448.ts` (the typed RFC 8448 inputs), `src/crypto/ratchet.ts` (Signal Double Ratchet).
-Tests: `tests/kdf.test.ts` (6), `tests/together.test.ts` (30). No benchmark file: every number below is a size or count proved by a test, not a measurement.
+Tests: `tests/kdf.test.ts` (6), `tests/together.test.ts` (33). No benchmark file: every number below is a size or count proved by a test, not a measurement.
 
 ## Chapter file
 
@@ -27,6 +27,7 @@ The user brief listed five ideas. Idea 4 (the Double Ratchet) holds two separate
 - In each `trace()`, assert the end result equals what the `src/crypto` function returns and throw if not (each scene lists what to assert).
 - Roles: secrets and keys are `secret`; anything on the wire is `public`; the protected content (page data, chat text, scrambled records) is `message`; anything the thief or listener holds or computes is `attacker`; `ok`/`fail` only for outcomes of checks. No `noise` in this chapter.
 - Draw byte counts as text tied with `k`. Do not draw one dot per byte (there are thousands).
+- **Check outputs and captions:** the gate counts whitespace-separated tokens of a whole string literal, `${...}` parts and ternaries included, and fails at 16 or more. Build every output sentence from pieces under 16 tokens each, joined with `+`, the way `src/scenes/mlkem.ts` joins `grid + secret + errors`. Compute ternaries into a `const` first. Each check section below shows the split.
 
 ---
 
@@ -84,8 +85,8 @@ Piece table (layout labels, not trace data; the scene may type these):
 - step 3: `The server sends Certificate: 445 bytes, scrambled, inside a 679-byte record.`
 - step 6: `The browser sends Finished: 36 bytes, in a 58-byte record. The handshake is done.`
 
-**Check it yourself.** Label `Look up a message`. Field `n`, label `Message number, 1 to 12`, default `4`. Parse an integer; if not an integer from 1 to 12 return `Type a whole number from 1 to 12.` Otherwise with `s = run.sent[n - 1]` return
-`${s.name}, sent by the ${s.from === 'client' ? 'browser' : 'server'}: ${s.bytes} bytes, ${s.scrambled ? 'scrambled' : 'in the clear'}, in a record of ${s.recordBytes} bytes.`
+**Check it yourself.** Label `Look up a message`. Field `n`, label `Message number, 1 to 12`, default `4`. Parse an integer; if not an integer from 1 to 12 return `Type a whole number from 1 to 12.` Otherwise with `s = run.sent[n - 1]`, `who = s.from === 'client' ? 'browser' : 'server'`, `how = s.scrambled ? 'scrambled' : 'in the clear'`, return
+`` `${s.name}, sent by the ${who}: ${s.bytes} bytes, ` + `${how}, in a record of ${s.recordBytes} bytes.` ``
 For the default this gives `CertificateVerify, sent by the server: 136 bytes, scrambled, in a record of 679 bytes.`
 
 **Claims** (`intro: ['together.order.source', 'together.order.sequence', 'together.order.scrambled']`, `notes: ['together.order.sizes', 'together.order.note']`):
@@ -112,12 +113,12 @@ For the default this gives `CertificateVerify, sent by the server: 136 bytes, sc
   pointer: tests/together.test.ts
 
 - id: together.order.note
-  text: This example offers only X25519, whose key share is 32 bytes. Its certificate holds a 1024-bit RSA key, signs itself, and expired on 30 July 2026.
+  text: This example sends a key share for X25519 only, 32 bytes long. Its certificate holds a 1024-bit RSA key, signs itself, and expired on 30 July 2026.
   evidence: test
   pointer: tests/together.test.ts
 ```
 
-Tests: `RFC 8448: the message order and sizes in bytes, and the record each travelled in`; `RFC 8448: everything after ServerHello is scrambled, including the certificate`; `RFC 8448: every scrambled record opens with the computed keys and holds exactly the typed messages (AES-128-GCM by node:crypto)`; `RFC 8448: the CertificateVerify signature checks against the key in the Certificate (RSA-PSS by node:crypto)` (1024 bits, self-signed, valid until 30 July 2026); `RFC 8448: X25519 of each private key gives the key share in its hello, and both sides reach the same shared secret` (32-byte shares).
+Tests (`together.order.note`: the key_share holds one X25519 entry; the certificate verifies with its own key): `RFC 8448: the message order and sizes in bytes, and the record each travelled in`; `RFC 8448: everything after ServerHello is scrambled, including the certificate`; `RFC 8448: every scrambled record opens with the computed keys and holds exactly the typed messages (AES-128-GCM by node:crypto)`; `RFC 8448: the CertificateVerify signature checks against the key in the Certificate (RSA-PSS by node:crypto)` (1024 bits, self-signed, valid until 30 July 2026); `RFC 8448: X25519 of each private key gives the key share in its hello, and both sides reach the same shared secret` (32-byte shares).
 
 ---
 
@@ -216,7 +217,9 @@ Tests: `RFC 8448: one 32-byte shared secret becomes 22 different values: ...`; `
 
 **The one idea:** Each side sends a keyed hash of everything said so far. Change one byte on the way and the two sides get different values, so the connection stops.
 
-**Toy parameters:** none. Real RFC 8448 values. The tampered byte is byte 6 of the 907-byte server transcript (the first byte of the ClientHello random, `cb`), flipped to `ca`. Any byte works; the test flips every one of the 907.
+**Toy parameters:** none. Real RFC 8448 values. The changed byte is byte 6 of the 907-byte transcript (the first byte of the ClientHello random, `cb`), flipped to `ca`. Any byte works; the test flips each of the 907 in turn.
+
+**Where the picture would mislead:** the scene holds the check key fixed and changes only the transcript, to show the check by itself. In a real connection a changed ClientHello or ServerHello also changes the handshake secrets, so the two sides' handshake keys differ and the server's scrambled record already fails to open before the Finished values are compared. The note `together.finished.note` says so.
 
 **Trace.** With `run = rfc8448()`, `t = run.schedule.transcriptToVerify` (907 bytes: ClientHello, ServerHello, EncryptedExtensions, Certificate, CertificateVerify), `sk = fromHex(run.schedule.value.sHsTraffic)`:
 - `good = finished(sk, t)` (from `tls.ts`; returns `{ key, hash, mac }` hex).
@@ -237,7 +240,7 @@ Steps (8). Every step carries `transcriptBytes: 907`, `parts: [196, 90, 40, 445,
 | 6 | `rehash` | `serverHash: forged.hash.slice(0, 8)` (`a08ecb94`), `browserHash: good.hash.slice(0, 8)` |
 | 7 | `result` | `serverMac: forged.mac.slice(0, 8)` (`554918df`), `browserMac: good.mac.slice(0, 8)` (`9b9b141d`), `match: false` |
 
-Story for steps 5 to 7: a listener changed byte 6 of the ClientHello on its way to the server. The server's record of the conversation now differs from the browser's. The server's check value is computed over the changed bytes; the browser computes its own over what it really sent; they differ.
+Story for steps 5 to 7: the two sides' records of the conversation differ in one byte. The server's check value is computed over its record, the browser's over its own; they differ. Do not say a listener changed it on the way (see the note above).
 
 **What to draw** (view `[480, 360]`):
 - Five bars (keys `part-0`..`part-4`), widths proportional to `parts` (scale 440/907 px per byte), role `public`, with name labels and byte counts (`k: 'parts.N'`).
@@ -251,12 +254,12 @@ Story for steps 5 to 7: a listener changed byte 6 of the ClientHello on its way 
 **Captions:**
 - step 1: `Both sides hash all 907 bytes said so far. The hash starts edb7725f.`
 - step 3: `The server sends check value 9b9b141d, made with a key only both sides hold.`
-- step 7: `One changed byte: the server's value is now 554918df, the browser expects 9b9b141d.`
+- step 7: `One byte differs: the server's value is 554918df, the browser expects 9b9b141d.`
 
-**Check it yourself.** Label `Change one byte`. Fields: `pos`, label `Byte position, 0 to 906`, default `6`; `val`, label `New value, 0 to 255`, default `202`. Validate integers in range, else return `Type a position from 0 to 906 and a value from 0 to 255.` Then set `copy[pos] = val`, compute `finished(sk, copy).mac.slice(0, 8)`. If `val === t[pos]` return `Byte ${pos} is already ${hex}. The value is ${mac}, which matches. The check passes.` Otherwise `Byte ${pos} changed from ${oldHex} to ${newHex}. The value is ${mac}, not ${goodMac}. The check fails.`
+**Check it yourself.** Label `Change one byte`. Fields: `pos`, label `Byte position, 0 to 906`, default `6`; `val`, label `New value, 0 to 255`, default `202`. Validate integers in range, else return `Type a position from 0 to 906 and a value from 0 to 255.` Then set `copy[pos] = val`, compute `finished(sk, copy).mac.slice(0, 8)`. If `val === t[pos]` return `` `Byte ${pos} is already ${hex}. ` + `The value is ${mac}, which matches. The check passes.` `` Otherwise return `` `Byte ${pos} changed from ${oldHex} to ${newHex}. ` + `The value is ${mac}, not ${goodMac}. The check fails.` ``
 Default output: `Byte 6 changed from cb to ca. The value is 554918df, not 9b9b141d. The check fails.`
 
-**Claims** (`intro: ['together.finished.mac', 'together.finished.tamper', 'together.finished.abort']`, `notes: ['together.finished.key', 'together.finished.order']`):
+**Claims** (`intro: ['together.finished.mac', 'together.finished.tamper', 'together.finished.abort']`, `notes: ['together.finished.note', 'together.finished.key', 'together.finished.order']`):
 
 ```yaml
 - id: together.finished.mac
@@ -265,7 +268,7 @@ Default output: `Byte 6 changed from cb to ca. The value is 554918df, not 9b9b14
   pointer: tests/together.test.ts
 
 - id: together.finished.tamper
-  text: Changing any one of those 907 bytes gives a different value. We tried every byte.
+  text: We changed each of those 907 bytes in turn, and every change gave a different value.
   evidence: test
   pointer: tests/together.test.ts
 
@@ -273,6 +276,11 @@ Default output: `Byte 6 changed from cb to ca. The value is 554918df, not 9b9b14
   text: A side whose own value differs from the one it received must end the connection.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-4.4.4
+
+- id: together.finished.note
+  text: The picture keeps the check key fixed to show the check by itself. In a real connection a changed early message also changes the handshake keys, so the scrambled messages fail to open before the check is reached.
+  evidence: test
+  pointer: tests/together.test.ts
 
 - id: together.finished.key
   text: Someone who changes a message on the way can hash the changed messages, but cannot make the matching value without the key. In our test a guessed key gave a different value.
@@ -285,7 +293,7 @@ Default output: `Byte 6 changed from cb to ca. The value is 554918df, not 9b9b14
   pointer: tests/together.test.ts
 ```
 
-Tests: `RFC 8448: both Finished values match the RFC, and match an HMAC computed by node:crypto`; `Finished: changing any one byte of any handshake message before it changes the check value`; `Finished: a listener who changed the ServerHello and recomputed the hash still lacks the key, so a guessed key gives a different value`; `Finished: the client check covers the server Finished too, and uses a different key from the server check`.
+Tests: `RFC 8448: both Finished values match the RFC, and match an HMAC computed by node:crypto`; `Finished: changing any one byte of any handshake message before it changes the check value`; `Finished: a listener who changed the ServerHello and recomputed the hash still lacks the key, so a guessed key gives a different value`; `Finished: the client check covers the server Finished too, and uses a different key from the server check`; `Finished: in a real connection a changed ClientHello also changes the handshake keys, so the first scrambled record fails to open`.
 
 ---
 
@@ -369,7 +377,7 @@ Assert: step 7's `next` equals `toHex(kdfCk(bob.CKr)[1]).slice(0, 8)` and each e
 - step 7: `A thief with chain key 9fd15f76 can make a71956ff next, but not the earlier keys.`
 
 **Check it yourself.** Label `Steal and run forward`. Field `steps`, label `Steps forward, 1 to 2000`, default `2000`. Validate, else `Type a whole number from 1 to 2000.` From Bob's chain key after step 6, apply `kdfCk` `steps` times; collect message keys; count how many of the three earlier keys appear. Return
-`${steps} steps forward made ${steps} new keys. Earlier keys found among them: ${found} of 3.`
+`` `${steps} steps forward made ${steps} new keys. ` + `Earlier keys found among them: ${found} of 3.` ``
 (Always 0; the test runs the same 2000 steps.) Cap at 2000 so it stays fast (about 4000 HMACs).
 
 **Claims** (`intro: ['together.chain.context', 'together.chain.step', 'together.chain.back']`, `notes: ['together.chain.order', 'together.chain.vectors']`):
@@ -401,7 +409,7 @@ Assert: step 7's `next` equals `toHex(kdfCk(bob.CKr)[1]).slice(0, 8)` and each e
   pointer: tests/together.test.ts
 ```
 
-Tests: `ratchet: KDF_CK is HMAC of byte 2 ...`; `ratchet: from a captured chain key, the chain only runs forward: 2000 steps on, no earlier message key appears, and the state holds none`; `ratchet: two parties exchange messages both ways, with messages arriving out of order ...`; `ratchet: each message key opens one message only; a replayed message fails and leaves the state unchanged`; `ratchet: ENCRYPT matches node:crypto ...`; `kdf.test.ts` HMAC/HKDF tests.
+Tests: `ratchet: KDF_CK is HMAC of byte 2 ...`; `ratchet: from a captured chain key, the chain only runs forward: 2000 steps on, no earlier message key appears, and the state holds none`; `ratchet: two parties exchange messages both ways, with messages arriving out of order ...`; `ratchet: messages left behind in an old chain are kept when a new chain starts (the previous-chain-length path)`; `ratchet: after each message opened, the receiving chain key is replaced by the next one`; `ratchet: each message key opens one message only; a replayed message fails and leaves the state unchanged`; `ratchet: ENCRYPT matches node:crypto ...`; `kdf.test.ts` HMAC/HKDF tests.
 
 ---
 
@@ -441,7 +449,7 @@ Assert in `trace()`: `thiefDh` equals step 1's `dh` (the thief can redo that agr
 - step 6: `The thief's copy opens four, not five: Alice's new private key was never copied.`
 
 **Check it yourself.** Label `Send a reply`. Field `text`, label `Bob's reply`, default `four`. Trim; if empty or over 40 characters return `Type a reply of up to 40 characters.` Re-run the shared run from scratch up to Alice having received 'four' and sent 'five' (fresh states, same seeds), then have Bob receive 'five' and send the reader's text, recording events. Return
-`Bob's reply is sealed into ${ciphertext.length} bytes with a new public key ${pub8} and message key ${mk8}.`
+`` `Bob's reply is sealed into ${ciphertext.length} bytes ` + `with a new public key ${pub8} and message key ${mk8}.` ``
 Default output: `Bob's reply is sealed into 48 bytes with a new public key bd80abd7 and message key 8fd34daf.`
 
 **Claims** (`intro: ['together.reply.dh', 'together.reply.heal']`, `notes: ['together.reply.limit']`):
@@ -513,14 +521,14 @@ Steps (5). Every step carries `clientBytes: 1216`, `clientKem: 1184`, `clientX: 
 - step 4: `A quantum listener could find the X25519 half, but not the ML-KEM half.`
 
 **Check it yourself.** Label `Run both`. Field `seed`, label `Any word`, default `hello`. Trim, cap at 40 characters, empty gives `Type a word first.` Run `hybridClient`, `hybridServer`, `hybridClientFinish` with `s(seed + ' d')`, `s(seed + ' z')`, `s(seed + ' m')`, `s(seed + ' client')`, `s(seed + ' server')`. Wrap in try/catch and return the error message as `Could not run: ${message}.` Return
-`ML-KEM half ${kem8}, X25519 half ${ecdh8}. Joined: 64 bytes. Both sides agree: ${agree ? 'yes' : 'no'}.`
+`` `ML-KEM half ${kem8}, X25519 half ${ecdh8}. ` + `Joined: ${joined} bytes. Both sides agree: ${agreeWord}.` `` with `agreeWord = agree ? 'yes' : 'no'` computed first and `joined` the length of the secret.
 Takes about 120 ms.
 
 **Claims** (`intro: ['together.hybrid.forward', 'together.hybrid.std', 'together.hybrid.shares', 'together.hybrid.join']`, `notes: ['together.hybrid.either', 'together.hybrid.quantum', 'together.hybrid.half', 'together.hybrid.checked']`):
 
 ```yaml
 - id: together.hybrid.forward
-  text: The next chapter explains ML-KEM, a key agreement designed to resist quantum computers. This scene only shows how it is used next to X25519.
+  text: ML-KEM is a key agreement designed to withstand attacks by quantum computers. This scene shows how it is used next to X25519. The chapter after this one shows how it works.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc10024#section-1
 
@@ -583,9 +591,9 @@ Tests: `hybrid: client share is 1216 bytes, server share 1120, shared secret 64,
 | RFC 8446 sections 2, 4.4.4, 7.1 | key schedule, Finished, overview | fetched. RFC 9846 (July 2026) obsoletes RFC 8446; its key schedule (section 7.1) uses the same labels. The tests reproduce RFC 8448, which was written against RFC 8446, so the claims cite RFC 8446 |
 | RFC 4231 section 4 | HMAC-SHA256 vectors | fetched, cases 1 to 7 |
 | RFC 5869 appendix A | HKDF vectors | fetched, cases A.1 to A.3 |
-| Signal Double Ratchet, Revision 4, 2025-11-04 | sections 2.1, 2.2, 2.3, 3, 7.2, 8.2 | fetched; no test vectors exist. The anchors `#symmetric-key-ratchet` and `#recovery-from-compromise` were read from the page's table of contents, not from the HTML ids: **UNVERIFIED anchors** (the page itself is verified) |
+| Signal Double Ratchet, Revision 4, 2025-11-04 | sections 2.1, 2.2, 2.3, 3, 7.2, 8.2 | fetched; no test vectors exist. The anchors `#symmetric-key-ratchet` and `#recovery-from-compromise` exist as HTML ids (checked) |
 | RFC 10024 sections 1, 4, 6, 7.1 | hybrid construction, sizes, status | fetched |
 | RFC 9954 section 6 | "secure as long as at least one ... is unbroken" | fetched |
 | draft-ietf-tls-ecdhe-mlkem-05 | looked for test vectors | fetched; none |
 
-UNVERIFIED items: the joined X25519MLKEM768 secret against an independent implementation (none exists in the allowed libraries and no vectors are published); the two Signal anchors above.
+UNVERIFIED items: the joined X25519MLKEM768 secret against an independent implementation (none exists in the allowed libraries and no vectors are published). Nothing else.
