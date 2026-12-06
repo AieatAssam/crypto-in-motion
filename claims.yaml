@@ -166,7 +166,7 @@
   pointer: tests/mlkem.test.ts
 
 - id: mlkem.send.half
-  text: To send one on-off choice, the sender builds two things from the public key and small errors of their own. To the second they add nothing for off, or half a turn of the clock for on.
+  text: To send one on-off choice, the sender builds two things from the public key, small secret numbers of their own and small errors. To the second they add nothing for off, or half a turn of the clock for on.
   evidence: test
   pointer: tests/mlkem.test.ts
 
@@ -181,12 +181,12 @@
   pointer: tests/mlkem.test.ts
 
 - id: mlkem.open.rate
-  text: For the real sizes the standard states the chance of a wrong answer as below one in a number 49 digits long.
+  text: For the size browsers use, ML-KEM-768, the standard states the chance of a wrong answer as below one in a number 49 digits long.
   evidence: citation
   pointer: https://doi.org/10.6028/NIST.FIPS.203
 
 - id: mlkem.open.key
-  text: The on-off choices sent this way are not the page itself. The sender picks 256 of them at random, and both sides turn them into the same key.
+  text: The on-off choices sent this way are not the web page. The sender picks 256 of them at random, and both sides turn them into the same key.
   evidence: test
   pointer: tests/mlkem.test.ts
 - id: agree.moment
