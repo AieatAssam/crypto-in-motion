@@ -421,7 +421,7 @@ Values from this run: `r = 0x0455e9a4057ab6080f47b42c052bac7b`, `s = 0xff53d53e7
   pointer: tests/modes.test.ts
 
 - id: modes.tag.tls
-  text: TLS 1.3 requires every implementation to support AES-GCM and recommends ChaCha20-Poly1305.
+  text: TLS 1.3 requires every implementation to support AES-128-GCM, and says they should also support ChaCha20-Poly1305.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-9.1
 
@@ -431,12 +431,12 @@ Values from this run: `r = 0x0455e9a4057ab6080f47b42c052bac7b`, `s = 0xff53d53e7
   pointer: tests/modes.test.ts
 
 - id: modes.tag.poly
-  text: This scene shows Poly1305, the tag of ChaCha20-Poly1305. It reads 16 bytes at a time. For each block it adds the block to a running total, multiplies by a secret number r, and wraps round a clock of 2 to the power 130 minus 5 positions. A second secret number is added at the end, and 16 bytes of the result are the tag.
+  text: This scene shows Poly1305, the tag of ChaCha20-Poly1305. It reads 16 bytes at a time. For each block it adds the block, with one extra switch turned on after its last byte, to a running total, multiplies by a secret number r, and wraps round a clock of 2 to the power 130 minus 5 positions. A second secret number is added at the end, and 16 bytes of the result are the tag.
   evidence: test
   pointer: tests/modes.test.ts
 
 - id: modes.tag.key
-  text: The two secret numbers are new for every message. They are the first 32 bytes of ChaCha20 keystream with the counter at 0, and the message is scrambled from counter 1.
+  text: The two secret numbers are new for every message, as long as the nonce is never reused. They are the first 32 bytes of ChaCha20 keystream with the counter at 0, and the message is scrambled from counter 1.
   evidence: test
   pointer: tests/modes.test.ts
 

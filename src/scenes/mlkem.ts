@@ -428,7 +428,7 @@ export const mlkemOpen: Scene<OpenStep> = {
   id: 'mlkem-open',
   title: "Taking away the secret's share",
   intro: ['mlkem.open.half'],
-  notes: ['mlkem.open.fail', 'mlkem.open.rate', 'mlkem.open.key'],
+  notes: ['mlkem.open.fail', 'mlkem.open.rate', 'mlkem.open.compress', 'mlkem.open.key'],
   view: [W, 650],
   trace() {
     const fixed = { q: R.q, top: 0, first0: C.u[0][0], first1: C.u[1][0], second: C.v[0], s0: small(D.s[0]), s1: small(D.s[1]), quarter: Q4 };
