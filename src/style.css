@@ -111,7 +111,8 @@ body.lessons .stops {
 }
 .stops a {
   counter-increment: stop;
-  flex: 1 0 7.5rem;
+  flex: 1 0 auto;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: var(--s2);
@@ -309,10 +310,13 @@ main > section > .back {
 .text {
   display: contents;
 }
-.text > h4,
-.text > form,
-.text > .note {
+/* Stacked, the picture comes straight after the heading, ahead of the words about it. */
+.text > * {
   order: 2;
+}
+.text > h3,
+.text > .links {
+  order: 0;
 }
 .stage {
   order: 1;
@@ -588,7 +592,7 @@ text.fail {
 .pager.top {
   display: none;
 }
-.pager span {
+.pager > span {
   color: var(--muted);
   flex: none;
   font-variant-numeric: tabular-nums;
@@ -602,6 +606,11 @@ text.fail {
   font-weight: 700;
   transition: background-color calc(var(--step) / 3) var(--ease-out), color calc(var(--step) / 3) var(--ease-out), translate calc(var(--step) / 2) var(--ease-out);
 }
+.pager a {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .pager .next {
   margin-left: auto;
   text-align: right;
@@ -614,8 +623,8 @@ text.fail {
 .pager .next:hover {
   translate: var(--s1) 0;
 }
-.pager span:first-child,
-.pager [hidden] + span {
+.pager > span:first-child,
+.pager > [hidden] + span {
   margin-left: auto;
 }
 
@@ -659,6 +668,16 @@ body.lessons .links:not(.index) a {
     grid-column: 1;
     grid-row: 4;
     justify-self: start;
+  }
+  .pager a {
+    flex: none;
+  }
+  .pager a span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
   }
   .shelf a,
   .stops a.aside {
