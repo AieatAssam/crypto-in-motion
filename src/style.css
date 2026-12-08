@@ -3,32 +3,49 @@
 * {
   box-sizing: border-box;
 }
+html {
+  scroll-padding-top: var(--bar, 0px);
+}
 body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
   font: var(--t1) / 1.55 var(--font);
+  transition: background-color var(--step) var(--ease-out);
+}
+/* The lessons tab is off the route, so the whole page changes paper. */
+body.lessons {
+  background: var(--tint);
 }
 main {
-  max-width: var(--measure);
+  max-width: var(--wide);
   margin: 0 auto;
-  padding: var(--s4) var(--s3) var(--s6);
+  padding: 0 var(--s4) var(--s5);
 }
 h1 {
   font-size: var(--t4);
-  line-height: 1.1;
-  margin: var(--s5) 0 var(--s3);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin: 0;
 }
 h2 {
   font-size: var(--t3);
-  margin: var(--s3) 0 var(--s2);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  margin: 0;
 }
 h3 {
   font-size: var(--t2);
-  margin: var(--s5) 0 var(--s2);
+  line-height: 1.25;
+  margin: 0 0 var(--s2);
+}
+h4 {
+  font-size: var(--t1);
+  margin: var(--s4) 0 var(--s2);
 }
 p {
   margin: 0 0 var(--s3);
+  max-width: var(--measure);
 }
 a {
   color: inherit;
@@ -38,33 +55,283 @@ a {
   color: var(--muted);
   margin-left: var(--s1);
 }
-.moment {
-  font-family: var(--mono);
-  font-size: var(--t0);
-  color: var(--muted);
-}
 .note {
   border-left: var(--stroke) solid var(--ink);
   padding-left: var(--s3);
+  color: var(--muted);
+}
+[hidden] {
+  display: none !important;
+}
+:focus-visible {
+  outline: var(--stroke) solid var(--c-public);
+  outline-offset: var(--s1);
+}
+body:not(.real) .real {
+  display: none;
 }
 
-/* Scene */
+/* Opening: the name on one side, what the page is on the other. */
+.hero {
+  display: grid;
+  gap: var(--s3) var(--s5);
+  padding: var(--s5) 0 var(--s4);
+}
+.hero p {
+  color: var(--muted);
+}
+.hero p:last-child {
+  margin: 0;
+}
+
+/* The route: the stops of one page load, in order, numbered along a line. It stays at the top of the window. */
+.stops {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+  counter-reset: stop;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  margin: 0 calc(-1 * var(--s4));
+  padding: 0 var(--s4);
+  transition: background-color var(--step) var(--ease-out);
+}
+body.lessons .stops {
+  background: var(--tint);
+}
+.stops a {
+  counter-increment: stop;
+  flex: 1 0 7.5rem;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3) var(--s2) 0;
+  min-height: 3.5rem;
+  font-size: var(--t0);
+  line-height: 1.25;
+  text-decoration: none;
+  color: var(--muted);
+  transition: color calc(var(--step) / 2) var(--ease-out);
+}
+.stops a::before {
+  content: counter(stop);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: background-color calc(var(--step) / 2) var(--ease-out), color calc(var(--step) / 2) var(--ease-out), scale var(--step) var(--ease-pop);
+}
+.stops a:hover {
+  color: var(--ink);
+}
+.stops a[aria-current] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.stops a[aria-current]::before {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+  scale: 1.12;
+}
+/* The mark that rides the line to the current stop. */
+.marker {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: calc(2 * var(--stroke));
+  background: var(--ink);
+  border-radius: var(--stroke);
+  transition: transform var(--step) var(--ease-pop), width var(--step) var(--ease-out), opacity calc(var(--step) / 2) var(--ease-out);
+}
+/* The maths tab is not a stop: no number, a different shape, set apart at the far end and always in sight. */
+.stops a.aside {
+  counter-increment: none;
+  flex: none;
+  position: sticky;
+  right: calc(-1 * var(--s4));
+  margin-left: var(--s3);
+  padding: var(--s2) var(--s4);
+  color: var(--ink);
+  background: var(--tint);
+  border-left: 1px solid var(--line);
+  font-weight: 700;
+  transition: background-color calc(var(--step) / 2) var(--ease-out), color calc(var(--step) / 2) var(--ease-out);
+}
+.stops a.aside::before {
+  content: none;
+}
+.stops a.aside[aria-current] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+/* A stop: its name, what the browser is doing, and its scenes. */
+main > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s2) var(--s4);
+  padding-top: var(--s4);
+}
+main > section > * {
+  grid-column: 1 / -1;
+}
+main > section > h2 {
+  grid-column: 1;
+  grid-row: 1;
+}
+main > section > .moment {
+  grid-row: 2;
+}
+main > section > .index {
+  grid-row: 3;
+}
+main > section > .index:not(.shelf) {
+  grid-row: 1;
+  grid-column: 2;
+  margin: 0;
+  justify-content: end;
+}
+main > section > .back {
+  grid-column: 2;
+  grid-row: 1;
+}
+.moment {
+  color: var(--muted);
+  margin: 0;
+  max-width: 60rem;
+}
+
+/* The scenes of a stop, numbered because they run in order. Only the current one spells out its name. */
+.index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: var(--s2) 0 0;
+  font-size: var(--t0);
+}
+.index a {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 2rem;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--muted);
+  text-decoration: none;
+  transition: background-color calc(var(--step) / 2) var(--ease-out), color calc(var(--step) / 2) var(--ease-out), border-color calc(var(--step) / 2) var(--ease-out);
+}
+.index a:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.index b {
+  min-width: 1ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.index:not(.shelf) a:not([aria-current]) span {
+  display: none;
+}
+.index a[aria-current] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+  font-weight: 700;
+}
+/* Lessons are a shelf to pick from, not a walk: every name shows, and none has a number. */
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 45%), 1fr));
+}
+.shelf a {
+  min-height: 2.75rem;
+  padding: var(--s1) var(--s3);
+  color: var(--ink);
+}
+.shelf b {
+  display: none;
+}
+/* The way back from a lesson to the scene the reader left. */
+.back {
+  justify-self: end;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: var(--t0);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* A scene: the words, then the picture with its controls and the key to its colours. */
+.scene {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--s3);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--line);
+  transition: opacity var(--step) var(--ease-out);
+}
+/* A scene fades in, and its heading and picture slide in from the side it lies on. Buttons and fields stay put, so they can be used at once. */
+.scene h3,
+.stage > svg {
+  transition: translate var(--step) var(--ease-pop);
+}
+@starting-style {
+  .scene {
+    opacity: 0;
+  }
+  .scene h3,
+  .stage > svg {
+    translate: calc(var(--dir, 1) * var(--s5)) 0;
+  }
+}
+.text {
+  display: contents;
+}
+.text > h4,
+.text > form,
+.text > .note {
+  order: 2;
+}
+.stage {
+  order: 1;
+  margin: var(--s2) 0 var(--s3);
+  padding: var(--s3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
 .scene svg {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid var(--line);
-  margin: var(--s3) 0 var(--s2);
+  overflow: visible;
 }
-.scene svg * {
-  transition-property: transform, opacity, width, height, r;
-  transition-duration: var(--step);
-  transition-timing-function: ease-in-out;
+.stage > svg {
+  max-height: calc(100dvh - var(--bar, 0px) - 17rem);
+  min-height: 12rem;
 }
 .caption {
-  min-height: 3.2em;
-  font-family: var(--mono);
-  font-size: var(--t0);
+  min-height: 3.4em;
+  margin: var(--s3) 0 var(--s2);
+  max-width: none;
+  font-size: var(--t1);
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
 }
 .controls,
 .check,
@@ -74,8 +341,12 @@ a {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s2);
-  margin: 0 0 var(--s3);
   font-size: var(--t0);
+}
+.controls {
+  gap: var(--s3);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .controls input[type='range'] {
   flex: 1;
@@ -88,26 +359,91 @@ button,
   color: inherit;
   background: none;
   border: 1px solid var(--ink);
-  padding: var(--s1) var(--s2);
+  border-radius: var(--radius);
+  padding: var(--s1) var(--s3);
   min-height: 2.2rem;
+}
+button {
+  cursor: pointer;
+  font-weight: 700;
+  transition: background-color calc(var(--step) / 3) var(--ease-out), color calc(var(--step) / 3) var(--ease-out), scale calc(var(--step) / 2) var(--ease-pop);
+}
+button:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+button:active {
+  scale: 0.94;
+}
+.controls button {
+  min-width: 4.5rem;
+  background: var(--ink);
+  color: var(--bg);
+}
+.controls button[aria-pressed] {
+  background: none;
+  color: var(--ink);
+}
+.check {
+  align-items: end;
+  margin: 0 0 var(--s3);
+}
+.check label {
+  display: grid;
+  gap: var(--s1);
+  color: var(--muted);
 }
 .check input {
   width: 7rem;
   field-sizing: content;
   min-width: 4rem;
   max-width: 100%;
+  padding: var(--s1) var(--s2);
   font-family: var(--mono);
+  color: var(--ink);
+  background: var(--surface);
 }
 .check output {
   flex-basis: 100%;
   font-family: var(--mono);
 }
-:focus-visible {
-  outline: var(--stroke) solid var(--c-public);
-  outline-offset: var(--s1);
+/* The key to the colours sits under the picture it explains. */
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+  margin-top: var(--s3);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
 }
-body:not(.real) .real {
-  display: none;
+.toggles {
+  color: var(--ink);
+  cursor: pointer;
+}
+.toggles input {
+  accent-color: var(--ink);
+}
+
+/* Motion. Everything drawn moves, grows and changes colour from one trace step to the next; nothing moves on its own. */
+.scene svg * {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition-property: transform, scale, opacity, width, height, r, fill, stroke;
+  transition-duration: var(--step);
+  transition-timing-function: var(--ease-pop), var(--ease-pop), var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out);
+}
+/* What a step adds grows into place, and what it drops shrinks away. */
+@starting-style {
+  .scene svg * {
+    opacity: 0;
+    scale: 0.35;
+  }
+}
+.scene svg [data-gone] {
+  opacity: 0;
+  scale: 0.35;
 }
 
 /* Roles. Colour plus a second carrier: fill style or stroke pattern. */
@@ -196,57 +532,6 @@ text.fail {
   margin-right: var(--s2);
 }
 
-/* Stops: one row that scrolls sideways on a narrow screen. */
-.stops {
-  display: flex;
-  gap: var(--s3);
-  overflow-x: auto;
-  margin: var(--s4) 0 0;
-  border-bottom: var(--stroke) solid var(--ink);
-}
-.stops a {
-  flex: none;
-  padding: var(--s2) 0;
-  text-decoration: none;
-  color: var(--muted);
-  border-bottom: calc(2 * var(--stroke)) solid transparent;
-}
-/* The maths tab is not a stop: it sits apart, at the far end. */
-.stops a.aside {
-  position: sticky;
-  right: 0;
-  background: var(--bg);
-  margin-left: auto;
-  padding-left: var(--s3);
-  border-left: var(--stroke) solid var(--line);
-}
-.stops a[aria-current] {
-  color: var(--ink);
-  font-weight: 700;
-  border-bottom-color: var(--ink);
-}
-.pager {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--s3);
-  margin: var(--s3) 0;
-  font-size: var(--t0);
-}
-.pager span {
-  color: var(--muted);
-  flex: none;
-}
-.pager a {
-  flex: 1 1 0;
-}
-.pager .next {
-  text-align: right;
-}
-[hidden] {
-  display: none !important;
-}
-
 /* Lines have no inside to fill, so they take their role colour as stroke. */
 .scene svg line.public,
 .scene svg path.public {
@@ -281,17 +566,116 @@ text.fail {
   stroke-width: var(--stroke);
 }
 
+/* Moving on: back, where this is, next. */
+.pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s3);
+  margin: var(--s4) 0 0;
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+  font-size: var(--t0);
+}
+.pager.top {
+  display: none;
+}
+.pager span {
+  color: var(--muted);
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.pager a {
+  flex: 0 1 24rem;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  text-decoration: none;
+  font-weight: 700;
+  transition: background-color calc(var(--step) / 3) var(--ease-out), color calc(var(--step) / 3) var(--ease-out), translate calc(var(--step) / 2) var(--ease-pop);
+}
+.pager .next {
+  margin-left: auto;
+  text-align: right;
+  background: var(--ink);
+  color: var(--bg);
+}
+.pager .prev:hover {
+  translate: calc(-1 * var(--s1)) 0;
+}
+.pager .next:hover {
+  translate: var(--s1) 0;
+}
+.pager span:first-child,
+.pager [hidden] + span {
+  margin-left: auto;
+}
+
 /* Links between a scene and its maths lessons. */
-.links {
+.links:not(.index) {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s1) var(--s3);
-  margin: var(--s2) 0;
+  align-items: center;
+  gap: var(--s2);
+  margin: 0 0 var(--s3);
   font-size: var(--t0);
   color: var(--muted);
 }
-.back {
-  display: block;
-  margin: var(--s2) 0;
-  font-weight: 700;
+.links:not(.index) a {
+  padding: var(--s1) var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--tint);
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color calc(var(--step) / 3) var(--ease-out);
+}
+body.lessons .links:not(.index) a {
+  background: var(--surface);
+}
+.links:not(.index) a:hover {
+  border-color: var(--ink);
+}
+
+@media (max-width: 60rem) {
+  main > section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  main > section > .index:not(.shelf) {
+    grid-row: 3;
+    grid-column: 1;
+    justify-content: start;
+    margin-top: var(--s2);
+  }
+  main > section > .back {
+    grid-column: 1;
+    grid-row: 4;
+    justify-self: start;
+  }
+  .shelf a,
+  .stops a.aside {
+    padding: var(--s1) var(--s2);
+  }
+}
+
+/* Wide screens: words on the left, the picture on the right, and the picture stays in sight while the words scroll. */
+@media (min-width: 60rem) {
+  .hero {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: start;
+  }
+  .scene {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: var(--s5);
+    align-items: start;
+  }
+  .text {
+    display: block;
+  }
+  .stage {
+    position: sticky;
+    top: calc(var(--bar, 0px) + var(--s3));
+    margin: 0;
+  }
 }
