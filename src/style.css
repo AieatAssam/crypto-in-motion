@@ -5,9 +5,11 @@
 }
 html {
   scroll-padding-top: var(--bar, 0px);
+  overflow-x: clip;
 }
 body {
   margin: 0;
+  overflow-x: clip;
   background: var(--bg);
   color: var(--ink);
   font: var(--t1) / 1.55 var(--font);
@@ -21,6 +23,11 @@ main {
   max-width: var(--wide);
   margin: 0 auto;
   padding: 0 var(--s4) var(--s5);
+}
+h1,
+h2,
+h3 {
+  text-wrap: balance;
 }
 h1 {
   font-size: var(--t4);
@@ -127,7 +134,7 @@ body.lessons .stops {
   border-radius: 50%;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  transition: background-color calc(var(--step) / 2) var(--ease-out), color calc(var(--step) / 2) var(--ease-out), scale var(--step) var(--ease-pop);
+  transition: background-color calc(var(--step) / 2) var(--ease-out), color calc(var(--step) / 2) var(--ease-out), scale var(--step) var(--ease-out);
 }
 .stops a:hover {
   color: var(--ink);
@@ -147,10 +154,11 @@ body.lessons .stops {
   position: absolute;
   left: 0;
   bottom: 0;
+  width: 100px;
   height: calc(2 * var(--stroke));
   background: var(--ink);
-  border-radius: var(--stroke);
-  transition: transform var(--step) var(--ease-pop), width var(--step) var(--ease-out), opacity calc(var(--step) / 2) var(--ease-out);
+  transform-origin: left;
+  transition: transform var(--step) var(--ease-out), opacity calc(var(--step) / 2) var(--ease-out);
 }
 /* The maths tab is not a stop: no number, a different shape, set apart at the far end and always in sight. */
 .stops a.aside {
@@ -366,7 +374,7 @@ button,
 button {
   cursor: pointer;
   font-weight: 700;
-  transition: background-color calc(var(--step) / 3) var(--ease-out), color calc(var(--step) / 3) var(--ease-out), scale calc(var(--step) / 2) var(--ease-pop);
+  transition: background-color calc(var(--step) / 3) var(--ease-out), color calc(var(--step) / 3) var(--ease-out), scale calc(var(--step) / 2) var(--ease-out);
 }
 button:hover {
   background: var(--ink);
@@ -592,7 +600,7 @@ text.fail {
   border-radius: var(--radius);
   text-decoration: none;
   font-weight: 700;
-  transition: background-color calc(var(--step) / 3) var(--ease-out), color calc(var(--step) / 3) var(--ease-out), translate calc(var(--step) / 2) var(--ease-pop);
+  transition: background-color calc(var(--step) / 3) var(--ease-out), color calc(var(--step) / 3) var(--ease-out), translate calc(var(--step) / 2) var(--ease-out);
 }
 .pager .next {
   margin-left: auto;

@@ -103,7 +103,7 @@ function place() {
   const tab = nav.querySelector<HTMLElement>('[aria-current]');
   if (!tab) return;
   marker.style.opacity = tab.classList.contains('aside') ? '0' : '1';
-  if (!tab.classList.contains('aside')) Object.assign(marker.style, { width: `${tab.offsetWidth}px`, transform: `translateX(${tab.offsetLeft}px)` });
+  if (!tab.classList.contains('aside')) marker.style.transform = `translateX(${tab.offsetLeft}px) scaleX(${tab.offsetWidth / 100})`;
   document.documentElement.style.setProperty('--bar', `${nav.offsetHeight}px`);
 }
 window.addEventListener('resize', place);
