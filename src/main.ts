@@ -56,7 +56,7 @@ app.append(pagers[0]);
 
 const flat = chapters.flatMap((ch) => ch.scenes.map((scene) => ({ ch, scene })));
 for (const ch of chapters) {
-  nav.append(Object.assign(el('a', ch.tab ?? ch.title, ch.aside ? 'aside' : ''), { href: `#${ch.id}` }));
+  nav.append(Object.assign(el('a', ch.tab ?? ch.title, ch.aside ? 'aside' : ''), { href: `#${ch.id}`, title: ch.title }));
   const sec = el('section');
   sec.id = ch.id;
   sec.append(el('h2', ch.title), claimP(ch.moment, 'moment'));
@@ -130,7 +130,10 @@ function show() {
     const [prev, where, next] = p.children as unknown as [HTMLAnchorElement, HTMLElement, HTMLAnchorElement];
     for (const [link, to, text] of [[prev, flat[at - 1], 'Back'], [next, flat[at + 1], 'Next']] as const) {
       link.hidden = !to;
-      if (to) Object.assign(link, { href: `#${to.scene.id}`, textContent: `${text}: ${to.scene.title}` });
+      if (!to) continue;
+      // On a narrow screen only the word shows; the name of the scene is still read out.
+      link.href = `#${to.scene.id}`;
+      link.replaceChildren(text, el('span', `: ${to.scene.title}`));
     }
     where.textContent = `${ch.scenes.indexOf(scene) + 1} of ${ch.scenes.length}`;
   }

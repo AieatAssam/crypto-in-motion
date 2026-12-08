@@ -46,3 +46,11 @@ Still nothing moves unless the trace moved, but a step change now does more than
 - A number whose value changed, and the caption, get a short bump through the Web Animations API, fired only by a step change.
 - Play gives each step 1.25 seconds: the move, then time to read.
 - Hidden scenes and reduced motion skip all of it.
+
+## Hallmark audit, polish pass
+
+An audit with the Hallmark design skill (app scope) found two things worth fixing and two we keep on purpose.
+
+- Fixed: stop names wrapped to several lines in the route, so each stop has a short `tab` name and the full title as its tooltip. Back and Next wrapped on a phone, so a narrow screen shows the word alone. On a narrow screen the picture now comes straight after the heading, ahead of the words about it.
+- Kept: drawn shapes animate their size (decision 2 and "Motion between steps"); the audit's rule against animating width and height is for page layout, and these are marks inside one SVG.
+- Kept: labels inside a picture stay in the monospace face. Scenes place words and numbers side by side by counting character cells, so a proportional face would open uneven gaps.
