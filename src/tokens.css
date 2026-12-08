@@ -4,6 +4,9 @@
   --ink: #1c1b19;
   --muted: #66625b;
   --line: #d6d2c8;
+  --surface: #ffffff;
+  /* The lessons tab is off the route: it sits on its own paper. */
+  --tint: #eef2f6;
 
   /* Semantic roles: one colour each, in every scene. */
   --c-secret: #a3327f;
@@ -28,8 +31,13 @@
   --t4: 2.4rem;
 
   --measure: 42rem;
+  --wide: 84rem;
+  --radius: 10px;
   --stroke: 2px;
-  --step: 450ms;
+  --step: 620ms;
+  /* Places settle with a small overshoot; sizes and fades do not, so nothing shrinks below nothing. */
+  --ease-pop: cubic-bezier(0.3, 1.32, 0.5, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --font: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
@@ -40,6 +48,8 @@
     --ink: #ecebe6;
     --muted: #a09c93;
     --line: #3a3833;
+    --surface: #1f1e1b;
+    --tint: #141a21;
     --c-secret: #e07fc0;
     --c-public: #6db3ea;
     --c-message: #e6a23c;

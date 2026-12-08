@@ -5,7 +5,7 @@ Calls made without asking, newest last.
 1. **No framework.** Vanilla TypeScript and SVG. A scene is a plain object; the engine is one file (`src/engine/scene.ts`).
 2. **Scenes are data, not DOM code.** A scene returns a trace (`trace()`) and a list of drawn objects per step (`draw()`). The engine owns the DOM, the scrubber, playback, the live check and transitions. The gate rejects scenes that touch the DOM, which is how "duplicated scene logic belongs in the engine" is enforced.
 3. **Scrubber drives time, not scroll.** The spec allows either. A native `<input type="range">` is keyboard accessible for free and works in both directions. Scroll-jacking was skipped.
-4. **Motion is only a CSS transition between two trace steps.** The gate bans `@keyframes` and `animation`, so nothing can move unless the trace changed. Reduced motion sets the transition time token to zero.
+4. **Motion only happens between two trace steps.** The gate bans `@keyframes` and `animation`, so nothing can move unless the trace changed. Reduced motion sets the transition time token to zero. (Extended below: "Motion between steps".)
 5. **All prose comes from `claims.yaml`.** The engine can only render a paragraph by claim ID, and the build throws on an unknown ID. That makes "on-page claim without an entry" impossible by construction, and the gate checks it statically as well. Captions under a picture are short templates filled with trace values and are covered by the rendering tests instead.
 6. **Measured numbers are `{bench:key}` placeholders** filled from `src/generated/bench.json`, written by `npm run bench`. The gate rejects digits typed into a measurement claim.
 7. **Rendering proof convention.** Drawn elements carry `data-k` (text equals a trace field) or `data-n` (count of such elements equals a trace field). One generic Playwright test walks every step of every scene.
@@ -27,3 +27,22 @@ Calls made without asking, newest last.
 ## The maths tab is a chapter, not a new kind of page
 
 The school-level lessons use the same scene engine, claims registry and tests as the stops, as one more chapter flagged `aside`. A separate page type would have needed its own rendering and its own checks for no gain. Each lesson reuses the numbers of the scene it supports where it can (7, 11, 60 and 43 from RSA; 3329 from ML-KEM).
+
+## Wide layout: words beside the picture
+
+On a wide screen a scene is two columns, the words on the left and the picture with its controls on the right, and the picture stays in sight while the words scroll. The row of stops is a numbered route that stays at the top of the window. Each stop lists its scenes as numbered steps, because they run in order. The colour key sits under whichever picture is showing instead of at the top of the page. On a narrow screen everything stacks in reading order.
+
+## Lessons look different from stops
+
+The maths tab has no number on the route, a different shape, and its own paper colour. Its lessons are a shelf of named cards with no numbers, since a reader picks one instead of walking them in order. The way back to the scene the reader left is a button beside the heading.
+
+## Motion between steps
+
+Still nothing moves unless the trace moved, but a step change now does more than slide:
+
+- Things a step adds grow in (`@starting-style`), and things it drops shrink away. A dropped element loses its `data-key`, `data-k` and `data-n` at once, so it never counts as drawn.
+- Places settle with a small overshoot; sizes, fades and colour changes ease out without one.
+- Things that move in the same step start one after another, within a fifth of a second.
+- A number whose value changed, and the caption, get a short bump through the Web Animations API, fired only by a step change.
+- Play gives each step 1.25 seconds: the move, then time to read.
+- Hidden scenes and reduced motion skip all of it.

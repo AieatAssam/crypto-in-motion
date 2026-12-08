@@ -14,7 +14,7 @@ for (const id of await page.locator('section[data-scene]').evaluateAll((els) => 
   const max = +(await sec.locator('input[type=range]').getAttribute('max'));
   for (const [name, step] of [['0-start', 0], ['1-quarter', Math.floor(max / 4)], ['2-mid', Math.floor(max / 2)], ['3-late', Math.floor((3 * max) / 4)], ['4-end', max]]) {
     await sec.locator('input[type=range]').fill(String(step));
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(1000);
     await sec.locator('svg').screenshot({ path: `${out}/${id}-${name}.png` });
   }
   await sec.screenshot({ path: `${out}/${id}-whole.png` });
