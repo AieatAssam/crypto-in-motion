@@ -22,7 +22,7 @@ const walk = (g: bigint, times: bigint, p: bigint) => {
 test('maths.moment: the maths tab comes last and holds the eight lessons', () => {
   const last = chapters.at(-1)!;
   expect(last.id).toBe('maths');
-  expect(last.scenes).toEqual([mathsRemainder, mathsPowers, mathsSwap, mathsEuclid, mathsUndo, mathsXor, mathsDoubling, mathsNoise]);
+  expect(last.scenes).toEqual([mathsRemainder, mathsPowers, mathsSwap, mathsEuclid, mathsUndo, mathsXor, mathsDoubling, mathsNoise, mathsCurve, mathsMixing]);
 });
 
 test('maths.remainder: 17 on a clock of 7 is 2 laps and 3 over, and every step adds up', () => {

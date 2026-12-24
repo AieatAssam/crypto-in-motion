@@ -77,30 +77,57 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, 
   return e;
 }
 
+const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: true };
+const live = (n: Element | null): Element | null => (n?.hasAttribute('data-gone') ? live(n.nextElementSibling) : n);
+/** A small bump on something whose value changed with the step. It never runs unless the trace moved. */
+const bump = (n: Element, by = 1.28) => n.animate({ scale: [1, by, 1] }, { duration: 380, easing: 'ease-out' });
+
 function reconcile(svg: SVGSVGElement, els: El[]) {
-  const old = new Map([...svg.children].map((c) => [c.getAttribute('data-key'), c as SVGElement]));
-  els.forEach((e, at) => {
+  // Motion only where someone can see it: hidden scenes, and readers who asked for none, get the end state at once.
+  const moving = !still.matches && svg.getClientRects().length > 0;
+  const old = new Map([...svg.children].filter((c) => !c.hasAttribute('data-gone')).map((c) => [c.getAttribute('data-key'), c as SVGElement]));
+  const changed: SVGElement[] = [];
+  let ref = live(svg.firstElementChild);
+  for (const e of els) {
     let n = old.get(e.key);
-    if (!n || n.tagName !== e.tag) {
+    const fresh = !n || n.tagName !== e.tag;
+    if (fresh) {
       n?.remove();
       n = document.createElementNS(NS, e.tag);
       n.setAttribute('data-key', e.key);
     }
     old.delete(e.key);
-    n.setAttribute('class', (e.role ?? 'plain') + (e.real ? ' real' : ''));
-    n.style.transform = `translate(${e.x ?? 0}px, ${e.y ?? 0}px)`;
+    n!.setAttribute('class', (e.role ?? 'plain') + (e.real ? ' real' : ''));
+    const to = `translate(${e.x ?? 0}px, ${e.y ?? 0}px)`;
+    if (fresh || n!.style.transform !== to) changed.push(n!);
+    n!.style.transform = to;
     // Sizes go through CSS so that a change of size is a transition, like a change of place.
-    for (const [k, v] of Object.entries(e.a ?? {})) SIZED.has(k) ? n.style.setProperty(k, `${v}px`) : n.setAttribute(k, String(v));
-    if (e.text !== undefined) n.textContent = String(e.text);
-    for (const [attr, v] of [['data-k', e.k], ['data-n', e.n]] as const) v ? n.setAttribute(attr, v) : n.removeAttribute(attr);
+    for (const [k, v] of Object.entries(e.a ?? {})) SIZED.has(k) ? n!.style.setProperty(k, `${v}px`) : n!.setAttribute(k, String(v));
+    if (e.text !== undefined && n!.textContent !== String(e.text)) {
+      if (moving && !fresh) bump(n!);
+      n!.textContent = String(e.text);
+    }
+    for (const [attr, v] of [['data-k', e.k], ['data-n', e.n]] as const) v ? n!.setAttribute(attr, v) : n!.removeAttribute(attr);
     // Later in the list means drawn on top. Only move a node when its place changed, so running transitions are kept.
-    if (svg.children[at] !== n) svg.insertBefore(n, svg.children[at] ?? null);
+    if (n === ref) ref = live(n!.nextElementSibling);
+    else svg.insertBefore(n!, ref);
+  }
+  // What the step dropped fades and shrinks away where it stood, and no longer counts as drawn.
+  const wait = moving && old.size ? parseFloat(getComputedStyle(svg).getPropertyValue('--step')) || 0 : 0;
+  old.forEach((n) => {
+    if (!moving || !wait) return n.remove();
+    for (const a of ['data-key', 'data-k', 'data-n']) n.removeAttribute(a);
+    n.setAttribute('data-gone', '');
+    n.style.transitionDelay = '0ms';
+    setTimeout(() => n.remove(), wait);
   });
-  old.forEach((n) => n.remove());
+  // Things that move in the same step set off one after another, a ripple no longer than a fifth of a second.
+  const gap = Math.min(22, 200 / Math.max(1, changed.length));
+  changed.forEach((n, i) => (n.style.transitionDelay = `${moving ? Math.round(i * gap) : 0}ms`));
 }
 
 /** How long Play rests on a step: time to read its caption, but a long run never takes more than about a minute. */
-const dwell = (caption: string, steps: number) => Math.max(900, Math.min(caption.length * 55, 60_000 / steps));
+const dwell = (caption: string, steps: number) => Math.max(1250, Math.min(caption.length * 55, 60_000 / steps));
 
 /** The row of stages above the picture, and the claim that explains the current one. */
 function partsOf(scene: Scene, steps: unknown[], go: (i: number) => void) {
@@ -146,18 +173,24 @@ export function mount(scene: Scene, root: HTMLElement) {
   range.setAttribute('aria-label', `Step through: ${scene.title}`);
   const count = h('span');
   const play = h('button', { type: 'button', textContent: 'Play' });
-  const back = h('button', { type: 'button', textContent: 'Step back' });
-  const on = h('button', { type: 'button', textContent: 'Step on' });
+  const back = h('button', { type: 'button', textContent: 'Step back', className: 'quiet' });
+  const on = h('button', { type: 'button', textContent: 'Step on', className: 'quiet' });
   let timer = 0;
   const stop = () => {
     clearTimeout(timer);
     timer = 0;
     play.textContent = 'Play';
+    play.removeAttribute('aria-pressed');
   };
   const show = (i: number) => {
     range.value = String(i);
     reconcile(svg, scene.draw(steps[i], i, steps));
-    caption.textContent = scene.caption(steps[i], i, steps);
+    const says = scene.caption(steps[i], i, steps);
+    if (says !== caption.textContent) {
+      caption.textContent = says;
+      if (!still.matches && caption.getClientRects().length) caption.animate({ opacity: [0.25, 1], translate: ['0 6px', '0 0'] }, { duration: 320, easing: 'ease-out' });
+    }
+    range.style.setProperty('--at', String(steps.length > 1 ? i / (steps.length - 1) : 1));
     count.textContent = `step ${i + 1} of ${steps.length}`;
     back.disabled = i === 0;
     on.disabled = i === steps.length - 1;
@@ -170,6 +203,7 @@ export function mount(scene: Scene, root: HTMLElement) {
     if (timer) return stop();
     if (+range.value >= steps.length - 1) show(0);
     play.textContent = 'Pause';
+    play.setAttribute('aria-pressed', 'true');
     const next = () => {
       if (+range.value >= steps.length - 1) return stop();
       show(+range.value + 1);
@@ -194,19 +228,18 @@ export function mount(scene: Scene, root: HTMLElement) {
     }
   };
 
-  const section = h(
-    'section',
-    { className: 'scene', id: scene.id },
+  // Words on one side, the picture and its controls on the other. On a narrow screen they stack.
+  const text = h(
+    'div',
+    { className: 'text' },
     h('h3', { textContent: scene.title }),
     ...scene.intro.map((id) => claimP(id)),
-    ...(parts ? [parts.node] : []),
-    svg,
-    caption,
-    h('div', { className: 'controls' }, back, play, on, range, count),
     h('h4', { textContent: 'Check it yourself' }),
     form,
     ...(scene.notes ?? []).map((id) => claimP(id, 'note')),
   );
+  const stage = h('div', { className: 'stage' }, ...(parts ? [parts.node] : []), svg, caption, h('div', { className: 'controls' }, back, play, on, range, count));
+  const section = h('section', { className: 'scene', id: scene.id }, text, stage);
   section.dataset.scene = scene.id;
   root.append(section);
   show(0);
