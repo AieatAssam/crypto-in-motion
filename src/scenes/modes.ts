@@ -116,8 +116,8 @@ export const modesChacha: Scene<ChaStep> = {
     const frames: El[] = WORD_ROW.map((w, j): El => ({ key: `frame-${j}`, tag: 'rect', role: 'plain', x: wordX(w) - 2, y: wordY(w) - 2, a: { width: 104, height: 26 } }));
     const words: El[] = Array.from({ length: 16 }, (_, w): El[] => [
       { key: `word-${w}`, tag: 'rect', role: role(w), x: wordX(w), y: wordY(w), a: { width: 100, height: 22 } },
-      { key: `word-${w}-hex`, tag: 'text', role: 'plain', x: wordX(w) + 8, y: wordY(w) + 16, text: s.state[w].toString(16).padStart(8, '0'), real: true, a: { 'font-size': 12 } },
-      { key: `word-${w}-name`, tag: 'text', role: 'plain', x: wordX(w) + 70, y: wordY(w) + 15, text: WORD_NAME(w), a: { 'font-size': 10 } },
+      { key: `on-fill-${w}-hex`, tag: 'text', role: 'plain', x: wordX(w) + 8, y: wordY(w) + 16, text: s.state[w].toString(16).padStart(8, '0'), real: true, a: { 'font-size': 12 } },
+      { key: `on-fill-${w}-name`, tag: 'text', role: 'plain', x: wordX(w) + 70, y: wordY(w) + 15, text: WORD_NAME(w), a: { 'font-size': 10 } },
     ]).flat();
     const switches: El[] = WORD_ROW.flatMap((w, r): El[] =>
       Array.from({ length: 32 }, (_, p): El => {
@@ -412,8 +412,8 @@ export const modesCounter: Scene<CounterStep> = {
       s.rowA.forEach((b, j) => {
         if (b === 0) els.push({ key: `zero-${j}`, tag: 'rect', role: 'attacker', x: 60 + 11 * j, y: 112, n: 'zeros', a: { width: 8, height: 4 } });
       });
-      els.push({ key: 'zeros', tag: 'text', role: 'plain', x: 300, y: 470, text: s.zeros, k: 'zeros', a: { 'font-size': 12 } });
-      els.push({ key: 'zeros-label', tag: 'text', role: 'plain', x: 330, y: 470, text: 'bytes all off, marked', a: { 'font-size': 12 } });
+      els.push({ key: 'zeros', tag: 'text', role: 'plain', x: 270, y: 470, text: s.zeros, k: 'zeros', a: { 'font-size': 12 } });
+      els.push({ key: 'zeros-label', tag: 'text', role: 'plain', x: 296, y: 470, text: 'bytes all off, marked', a: { 'font-size': 12 } });
     }
     return els;
   },

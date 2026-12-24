@@ -57,9 +57,52 @@ test('a scene leads to its lesson and the lesson leads back', async ({ page }) =
   await page.locator('#rsa-keys .links a', { hasText: 'The largest number' }).click();
   await expect(page.locator('#maths-euclid')).toBeVisible();
   await expect(page.locator('#maths-euclid .links a')).toHaveAttribute('href', '#rsa-keys');
-  await expect(page.locator('#maths > .links a')).toHaveCount(8);
+  await expect(page.locator('#maths > .links a')).toHaveCount(10);
   await page.locator('#maths .back').click();
   await expect(page.locator('#rsa-keys')).toBeVisible();
   // The maths tab stays in sight at the end of the row of tabs.
   await expect(page.locator('nav a.aside')).toBeInViewport();
+});
+
+// Every word of every picture stays inside it, at every step. A label that runs over the edge is cut off.
+test('no label is cut off at any step', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('./');
+  await page.check('#real');
+  const cut = await page.evaluate(() => {
+    const cut = new Set<string>();
+    for (const sec of document.querySelectorAll<HTMLElement>('section[data-scene]')) {
+      // A hidden scene measures zero, so open each one.
+      location.hash = sec.id;
+      window.dispatchEvent(new Event('hashchange'));
+      const range = sec.querySelector<HTMLInputElement>('input[type=range]')!;
+      const svg = sec.querySelector('svg')!;
+      for (let i = 0; i <= Number(range.max); i++) {
+        range.value = String(i);
+        range.dispatchEvent(new Event('input'));
+        const box = svg.getBoundingClientRect();
+        if (!box.width) cut.add(`${sec.id}: not shown`);
+        for (const t of svg.querySelectorAll('text')) {
+          const b = t.getBoundingClientRect();
+          if (b.width && (b.left < box.left - 1 || b.right > box.right + 1 || b.top < box.top - 1 || b.bottom > box.bottom + 1)) cut.add(`${sec.id}: ${t.textContent}`);
+        }
+      }
+    }
+    return [...cut];
+  });
+  expect(cut).toEqual([]);
+});
+
+// The stages of a scene: a press goes to the first step of that stage, and the step buttons move one step.
+test('stages and step buttons move through a scene', async ({ page }) => {
+  await page.goto('./#dh-clock');
+  const sec = page.locator('#dh-clock');
+  const range = sec.locator('input[type=range]');
+  await expect(sec.getByRole('button', { name: 'Step back' })).toBeDisabled();
+  await sec.getByRole('button', { name: 'Step on' }).click();
+  await expect(range).toHaveValue('1');
+  await sec.getByRole('button', { name: '3. Swap' }).click();
+  await expect(sec.locator('[data-claim="dh.clock.swap"]')).toBeVisible();
+  await expect(sec.locator('[data-claim="dh.clock.setup"]')).toBeHidden();
+  await expect(sec.locator('.caption')).toContainText('Browser sends');
 });

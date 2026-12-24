@@ -63,8 +63,38 @@ a {
 }
 .caption {
   min-height: 3.2em;
-  font-family: var(--mono);
+  font-weight: 600;
+}
+
+/* The stages of a scene, above its picture. */
+.part-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: var(--s3) 0 var(--s2);
   font-size: var(--t0);
+}
+.part-row button {
+  border-color: var(--line);
+  color: var(--muted);
+}
+.part-row button[aria-current] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+.part-say {
+  display: grid;
+}
+.part-say p {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.part-say .off {
+  visibility: hidden;
+}
+button:disabled {
+  opacity: 0.4;
 }
 .controls,
 .check,
@@ -142,6 +172,13 @@ body:not(.real) .real {
   stroke: var(--c-attacker);
   stroke-width: 1px;
 }
+.working {
+  fill: var(--ink);
+  stroke: none;
+}
+circle.plain {
+  stroke: var(--mark);
+}
 .ok {
   fill: var(--c-ok);
   stroke: var(--c-ok);
@@ -176,6 +213,9 @@ text.noise {
 }
 text.attacker {
   fill: var(--c-attacker);
+}
+text.working {
+  fill: var(--ink);
 }
 text.ok {
   fill: var(--c-ok);
@@ -279,6 +319,11 @@ text.fail {
   fill: none;
   stroke: var(--ink);
   stroke-width: var(--stroke);
+}
+
+/* Convention: a text whose key starts with "on-fill" sits on a filled shape, so it takes the page colour. */
+.scene svg text[data-key^='on-fill'] {
+  fill: var(--bg);
 }
 
 /* Links between a scene and its maths lessons. */

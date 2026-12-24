@@ -200,13 +200,33 @@
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-2
 
+- id: dh.clock.goal
+  text: A browser and a server that have never met need the same secret number. Everything they send can be read on the way. This scene shows how they get there.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: dh.clock.setup
+  text: Each side has a clock with the same 23 positions, and both know the number 5. All of that is public. Each side also picks a secret count and tells nobody.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
 - id: dh.clock.walk
-  text: Both sides start from the same public number on the same public clock. Each picks a secret count and multiplies by the starting number that many times in a row, wrapping round the clock. Each sends where they landed.
+  text: Each side starts on 1 and multiplies by 5, as many times as its secret count says. When the result goes past 22, take off whole laps of 23. What is left is where the hand lands.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: dh.clock.swap
+  text: Each side sends only the position where its hand stopped. The secret counts stay where they are.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: dh.clock.again
+  text: Each side goes back to 1 and walks again with the same secret count. This time it multiplies by the number it received instead of 5.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
 - id: dh.clock.shared
-  text: Each then multiplies by the other's landing point instead, their own secret count of times. Both land on the same number, and that number was never sent.
+  text: The number the browser received was 3 fives multiplied together, and it used that number 7 times. The server used 7 fives, 3 times. Both have multiplied the same 21 fives, so both hands stop on the same number.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
@@ -393,16 +413,28 @@
   text: The standard calls SHA-256 secure because two jobs are meant to be far too much work. One is finding an input for a given fingerprint. The other is finding two different inputs with the same fingerprint.
   evidence: citation
   pointer: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf
+- id: fp.sha2.goal
+  text: SHA-256 keeps eight words of 32 switches and stirs the message into them, a little at a time. What the eight words hold at the end is the fingerprint.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
 - id: fp.sha2.pad
-  text: SHA-256 first pads the input with one switch on, then zeros, then the input's length, until it fills whole blocks of 64 bytes. The three letters abc fill one block.
+  text: SHA-256 works on blocks of 64 bytes, so it first fills up the last block. It adds one switch that is on, then zeros, then the length of the message.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.sha2.start
+  text: The eight words start from fixed values that are printed in the standard. The message has not touched them yet.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.sha2.rounds
-  text: Each block is stirred into eight words of 32 switches over 64 rounds. Each round mixes in one word made from the block and one fixed constant. Two words are new and the other six move along one place.
+  text: A round takes in one word of the block and makes two mixes. Then every word moves down one place. The last one drops out, the first is made new from both mixes, and mix one is added into the fifth.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+- id: fp.sha2.repeat
+  text: The same round runs 64 times. The first 16 rounds take the words of the block in order. The other 48 take words worked out from those 16.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.sha2.add
-  text: After the last round the eight starting words are added back in. For a one-block input the result is the fingerprint. A longer input carries the result forward as the start of the next block.
+  text: The rounds alone could be run backwards by anyone who knows the block, back to the words they started from. So the starting words are added to the result. To take them off again you would need to know them already. A longer message carries the eight sums into its next block.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.sha2.real
@@ -1320,7 +1352,7 @@
   pointer: tests/maths.test.ts
 
 - id: maths.swap.used
-  text: The key agreement scene does the same on its clock of 23, with fives on the tiles, a row of 15 and a column of 6.
+  text: The key agreement scene does the same on its clock of 23, with fives on the tiles, a row of 3 and a column of 7.
   evidence: test
   pointer: tests/maths.test.ts
 
@@ -1403,3 +1435,68 @@
   text: In ML-KEM the nudge is what is left of several small errors after they are added and multiplied during the exchange. The sizes of those errors are set so that a nudge big enough to flip a switch almost never happens.
   evidence: citation
   pointer: https://doi.org/10.6028/NIST.FIPS.203
+
+- id: maths.curve.goal
+  text: The curve scenes rest on one rule, which takes two points and gives a third. It is called adding, though it is not the adding of ordinary numbers. This lesson works the rule on a grid small enough to follow by eye.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.curve.points
+  text: Every place on this grid has a number across and a number up, each from 0 to 16. A place is on the curve when up times up equals across times across times across, plus 2 times across, plus 2. All of it is worked out on a clock of 17.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.curve.line
+  text: Draw a line through the two points and keep going until it meets the curve once more. Then cross the mirror line to the partner of that third point. The partner is the sum.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.curve.double
+  text: With one point there is no second point to aim at. The rule uses the one line that meets the curve twice at that same point. The rest is as before. A line that leaves at the bottom comes back in at the top, as on a clock.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.curve.empty
+  text: A point and its partner have no third point. To give every sum an answer, the curve has one extra point with no place on the grid. Adding it to any point changes nothing, like adding 0.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.curve.again
+  text: Key agreement on a curve is this walk. The secret is how many times the start point is counted, and what is sent is where the walk lands.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.curve.picture
+  text: With ordinary numbers the curve is smooth and the line is an ordinary straight line. On a clock both break up into separate places, and the rule still works. Here the line is drawn one place across at a time.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.curve.used
+  text: This curve has 19 points, counting the empty one. The curves browsers use have a number of points 76 to 78 digits long. The key agreement scene writes its curve in a different form, and finds the sum by the same line and mirror.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.mixing.goal
+  text: Two inputs that differ in one switch must end with fingerprints that look unrelated. A hash gets there with a few small moves, repeated many times. This lesson follows the one odd switch as it spreads.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.mixing.add
+  text: Adding carries. When a column is full, the carry moves to the next column, and can run on through several. One odd switch can then change a whole run of switches.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.mixing.turn
+  text: Turning slides the row along, and what falls off one end comes back at the other. Flip a row together with two turned copies of itself, and one odd switch lands in three places.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.mixing.repeat
+  text: This is SHA-256 at real size, run on two texts that differ in one switch. A round does both moves on words of 32 switches, plus one more that picks between words. After eight rounds the odd switch has reached all eight words.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.mixing.used
+  text: Mixing alone does not make a hash hard to run backwards. Each round can be undone by anyone who knows the word it took in. The SHA-256 scene shows what is done about that after the last round.
+  evidence: test
+  pointer: tests/maths.test.ts

@@ -1,6 +1,7 @@
 import { createCipheriv, createPublicKey, diffieHellman, generateKeyPairSync, getDiffieHellman, randomBytes, createPrivateKey } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { type AesStep, SBOX, addRoundKey, decryptBlock, encryptBlock, expandKey, mixColumns, shiftRows, subBytes } from '../src/crypto/aes';
+import { dhClock } from '../src/scenes/exchange';
 import { type Curve, type LadderStep, CURVE25519, TOY_BASE, TOY_CURVE, X25519_BASE, dhPublic, dhShared, ladder, listenerTries, points, x25519 } from '../src/crypto/dh';
 
 const hex = (b: ArrayLike<number>) => Buffer.from(Array.from(b)).toString('hex');
@@ -212,4 +213,23 @@ test('measured listener walks grow about tenfold per extra digit of clock size',
     expect(ratio).toBeGreaterThan(8);
     expect(ratio).toBeLessThan(12);
   }
+});
+
+test('dh.clock: each side walks from 1, only the landing points are sent, and both end on 21 fives multiplied together', () => {
+  const steps = dhClock.trace();
+  const walks = steps.filter((s) => s.kind === 'walk');
+  expect(walks.length).toBe(2 * (7 + 3));
+  for (const s of walks) {
+    const me = s[s.who!];
+    expect(me.from! * me.by).toBe(me.product);
+    expect(me.product! - me.laps! * s.p).toBe(me.at);
+    if (me.done === 1) expect(me.from).toBe(1n);
+  }
+  // The second walk multiplies by the number that came from the other side.
+  for (const s of walks.filter((w) => w.part === 3)) expect(s[s.who!].by).toBe(s.who === 'browser' ? s.sentB : s.sentA);
+  const last = steps.at(-1)!;
+  expect([last.sentA, last.sentB]).toEqual([dhPublic(5n, 7n, 23n), dhPublic(5n, 3n, 23n)]);
+  expect(last.shared).toBe(5n ** 21n % 23n);
+  expect([last.browser.at, last.server.at]).toEqual([last.shared, last.shared]);
+  expect([last.sentA, last.sentB]).not.toContain(last.shared);
 });

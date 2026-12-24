@@ -1,12 +1,15 @@
 import { expect, test } from 'vitest';
 import { chacha20 } from '../src/crypto/chacha';
-import { dhPublic } from '../src/crypto/dh';
-import { bitsOf, euclid, nudges, place, read, undoSearch } from '../src/crypto/maths';
+import { dhPublic, ladder, points, TOY_BASE, TOY_CURVE } from '../src/crypto/dh';
+import { P256 } from '../src/crypto/signatures';
+import { addPoints, times } from '../src/crypto/trust';
+import { utf8 } from '../src/crypto/fingerprints';
+import { bitsOf, euclid, nudges, place, read, undoSearch, curvePoints, LESSON_CURVE, LESSON_START, lineAdd } from '../src/crypto/maths';
 import { ctr, xorBytes } from '../src/crypto/modes';
 import { encrypt, gcd, isPrime, keygen, modinv, modpow } from '../src/crypto/rsa';
 import { chapters } from '../src/journey';
 import { dhClock } from '../src/scenes/exchange';
-import { mathsDoubling, mathsEuclid, mathsNoise, mathsPowers, mathsRemainder, mathsSwap, mathsUndo, mathsXor } from '../src/scenes/maths';
+import { mathsDoubling, mathsEuclid, mathsNoise, mathsPowers, mathsRemainder, mathsSwap, mathsUndo, mathsXor, mathsCurve, mathsMixing, mixRun } from '../src/scenes/maths';
 
 const RSA = keygen(7n, 11n, 7n);
 /** Multiply by `g` `times` times from 1, keeping only the remainder each time. */
@@ -64,8 +67,8 @@ test('maths.swap: rows first, columns first and all at once agree', () => {
         }
 });
 
-test('maths.swap.used: the key agreement scene uses a clock of 23, fives, 6 and 15', () => {
-  expect(dhClock.trace()[0]).toMatchObject({ p: 23n, g: 5n, a: 6n, b: 15n });
+test('maths.swap.used: the key agreement scene uses a clock of 23, fives, 7 and 3', () => {
+  expect(dhClock.trace()[0]).toMatchObject({ p: 23n, g: 5n, browser: { secret: 7n }, server: { secret: 3n } });
 });
 
 test('maths.euclid: the method finds the largest common divisor of every pair up to 60', () => {
@@ -154,4 +157,69 @@ test('maths.noise: nudges up to 831 either way are read correctly, 832 is not, a
   expect(steps.map((s) => s.read === s.bit)).toEqual([true, true, true, true, false]);
   expect(steps.slice(0, 4).map((s) => s.nudge)).toEqual(nudges(4, q));
   expect(Math.abs(steps[4].nudge)).toBeGreaterThan(q / 4);
+});
+
+const C = LESSON_CURVE;
+const m17 = (v: bigint) => ((v % C.p) + C.p) % C.p;
+
+test('maths.curve: the line and mirror rule agrees with the formula for every pair, and every place on the line is on it', () => {
+  const all = curvePoints(C);
+  expect(all.length + 1).toBe(Number(C.order));
+  for (const [x, y] of all) expect(m17(y * y)).toBe(m17(x * x * x + 2n * x + 2n));
+  for (const P of all)
+    for (const Q of all) {
+      const r = lineAdd(C, P, Q);
+      if (!r) {
+        expect([Q[0], m17(P[1] + Q[1])]).toEqual([P[0], 0n]);
+        expect(addPoints(C, P, Q)).toBeNull();
+        continue;
+      }
+      expect(r.sum).toEqual(addPoints(C, P, Q));
+      expect(all.map(String)).toContain(String(r.third));
+      for (const [x, y] of r.line) expect(m17(y - P[1])).toBe(m17(r.slope * (x - P[0])));
+      // For a point with itself, the line meets the curve twice there: the three meeting places add up to the slope times itself.
+      expect(m17(P[0] + Q[0] + r.third[0])).toBe(m17(r.slope * r.slope));
+    }
+});
+
+test('maths.curve: partners, the empty point, and no curve point drawn as skipped before the third', () => {
+  const all = curvePoints(C).map(String);
+  for (const s of mathsCurve.trace().filter((t) => t.kind === 'line')) {
+    const at = String(s.line.at(-1));
+    if (at !== String(s.b)) expect(all).not.toContain(at);
+  }
+  for (const P of curvePoints(C)) {
+    expect(all).toContain(String([P[0], C.p - P[1]]));
+    expect(addPoints(C, P, null)).toEqual(P);
+    expect(addPoints(C, P, [P[0], C.p - P[1]])).toBeNull();
+  }
+  const walk = mathsCurve.trace().at(-1)!.walk;
+  walk.forEach((q, i) => expect(q).toEqual(times(C, BigInt(i + 1), LESSON_START)));
+  expect([P256.order, 8n * (2n ** 252n + 27742317777372353535851937790883648493n)].map((n) => n.toString().length)).toEqual([78, 77]);
+});
+
+test('maths.curve.used: on the key agreement curve too, the line through two points meets the third and its mirror is the sum', () => {
+  // 3 times the base, by the line through the base and its double, has the left-right position the ladder gives.
+  const { p, a } = TOY_CURVE;
+  const m = (v: bigint) => ((v % p) + p) % p;
+  const [u, v] = points(TOY_CURVE).find(([x]) => x === TOY_BASE)!;
+  const third = (slope: bigint, x1: bigint, x2: bigint) => m(slope * slope - a - x1 - x2);
+  const s = m((3n * u * u + 2n * a * u + 1n) * modinv(m(2n * v), p));
+  const u2 = third(s, u, u);
+  const v2 = m(-(v + s * (u2 - u)));
+  expect(u2).toBe(ladder(2n, TOY_BASE, TOY_CURVE));
+  const u3 = third(m((v2 - v) * modinv(m(u2 - u), p)), u, u2);
+  expect(u3).toBe(ladder(3n, TOY_BASE, TOY_CURVE));
+});
+
+test('maths.mixing: a carry and three turned copies spread one odd switch, and eight real rounds reach all eight words', () => {
+  const steps = mathsMixing.trace();
+  const rows = (part: number) => steps.filter((s) => s.part === part).at(-1)!.rows;
+  expect(rows(0).map((r) => r.differ)).toEqual([1, 7]);
+  expect(rows(1).map((r) => r.differ)).toEqual([1, 1, 1, 3]);
+  const run = mixRun(utf8('crypto in motion'), 7);
+  expect(run.length).toBe(64);
+  const reached = (grid: number[]) => Array.from({ length: 8 }, (_, w) => grid.slice(32 * w, 32 * w + 32).some(Boolean));
+  expect(reached(run[7])).toEqual(Array(8).fill(true));
+  for (const s of steps.filter((t) => t.round !== null)) expect(s.differ).toBe(run[s.round! - 1].reduce((n, v) => n + v, 0));
 });
