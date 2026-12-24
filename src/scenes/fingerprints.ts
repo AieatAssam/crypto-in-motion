@@ -348,7 +348,7 @@ export const fpSha2: Scene<ShaStep> = {
       case 'mix2':
         return 'Mix two stirs words 1 to 3.';
       case 'slide':
-        if (s.round === 1) return 'Every word moves down. Both mixes make word 1. Mix one is added into word 5.';
+        if (s.round === 1) return 'All words move down. Both mixes make word 1. Mix one goes into word 5.';
         if (s.round === 4) return 'Round 4 done. No starting word is left as it was.';
         return `Round ${s.round}: two new words, and six move down one place.`;
       case 'jump':

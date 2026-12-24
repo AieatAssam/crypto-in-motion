@@ -1,4 +1,4 @@
-import { flip, utf8 } from '../crypto/fingerprints';
+import { flip as flipSwitch, utf8 } from '../crypto/fingerprints';
 import { bitsOf, curvePoints, euclid, LESSON_CURVE, LESSON_START, lineAdd, multiples, nudges, place, read, turn, undoSearch } from '../crypto/maths';
 import { gcd, keygen, modpow } from '../crypto/rsa';
 import { sha256Rounds } from '../crypto/sha2';
@@ -543,7 +543,7 @@ const CELL = 20;
 const gx = (x: bigint) => 60 + Number(x) * CELL;
 const gy = (y: bigint) => 350 - Number(y) * CELL;
 const spot = ([x, y]: Spot) => ({ x: gx(x), y: gy(y) });
-const said = ([x, y]: Spot) => `${x} across, ${y} up`;
+const said = (q: Spot | null) => (q ? `${q[0]} across, ${q[1]} up` : 'the empty point');
 
 export const mathsCurve: Scene<CurveStep> = {
   id: 'maths-curve',
@@ -631,15 +631,15 @@ export const mathsCurve: Scene<CurveStep> = {
       case 'line':
         return `Keep going: 1 right, ${far} ${way}. No new point of the curve here yet.`;
       case 'third':
-        return `The line meets the curve again at ${said(s.third!)}.`;
+        return `The line meets the curve again at ${said(s.third)}.`;
       case 'mirror':
-        return `Cross the mirror line to the partner, ${said(s.sum!)}. That is the sum.`;
+        return `Cross the mirror line to the partner, ${said(s.sum)}. That is the sum.`;
       case 'straight':
         return 'These two are partners. The line through them goes straight up.';
       case 'empty':
         return 'It meets no third point, so the sum is the empty point.';
       case 'again':
-        return s.walk.length === 1 ? `The start point, counted once: ${said(s.walk[0])}.` : `Add the start point again: ${s.walk.length} times is ${said(s.walk.at(-1)!)}.`;
+        return s.walk.length === 1 ? `The start point, counted once: ${said(s.walk[0])}.` : `Add the start point again: ${s.walk.length} times is ${said(s.walk[s.walk.length - 1])}.`;
     }
   },
   check: {
@@ -677,7 +677,7 @@ const wordBits = (ws: number[]) => ws.flatMap((w) => Array.from({ length: 32 }, 
 
 /** Where the words of two SHA-256 runs differ after each round, for a text and the same text with one switch flipped. */
 export function mixRun(text: Uint8Array, at: number): number[][] {
-  const [a, b] = [text, flip(text, at)].map((t) => sha256Rounds(t).rounds);
+  const [a, b] = [text, flipSwitch(text, at)].map((t) => sha256Rounds(t).rounds);
   return a.map((r, i) => wordBits(r.s.map((w, j) => (w ^ b[i].s[j]) >>> 0)));
 }
 
@@ -755,7 +755,8 @@ export const mathsMixing: Scene<MixStep> = {
       const text = utf8(v.text);
       if (!text.length || text.length > 50) return 'Use from 1 to 50 characters.';
       if (!/^\d+$/.test(v.round) || +v.round < 1 || +v.round > 64) return 'Use from 1 to 64 rounds.';
-      return `With one switch of your text flipped, ${mixRun(text, 7)[+v.round - 1].filter(Boolean).length} of 256 switches differ after ${count(+v.round, 'round')}.`;
+      const differ = mixRun(text, 7)[+v.round - 1].filter(Boolean).length;
+      return `One switch flipped: ${differ} of 256 differ after ${count(+v.round, 'round')}.`;
     },
   },
 };

@@ -183,7 +183,7 @@ export const dhClock: Scene<ClockStep> = {
       out.push(mid(`${who}-by`, cx, 310, `multiply by ${me.by}`, 'public'));
       if (me.product !== null && s.who === who && s.kind === 'walk') {
         out.push(mid(`${who}-sum`, cx, 336, `${me.from} times ${me.by} is ${me.product}`));
-        out.push(mid(`${who}-wrap`, cx, 356, me.laps === 0n ? 'no lap to take off' : `take off ${me.laps! * s.p}, leaves ${me.at}`));
+        out.push(mid(`${who}-wrap`, cx, 356, me.laps === 0n ? 'no lap to take off' : `take off ${me.product - me.at}, leaves ${me.at}`));
       }
       if (s.shared !== null) out.push(mid(`${who}-shared`, cx, 346, `ends on ${me.at}`, 'secret', undefined, 18, 700));
     }
