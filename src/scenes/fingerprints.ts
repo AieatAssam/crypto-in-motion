@@ -298,7 +298,9 @@ export const fpSha2: Scene<ShaStep> = {
   draw(s) {
     const out: El[] = [];
     // The block, one row for each of its 16 words.
-    const cell = 5;
+    // Large while it is being filled, then out of the way of the eight words.
+    const filling = s.kind === 'input' || s.kind === 'pad';
+    const cell = filling ? 12 : 5;
     const [bx, by] = [50, 34];
     out.push(txt('block-label', bx, 24, s.kind === 'input' ? 'the message, abc' : 'the padded block, 16 words, one per row', 'plain', undefined, 14), frame('block-box', bx, by, 32 * cell, 16 * cell));
     s.blockBits.forEach((v, i) => {
@@ -306,7 +308,7 @@ export const fpSha2: Scene<ShaStep> = {
       const isMsg = i < s.msgBitCount;
       out.push(sw(`blk-${i}`, bx + (i % 32) * cell, by + Math.floor(i / 32) * cell, cell - 1, isMsg ? 'message' : 'working', isMsg ? 'msgOn' : 'padExtraOn'));
     });
-    if (s.kind === 'pad') out.push(txt('one-label', 224, 42, 'abc, then one switch on'), txt('zero-label', 224, 78, 'zeros'), txt('len-label', 224, 114, `the length, ${s.lengthBits}`));
+    if (s.kind === 'pad') out.push(txt('one-label', bx, 252, 'top row: abc, then one switch on'), txt('zero-label', bx, 274, 'middle: zeros'), txt('len-label', bx, 296, `bottom row: the length, ${s.lengthBits}`));
     if (s.taking !== null) out.push(frame('cursor-take', bx - 3, by + s.taking * cell - 2, 32 * cell + 6, cell + 3), txt('take-label', 224, by + s.taking * cell + 8, `round ${s.taking + 1} takes this word`));
     else if (s.kind === 'jump') out.push(txt('take-label', 224, 78, 'later rounds take words'), txt('take-label2', 224, 96, 'stirred from these 16'));
     if (!s.words.length) return out;

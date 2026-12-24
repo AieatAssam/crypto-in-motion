@@ -588,7 +588,7 @@ export const mathsCurve: Scene<CurveStep> = {
       { key: 'frame', tag: 'rect', role: 'plain', x: gx(0n) - 12, y: gy(s.p - 1n) - 12, a: { width: (size - 1) * CELL + 24, height: (size - 1) * CELL + 24 } },
       // The mirror line: half way up, so every point has a partner as far on the other side.
       { key: 'fold', tag: 'line', role: 'plain', a: { x1: gx(0n) - 12, x2: gx(s.p - 1n) + 12, y1: gy(s.p) + (size / 2) * CELL, y2: gy(s.p) + (size / 2) * CELL, 'stroke-dasharray': '2 6' } },
-      text('fold-label', 398, gy(s.p) + (size / 2) * CELL + 5, 'mirror line'),
+      text('fold-label', 398, gy(s.p) + (size / 2) * CELL + 5, 'mirror'),
     ];
     for (const v of [0n, 5n, 10n, 15n]) {
       out.push({ key: `across${v}`, tag: 'text', role: 'plain', x: gx(v), y: 380, text: String(v), a: { 'font-size': 12, 'text-anchor': 'middle' } });
@@ -608,15 +608,15 @@ export const mathsCurve: Scene<CurveStep> = {
     if (s.kind === 'straight' || s.kind === 'empty') out.push({ key: 'up', tag: 'line', role: 'plain', a: { x1: gx(s.a![0]), x2: gx(s.a![0]), y1: gy(0n) + 12, y2: gy(s.p - 1n) - 12 } });
     if (s.sum && s.third) out.push({ key: 'flip', tag: 'line', role: 'public', a: { x1: gx(s.third[0]), x2: gx(s.sum[0]), y1: gy(s.third[1]), y2: gy(s.sum[1]), 'stroke-dasharray': '4 4' } });
     const same = String(s.a) === String(s.b);
-    if (s.a) out.push({ key: 'a', tag: 'circle', role: 'public', ...spot(s.a), a: { r: 7 } }, text('a-label', gx(s.a[0]) - 60, gy(s.a[1]) + 5, 'first', 'public'));
-    if (s.b && !same) out.push({ key: 'b', tag: 'circle', role: 'public', ...spot(s.b), a: { r: 7 } }, text('b-label', gx(s.b[0]) + (s.b[0] === s.a![0] ? -60 : 14), gy(s.b[1]) + 5, 'second', 'public'));
+    if (s.a) out.push({ key: 'a', tag: 'circle', role: 'public', ...spot(s.a), a: { r: 7 } }, text('a-label', gx(s.a[0]) - 52, gy(s.a[1]) + 22, 'first', 'public'));
+    if (s.b && !same) out.push({ key: 'b', tag: 'circle', role: 'public', ...spot(s.b), a: { r: 7 } }, text('b-label', gx(s.b[0]) + 14, gy(s.b[1]) + 5, 'second', 'public'));
     if (s.third) out.push({ key: 'third', tag: 'circle', role: 'working', ...spot(s.third), a: { r: 7 } }, text('third-label', gx(s.third[0]) + 14, gy(s.third[1]) + 5, 'third'));
     if (s.sum) out.push({ key: 'cursor-sum', tag: 'circle', role: 'plain', ...spot(s.sum), a: { r: 12 } }, { key: 'sum', tag: 'circle', role: 'public', ...spot(s.sum), a: { r: 7 } }, text('sum-label', gx(s.sum[0]) + 18, gy(s.sum[1]) + 5, 'the sum', 'public', 700));
     s.walk.forEach((q, i) => {
       const newest = i === s.walk.length - 1;
       out.push({ key: `walk${i}`, tag: 'circle', role: 'public', ...spot(q), a: { r: 7, opacity: newest ? 1 : 0.4 } }, text(`walk${i}-count`, gx(q[0]) + 11, gy(q[1]) - 6, i + 1, 'public', newest ? 700 : 400));
     });
-    out.push(text('across-label', 60, 408, `across, 0 to ${s.p - 1n}`), text('up-label', 250, 408, `up, 0 to ${s.p - 1n}`));
+    out.push(text('across-label', 330, 402, 'across'), text('up-label', 16, 24, 'up'));
     return out;
   },
   caption(s) {
@@ -716,8 +716,8 @@ export const mathsMixing: Scene<MixStep> = {
         if (i % 32 === 0) out.push(text(`word${i / 32}`, 28, y + 17, i / 32 + 1));
         if (v) out.push({ key: `d${i}`, tag: 'rect', role: 'working', x: x + 1, y: y + 1, a: { width: cell - 2, height: 2 * cell - 2 }, n: 'differ' });
       });
-      out.push(text('round-label', x0, 270, 'rounds done'), text('round', x0 + 230, 270, s.round, { 'font-weight': 700 }, 'round'));
-      out.push(text('differ-label', x0, 296, 'switches that differ, of 256'), text('differ', x0 + 230 + 10, 296, s.differ, { 'font-weight': 700 }, 'differ'));
+      out.push(text('round-label', x0, 270, 'rounds done'), text('round', x0 + 250, 270, s.round, { 'font-weight': 700 }, 'round'));
+      out.push(text('differ-label', x0, 296, 'switches that differ, of 256'), text('differ', x0 + 250, 296, s.differ, { 'font-weight': 700 }, 'differ'));
       return out;
     }
     const cell = 20;

@@ -379,9 +379,16 @@ main > section > .back {
   visibility: hidden;
 }
 /* The explanation needs room too, so the picture gives some up. */
-.parts + svg {
+.stage > .parts + svg {
   max-height: calc(100dvh - var(--bar, 0px) - 27rem);
   min-height: 22rem;
+}
+@media (max-width: 60rem) {
+  /* Stacked, the page scrolls anyway: the picture takes the width it has and the height that goes with it. */
+  .stage > .parts + svg {
+    max-height: none;
+    min-height: 0;
+  }
 }
 .controls,
 .check,

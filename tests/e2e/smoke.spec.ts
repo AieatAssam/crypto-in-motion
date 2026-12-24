@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 
 // Runs against the local build, or against a deployed site when BASE_URL is set.
 test('page loads, every scene steps and every live check runs', async ({ page }) => {
+  // One test that opens every scene: it grows with the site, so it gets three times the usual limit.
+  test.slow();
   const problems: string[] = [];
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
