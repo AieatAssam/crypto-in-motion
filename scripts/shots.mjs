@@ -25,7 +25,7 @@ async function shoot(page, id) {
   const max = +(await sec.locator('input[type=range]').getAttribute('max'));
   for (const [name, step] of [['0-start', 0], ['1-quarter', Math.floor(max / 4)], ['2-mid', Math.floor(max / 2)], ['3-late', Math.floor((3 * max) / 4)], ['4-end', max]]) {
     await sec.locator('input[type=range]').fill(String(step));
-    await sec.locator('svg').screenshot({ path: `${out}/${id}-${name}.png` });
+    await sec.locator('.stage > svg').screenshot({ path: `${out}/${id}-${name}.png` });
   }
   await sec.screenshot({ path: `${out}/${id}-whole.png` });
 }

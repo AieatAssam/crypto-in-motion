@@ -213,8 +213,8 @@ export const dhClock: Scene<ClockStep> = {
   check: {
     label: 'Try your own counts',
     fields: [
-      { name: 'a', label: 'Browser secret count', value: '6' },
-      { name: 'b', label: 'Server secret count', value: '15' },
+      { name: 'a', label: 'Browser secret count', value: '7' },
+      { name: 'b', label: 'Server secret count', value: '3' },
     ],
     run(v) {
       const a = clockSecret(v.a);
