@@ -37,6 +37,11 @@
   evidence: test
   pointer: tests/rsa.test.ts
 
+- id: rsa.keys.goal
+  text: RSA has one number for locking, which everyone may know, and another for opening, which the owner keeps. This scene builds both from the rectangle and uses each once.
+  evidence: test
+  pointer: tests/rsa.test.ts
+
 - id: rsa.factor.widths
   text: Going backwards means finding the sides from the count alone. The plainest method tries every width in turn. Lay the dots out in rows of two, then three, and so on. Dots that do not fill the last row are the remainder.
   evidence: test
@@ -73,12 +78,27 @@
   pointer: tests/aes-dh.test.ts
 
 - id: aes.key.flip
-  text: Mixing in the key means flipping every switch of the block where the key has a switch on. Doing the same flip again undoes it, so whoever holds the key can reverse this step.
+  text: Wherever the key has a switch on, flip the same switch of the block. Wherever the key switch is off, leave the block alone.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: aes.key.goal
+  text: This is the only step of AES that uses the key. Everything else in the block cipher is public and the same for everyone.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: aes.key.again
+  text: Flip by the same key a second time and every switch is back where it was. So whoever holds the key can reverse this step, and nobody else knows which switches to flip back.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
 - id: aes.swap.table
-  text: Each byte is swapped for another using one fixed table of 256 entries. The table is public and the same for everyone. It is built from a rule, not picked by hand.
+  text: Take a byte as a number from 0 to 255, look it up in a fixed table of 256 entries, and put what you find in its place. The table is public and the same for everyone. It is built from a rule, not picked by hand.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: aes.swap.goal
+  text: The second step replaces every byte by another one. It uses no key.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
@@ -93,12 +113,22 @@
   pointer: tests/aes-dh.test.ts
 
 - id: aes.move.columns
-  text: Then each column is replaced by four new bytes, each computed from all four old ones. After one round a change in one byte has reached a whole column. After two rounds it has reached all sixteen bytes.
+  text: Each column is replaced by four new bytes, and each of the four is computed from all four old ones. After one round a change in one byte has reached a whole column. After two rounds it has reached all sixteen bytes.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
 - id: aes.rounds.count
   text: AES runs ten rounds of these steps for a 128-bit key and fourteen for a 256-bit key, each with its own round key. One extra key mix comes before the first round, and the last round leaves out the column step.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: aes.rounds.goal
+  text: Two blocks that differ in one switch go through the whole of AES with the same key. The left grid shows the first block. The right grid shows only the switches where the two differ.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
+- id: aes.rounds.spread
+  text: The table swap turns one odd switch into several, inside one byte. The slide moves bytes to other columns, and the column step spreads each of them over a whole column. Mixing in the key leaves the differences as they are.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
@@ -112,17 +142,22 @@
   evidence: citation
   pointer: https://eprint.iacr.org/2011/449
 - id: rsa.keys.rect
-  text: Take the rectangle away from its owner's view for a moment and remove one row and one column. The count of dots that remain is the number this page builds both keys from. Working it out this way needs the sides.
+  text: Remove one row and one column from the rectangle. The dots that remain, 60 here, are the number both keys are built from. Working it out this way needs the sides, so it is a job for the owner.
   evidence: test
   pointer: tests/rsa.test.ts
 
 - id: rsa.keys.pair
-  text: The owner picks a public number and finds its partner, the private number. The two are partners because multiplying them leaves exactly one dot over when laid out in rows of that remaining count.
+  text: The owner picks a public number, 7, and finds its partner, the private number 43. They are partners because 7 times 43, laid out in rows of 60, leaves exactly one dot over.
   evidence: test
   pointer: tests/rsa.test.ts
 
 - id: rsa.keys.clock
-  text: To lock a message, start at one and multiply by the message the public number of times, on a clock as big as the published count. To open, start at one again and multiply by the locked number the private number of times. The hand comes back to the message.
+  text: Anyone can lock. Take a clock with 77 positions, the published count. Start at 1 and multiply by the message 7 times. The place where the hand stops is the locked number.
+  evidence: test
+  pointer: tests/rsa.test.ts
+
+- id: rsa.keys.open
+  text: Opening takes the private number. Start at 1 again and multiply by the locked number 43 times. Because the two numbers are partners, the hand comes back to the message.
   evidence: test
   pointer: tests/rsa.test.ts
 
@@ -136,8 +171,18 @@
   evidence: citation
   pointer: https://crypto.stanford.edu/~dabo/pubs/papers/RSA-survey.pdf
 
+- id: rsa.loop.goal
+  text: There is another way to find the two sides, without trying widths. What it needs is the length of a loop on the clock.
+  evidence: citation
+  pointer: https://crypto.stanford.edu/~dabo/pubs/papers/RSA-survey.pdf
+
 - id: rsa.loop.walk
-  text: Pick a number that shares no factor with the count, and keep multiplying by it on the same clock. Sooner or later the hand returns to one, and from then on it repeats. The length of that loop, fed into a short calculation, often gives the two sides. When it does not, another starting number is tried.
+  text: Pick a number that shares no factor with the count, here 2, and keep multiplying by it on the clock of 77. Sooner or later the hand returns to 1, and from then on it repeats. The number of steps back to 1 is the loop length.
+  evidence: test
+  pointer: tests/rsa.test.ts
+
+- id: rsa.loop.half
+  text: Go to the place halfway round the loop. The numbers one below it and one above it often each share a side with the count, and finding a shared factor is quick. When this does not work, another starting number is tried.
   evidence: test
   pointer: tests/rsa.test.ts
 
@@ -151,7 +196,22 @@
   pointer: https://arxiv.org/abs/quant-ph/9508027
 
 - id: mlkem.key.mix
-  text: The public key starts as a grid of random numbers on a clock, which anyone can see. The secret is a short list of small numbers. Multiply each row of the grid by the secret, add up, then nudge each total by a small error.
+  text: Multiply the first row of the grid by the secret and add up. Each product turns the hand round the clock. Then the error nudges the hand a little. The place where it stops is published.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.key.goal
+  text: The receiver publishes a key that anyone can use to send a hidden choice, and keeps the few small numbers that open it.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.key.has
+  text: The grid holds random numbers on a clock, and anyone can see it. The secret is two small numbers. The errors are two more small numbers, and they stay secret too.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.key.row
+  text: The second row goes the same way, with the same secret and its own error. The two places where the hand stopped, together with the grid, are the public key.
   evidence: test
   pointer: tests/mlkem.test.ts
 
@@ -166,12 +226,37 @@
   pointer: tests/mlkem.test.ts
 
 - id: mlkem.send.half
-  text: To send one on-off choice, the sender builds two things from the public key, small secret numbers of their own and small errors. To the second they add nothing for off, or half a turn of the clock for on.
+  text: The sender wants to pass on one choice, on or off, so that only the holder of the secret can read it. The sender has nothing but the public key and small random numbers of their own.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.send.first
+  text: The sender multiplies the grid by their own small secret numbers and adds small errors, much as the receiver did to make the key. The two results are the first part, and they are sent.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.send.second
+  text: The same small numbers now multiply the totals in the public key, and one more error is added. The receiver will be able to work out nearly this same number from the first part and the secret.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.send.choice
+  text: The choice goes on top. For off nothing is added, for on half a turn of the clock. Half a turn is much bigger than the errors, so the choice can still be read after they have blurred it.
   evidence: test
   pointer: tests/mlkem.test.ts
 
 - id: mlkem.open.half
-  text: The receiver multiplies the first by the secret and takes it away from the second. What remains is the half turn, or nothing, plus a small leftover of errors. Landing near the bottom of the clock means on. Landing near the top means off.
+  text: The receiver has the two parts that were sent and the secret numbers. The hand starts on the second part, where the choice is hidden.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.open.take
+  text: Multiply the first part by the secret and take it away from the second. That removes nearly everything the sender added, apart from the choice.
+  evidence: test
+  pointer: tests/mlkem.test.ts
+
+- id: mlkem.open.read
+  text: What remains is half a turn, or nothing, plus a small leftover of errors. Landing near the bottom of the clock means on. Landing near the top means off.
   evidence: test
   pointer: tests/mlkem.test.ts
 
@@ -379,6 +464,11 @@
   evidence: test
   pointer: tests/aes-dh.test.ts
 
+- id: aes.move.goal
+  text: So far each byte has been changed on its own. The next two steps make the bytes affect one another.
+  evidence: test
+  pointer: tests/aes-dh.test.ts
+
 - id: quantum.mlkem
   text: A newer standard, ML-KEM, agrees on a secret using a different problem, one that this quantum method does not help with as far as anyone has shown.
   evidence: citation
@@ -546,7 +636,12 @@
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8018#section-5.2
 - id: chacha.state
-  text: ChaCha20 is a second scrambler. It works on sixteen numbers of 32 switches each, 512 switches in all. Four are fixed, eight come from the key, one is a block counter and three are a nonce, a number used once per message. This is the real size.
+  text: ChaCha20 works on sixteen numbers of 32 switches each, 512 switches in all. Four are fixed, eight come from the key, one is a block counter and three are a nonce, a number used once per message. This is the real size.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: chacha.goal
+  text: ChaCha20 is a second scrambler, for devices where AES is slow. It makes a stream of bytes from a key, and the bytes are then flipped into the message.
   evidence: test
   pointer: tests/modes.test.ts
 
@@ -576,12 +671,17 @@
   pointer: https://www.rfc-editor.org/rfc/rfc8439#section-4
 
 - id: modes.ecb.same
-  text: AES scrambles 16 bytes at a time. The plainest way to send a longer message is to cut it into 16-byte blocks and scramble each one alone with the same key. Then the same block in always gives the same block out.
+  text: AES scrambles 16 bytes at a time. The plainest way to send a longer message is to cut it into 16-byte blocks and scramble each one alone with the same key. This scene shows what goes wrong.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.ecb.blocks
+  text: The message is a picture of eight lines of sixteen characters, so each line is one block. Four of the lines repeat an earlier line.
   evidence: test
   pointer: tests/modes.test.ts
 
 - id: modes.ecb.picture
-  text: This message is a picture of eight lines of sixteen characters, so each line is one block. Four lines repeat an earlier line. After scrambling, four blocks repeat an earlier block, in the same places. A listener without the key still sees which lines match.
+  text: The same block in always gives the same block out. So four of the scrambled blocks repeat an earlier one, in the same places, and a listener without the key still sees which lines match.
   evidence: test
   pointer: tests/modes.test.ts
 
@@ -592,6 +692,11 @@
 
 - id: modes.ctr.how
   text: Counter mode does not scramble the message itself. It scrambles a counter, 1, then 2, and so on, and flips the message's switches wherever the scrambled counter has a switch on. Flipping again with the same scrambled counter gives the message back.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.ctr.goal
+  text: There is a way to send a long message so that equal blocks do not look equal. AES never touches the message itself.
   evidence: test
   pointer: tests/modes.test.ts
 
@@ -621,7 +726,12 @@
   pointer: https://www.rfc-editor.org/rfc/rfc8446#section-5.3
 
 - id: modes.tag.change
-  text: Scrambling hides a message but does not stop changes. Flip one switch of a message sent in counter mode and the same switch flips in what the receiver reads, with nothing else changed.
+  text: Scrambling hides a message but does not stop changes. Flip one switch of a message sent in counter mode and the same switch flips in what the receiver reads, with nothing else changed. A tag is there to catch that.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.tag.sent
+  text: This is what travels, one row for every 16 bytes. The message in it is already scrambled. With it goes a tag, 16 bytes computed from all these rows and two secret numbers that only the two sides know.
   evidence: test
   pointer: tests/modes.test.ts
 
@@ -636,7 +746,12 @@
   pointer: tests/modes.test.ts
 
 - id: modes.tag.poly
-  text: This scene shows Poly1305, the tag of ChaCha20-Poly1305. It reads 16 bytes at a time. For each block it adds the block, with one extra switch turned on after its last byte, to a running total, multiplies by a secret number r, and wraps round a clock of 2 to the power 130 minus 5 positions. A second secret number is added at the end, and 16 bytes of the result are the tag.
+  text: This is Poly1305, the tag of ChaCha20-Poly1305. For each row, add it to a running total, with one extra switch turned on after its last byte. Multiply by a secret number r, and wrap round a clock of 2 to the power 130 minus 5 positions. At the end a second secret number is added, and 16 bytes of the result are the tag.
+  evidence: test
+  pointer: tests/modes.test.ts
+
+- id: modes.tag.compare
+  text: The receiver computes the tag again from what arrived. Only if it equals the tag that was sent, in all 128 switches, is the message unscrambled.
   evidence: test
   pointer: tests/modes.test.ts
 
@@ -665,7 +780,17 @@
   pointer: https://www.rfc-editor.org/rfc/rfc8446#appendix-C.1
 
 - id: rand.drbg.stretch
-  text: A computer gathers a few unpredictable bytes, the seed, and stretches them with a fixed recipe. The one shown is HMAC_DRBG from NIST. It keeps two 32-byte values and makes each new output by fingerprinting one with the other as the key.
+  text: A computer gathers a few unpredictable bytes, the seed, and stretches them with a fixed recipe into as many as it needs. The recipe shown is HMAC_DRBG from NIST.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.drbg.mix
+  text: The generator keeps two 32-byte values, K and V. They start out the same for everyone. Mixing in the seed, by fingerprinting with K as the key, makes both of them depend on it.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.drbg.out
+  text: To make output, fingerprint V with K as the key. Then K and V are both replaced by new values worked out from the old ones, ready for the next request.
   evidence: test
   pointer: tests/randomness.test.ts
 
@@ -689,8 +814,18 @@
   evidence: test
   pointer: tests/randomness.test.ts
 
+- id: rand.repeat.goal
+  text: A signer needs a new secret count for every signature. This scene shows how using one twice gives the private key to anyone who has both signatures.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
 - id: rand.repeat.algebra
-  text: Each second half depends on the fingerprint, the private key and that count. Take one signature from the other and the private key drops out, leaving the count. With the count known, the private key follows. All of this is division on a clock, school algebra.
+  text: Each second half depends on the fingerprint, the private key and the secret count. Take one signature from the other and the private key drops out. Only the count is left unknown, and a division on the clock gives it.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.repeat.key
+  text: Once the count is known, the only unknown left in a signature is the private key. One more division gives that too. All of this is school algebra, done on a clock.
   evidence: test
   pointer: tests/randomness.test.ts
 
@@ -711,6 +846,11 @@
 
 - id: rand.clock.setup
   text: Here a program seeds the same sound generator with nothing but the clock time in seconds. It sends the first 32 bytes in the open, as a handshake does, and turns the next 32 into a P-256 private key.
+  evidence: test
+  pointer: tests/randomness.test.ts
+
+- id: rand.clock.goal
+  text: A good generator cannot make up for a seed that can be guessed. This scene guesses one.
   evidence: test
   pointer: tests/randomness.test.ts
 
@@ -913,12 +1053,27 @@
   evidence: citation
   pointer: https://doi.org/10.6028/NIST.FIPS.205
 - id: sig.rsa.reverse
-  text: A signature runs the round trip the other way. The owner starts at one and multiplies by the fingerprint the private number of times on the clock. Anyone can start at one, multiply by the result the public number of times, and see the fingerprint come back.
+  text: A signature runs the RSA round trip the other way. The first half needs the private number, so the owner does it. The second half needs only the public number, so anyone can.
   evidence: test
   pointer: tests/signatures.test.ts
 
 - id: sig.rsa.fingerprint
-  text: What is signed is not the message but its fingerprint, a number made from the message by SHA-256. Here the changed message has another fingerprint, so the old signature does not land on it.
+  text: What is signed is not the message but its fingerprint, a number made from the message by SHA-256.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.rsa.sign
+  text: The owner starts at 1 and multiplies by the fingerprint, as many times as the private number says. The place where the hand stops is the signature.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.rsa.check
+  text: Anyone can start at 1 and multiply by the signature, as many times as the public number says. If the hand stops on the fingerprint of the message, the signature is good.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.rsa.tamper
+  text: The changed message has another fingerprint. The signature still leads to the old one, so the two do not match.
   evidence: test
   pointer: tests/signatures.test.ts
 
@@ -938,12 +1093,27 @@
   pointer: tests/signatures.test.ts
 
 - id: sig.ecdsa.sign
-  text: Here the private key is a secret count, and the public key is where that many steps from a fixed starting point land. A long walk is quick, because each hop can double the steps so far and add one more when needed. To sign, the owner walks a second secret count and keeps the left-right position where it lands, wrapped onto the clock that counts the steps. That is the first half. The second half combines it with the fingerprint and both secret counts.
+  text: To sign, the owner walks a second secret count, used for this message only, and keeps the left-right position where it lands. That is the first half. The second half combines it with the fingerprint and both secret counts.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ecdsa.goal
+  text: The owner of a private key signs a message so that anyone can check it, and the private key stays private. Here all of it is done by walking over the points of a curve.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ecdsa.key
+  text: The private key is a secret count. Walk that many steps from a fixed starting point, and the place where you land is the public key. A long walk is quick, because each hop can double the steps so far and add one more when needed.
   evidence: test
   pointer: tests/signatures.test.ts
 
 - id: sig.ecdsa.verify
-  text: The checker uses only public values. From the signature and the fingerprint it works out two counts, walks one from the starting point and one from the public key, and adds the two points. The signature is good if that lands where the signer landed.
+  text: The checker has only public values. From the signature and the fingerprint they work out two counts. They walk one from the starting point and one from the public key, and add the two end points. The signature is good if that lands where the signer landed.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ecdsa.tamper
+  text: A changed message has another fingerprint, and that changes one of the two counts. The walks now meet somewhere else, off the line.
   evidence: test
   pointer: tests/signatures.test.ts
 
@@ -968,7 +1138,22 @@
   pointer: tests/signatures.test.ts
 
 - id: sig.ed.same
-  text: Sign the same message twice and the count, and so the whole signature, is the same. Sign a different message and the count changes.
+  text: Sign the same message again and the same two inputs go in. The same count comes out, and so the same signature.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ed.mix
+  text: The secret part of the key and the message go into one fingerprint together. The fingerprint, wrapped round a clock, gives the count.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ed.other
+  text: Change the message and the fingerprint changes, and the count with it. Using one count for two different messages would give the private key away, as a later scene shows.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.ed.use
+  text: The count does the job that the second secret count did in the last scene. The signature it gives can be checked with the public key alone.
   evidence: test
   pointer: tests/signatures.test.ts
 
@@ -993,17 +1178,27 @@
   pointer: tests/signatures.test.ts
 
 - id: sig.chain.cert
-  text: A certificate says that a public key belongs to a name, and carries a signature made with someone else's private key. The browser checks the site's certificate with the issuer's public key, then the issuer's certificate with the next key up.
+  text: A certificate says that a public key belongs to a name, and someone else signs that statement with their own private key. Here the root signs for the issuer, and the issuer signs for the site.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.chain.goal
+  text: A signature only helps if you know whose public key to check it with. Certificates answer that for a site you have never visited.
+  evidence: test
+  pointer: tests/signatures.test.ts
+
+- id: sig.chain.held
+  text: Before any page is opened, the browser already holds a few names and public keys that it trusts. They are called roots. This one is where the chain will end.
   evidence: test
   pointer: tests/signatures.test.ts
 
 - id: sig.chain.root
-  text: The chain ends at a root key the browser already holds. Checking the chain confirms, step by step from that root, that the name and key in the site's certificate belong together.
+  text: The browser checks from the site upwards, each certificate with the key of the one above, until it reaches a root key it already holds. That confirms that the name and key in the site certificate belong together.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc5280#section-6.1
 
 - id: sig.chain.tamper
-  text: In the picture, changing one letter of the site name changes the fingerprint the browser computes, so the issuer's signature no longer fits and that link fails. Swapping the site key or the root fails the same way.
+  text: Changing one letter of the site name changes the fingerprint the browser computes, so the issuer signature no longer fits and that link fails. Swapping the site key or the root fails the same way.
   evidence: test
   pointer: tests/signatures.test.ts
 
@@ -1027,7 +1222,32 @@
   pointer: https://doi.org/10.6028/NIST.FIPS.204
 
 - id: mldsa.sign.idea
-  text: To sign, the signer picks a secret mask, a pair of numbers, and commits to it. The commitment is the public grid (a table of public numbers) times the mask, rounded to one of six parts of the clock. The challenge is drawn from a fingerprint of the message and the commitment. The answer is the mask plus the challenge times the secret. The public key holds totals, the public grid times the secret plus a second list of small secret numbers.
+  text: The signer proves that they know the secret numbers without sending them. Each secret number is covered by a random one, which is never shown.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.sign.has
+  text: The grid is a table of public numbers, and the secret numbers stay with the signer. The public key holds the grid and its totals, which are the grid times the secret plus a second list of small secret numbers.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.sign.mask
+  text: The signer draws a pair of random numbers, the mask, new for every try. It will cover the secret in the answer, so it is never sent.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.sign.commit
+  text: Each row of the grid is multiplied by the mask and added up round the clock. The clock is cut into six parts, and only the part where the hand lands is used from here on.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.sign.challenge
+  text: The message and the two parts go into one fingerprint, and the fingerprint gives a small number, the challenge. It depends on the message and the mask, so the signer gets it only after settling on both.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.sign.answer
+  text: Each answer starts at a mask number and moves by the challenge times a secret number. The answer is sent and the starting place is not, so the answer alone does not show how far the hand moved.
   evidence: test
   pointer: tests/mldsa.test.ts
 
@@ -1037,7 +1257,17 @@
   pointer: tests/mldsa.test.ts
 
 - id: mldsa.reject.why
-  text: Each try, the signer picks a random mask, a pair of numbers, and makes an answer, which is the mask moved along by the challenge times the secret. The challenge is a small number drawn from a fingerprint of the message and the commitment. The commitment is the public grid times the mask, rounded to a part of the clock. If every answer were kept, where the answers start and stop would give the secret away. Answers past 5 either way are thrown away, and the answers that remain are the same whatever the secret.
+  text: An answer is the mask moved along by the challenge times the secret. If every answer were kept, the places where answers start and stop would give the secret away.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.reject.rule
+  text: So there is a limit. Answers past 5 either way are thrown away, and the answers that remain are the same whatever the secret.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.reject.again
+  text: A thrown-away try costs only time. The signer draws a new mask, which gives a new commitment, a new challenge and new answers, and goes on until a try is kept.
   evidence: test
   pointer: tests/mldsa.test.ts
 
@@ -1052,12 +1282,27 @@
   pointer: tests/mldsa.test.ts
 
 - id: mldsa.verify.rebuild
-  text: The checker has only public numbers, namely the grid (a table of public numbers), the totals (the grid times the secret, plus a second small secret), the answer and the signed fingerprint. The challenge is the small number that the signed fingerprint gives. The grid times the answer, minus the challenge times the totals, lands in the same part of the clock as the signer's commitment, which was the grid times the signer's mask, a secret pair of numbers.
+  text: The grid times the answer is what the signer had, plus a share that comes from the secret. The totals hold that same share. Taking away the challenge times the totals removes it, apart from a small error, and the hand lands in the part the signer used.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.verify.goal
+  text: The checker never sees the secret or the mask. From public numbers they rebuild the two parts the signer used, and test whether these lead to the same fingerprint.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.verify.has
+  text: The grid and the totals come from the public key. The fingerprint and the answer come from the signature. The fingerprint gives the checker the same challenge it gave the signer.
+  evidence: test
+  pointer: tests/mldsa.test.ts
+
+- id: mldsa.verify.compare
+  text: The checker fingerprints the message together with the rebuilt parts. If that equals the fingerprint in the signature, the signature is accepted.
   evidence: test
   pointer: tests/mldsa.test.ts
 
 - id: mldsa.verify.tamper
-  text: Change the message and the fingerprint the checker works out differs from the signed one, so the check fails.
+  text: Change the message and the parts stay the same, but the fingerprint the checker works out differs from the signed one. The check fails.
   evidence: test
   pointer: tests/mldsa.test.ts
 

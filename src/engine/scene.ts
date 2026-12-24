@@ -65,6 +65,9 @@ export function trail(pts: { x: number; y: number }[], role: Role, tiedTo?: stri
   });
 }
 
+/** Things the current stage does not use, drawn faint so that the eye goes to the rest. Pass `inUse` at every step, so that they come back. */
+export const quiet = (els: El[], inUse: boolean): El[] => els.map((e) => ({ ...e, a: { ...e.a, opacity: inUse ? 1 : 0.3 } }));
+
 /** Low-particle tier: scenes may pick smaller toy sizes when this is true. */
 export const lite = typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4;
 

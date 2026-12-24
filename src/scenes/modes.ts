@@ -106,9 +106,15 @@ const chachaTrace = (): ChaStep[] => {
 export const modesChacha: Scene<ChaStep> = {
   id: 'modes-chacha',
   title: 'The other scrambler: ChaCha20',
-  intro: ['chacha.state', 'chacha.quarter', 'chacha.rounds'],
+  intro: ['chacha.goal'],
   notes: ['chacha.picture', 'chacha.aes-timing', 'chacha.no-table'],
   view: [470, 420],
+  parts: [
+    { title: 'Sixteen numbers', say: 'chacha.state' },
+    { title: 'One quarter round', say: 'chacha.quarter' },
+    { title: 'All twenty rounds', say: 'chacha.rounds' },
+  ],
+  partOf: (s) => (s.kind === 'start' ? 0 : s.kind === 'round' || s.kind === 'final' ? 2 : 1),
   trace: chachaTrace,
   draw(s) {
     // Words 4 to 11 are the key. Any word the run has changed depends on the key, so it is secret too.
@@ -219,9 +225,14 @@ const lineIn = (x: string) => whole(x, 1, 8);
 export const modesRepeat: Scene<RepeatStep> = {
   id: 'modes-repeat',
   title: 'Same block in, same block out',
-  intro: ['modes.ecb.same', 'modes.ecb.picture'],
+  intro: ['modes.ecb.same'],
   notes: ['modes.ecb.drawn'],
   view: [470, 310],
+  parts: [
+    { title: 'Cut into blocks', say: 'modes.ecb.blocks' },
+    { title: 'Scramble each one alone', say: 'modes.ecb.picture' },
+  ],
+  partOf: (s) => (s.done ? 1 : 0),
   trace: repeatTrace,
   draw(s) {
     const input: El[] = Array.from({ length: 128 }, (_, i): El => {
@@ -368,9 +379,15 @@ const CHAR_ROW = (c: Content) => c === 'message' || c === 'guess' || c === 'reco
 export const modesCounter: Scene<CounterStep> = {
   id: 'modes-counter',
   title: 'Scrambling a counter instead',
-  intro: ['modes.ctr.how', 'modes.ctr.chacha', 'modes.ctr.reuse', 'modes.ctr.reveal'],
-  notes: ['modes.ctr.picture', 'modes.ctr.tls'],
+  intro: ['modes.ctr.goal'],
+  notes: ['modes.ctr.chacha', 'modes.ctr.picture', 'modes.ctr.tls'],
   view: [470, 480],
+  parts: [
+    { title: 'Scramble a counter, flip the message', say: 'modes.ctr.how' },
+    { title: 'The same counter twice', say: 'modes.ctr.reuse' },
+    { title: 'What a listener learns', say: 'modes.ctr.reveal' },
+  ],
+  partOf: (s) => (s.phase === 'guess' ? 2 : s.phase === 'second' || s.phase === 'cancel' ? 1 : 0),
   trace: counterTrace,
   draw(s, i) {
     const rows = [s.rowA, s.rowB, s.rowC, s.rowD];
@@ -517,7 +534,9 @@ const tamperTrace = (): TamperStep[] => {
     padFrom,
   };
   const out: TamperStep[] = [{ ...base, phase: 'start', blockNo: 0, blockKind: '', acc: 0n, accOn: 0 }];
-  good.forEach((p, i) => out.push({ ...base, phase: 'block', blockNo: i + 1, blockKind: KIND(i, aadBlocks, blocks), acc: p.after, accOn: onesBig(p.after) }));
+  // Every block goes the same way: the first three show it, and the last ends the sum.
+  const shown = (blockNo: number) => blockNo <= 3 || blockNo === blocks;
+  good.forEach((p, i) => shown(i + 1) && out.push({ ...base, phase: 'block', blockNo: i + 1, blockKind: KIND(i, aadBlocks, blocks), acc: p.after, accOn: onesBig(p.after) }));
   out.push({
     ...base,
     phase: 'tag',
@@ -530,7 +549,7 @@ const tamperTrace = (): TamperStep[] => {
     verdict: 'opens',
   });
   // Blocks before the first differing one agree with the honest run, so the replay starts there.
-  forged.slice(firstBlock - 1).forEach((p, j) => out.push({ ...base, phase: 'tamper-block', blockNo: firstBlock + j, blockKind: KIND(firstBlock - 1 + j, aadBlocks, blocks), acc: p.after, accOn: onesBig(p.after), tampered: true }));
+  forged.slice(firstBlock - 1).forEach((p, j) => (j < 2 || firstBlock + j === blocks) && out.push({ ...base, phase: 'tamper-block', blockNo: firstBlock + j, blockKind: KIND(firstBlock - 1 + j, aadBlocks, blocks), acc: p.after, accOn: onesBig(p.after), tampered: true }));
   out.push({
     ...base,
     phase: 'tamper-tag',
@@ -550,9 +569,16 @@ const tamperTrace = (): TamperStep[] => {
 export const modesTamper: Scene<TamperStep> = {
   id: 'modes-tamper',
   title: 'A tag that catches changes',
-  intro: ['modes.tag.change', 'modes.tag.tls', 'modes.tag.both', 'modes.tag.poly', 'modes.tag.key', 'modes.tag.tamper'],
-  notes: ['modes.tag.ghash', 'modes.tag.drop'],
+  intro: ['modes.tag.change'],
+  notes: ['modes.tag.key', 'modes.tag.tls', 'modes.tag.both', 'modes.tag.ghash', 'modes.tag.drop'],
   view: [470, 560],
+  parts: [
+    { title: 'What is sent', say: 'modes.tag.sent' },
+    { title: 'Compute the tag', say: 'modes.tag.poly' },
+    { title: 'Compare', say: 'modes.tag.compare' },
+    { title: 'Change one switch', say: 'modes.tag.tamper' },
+  ],
+  partOf: (s) => ({ start: 0, block: 1, tag: 2 })[s.phase] ?? 3,
   trace: tamperTrace,
   draw(s) {
     const els: El[] = [];
@@ -603,14 +629,16 @@ export const modesTamper: Scene<TamperStep> = {
     }
     return els;
   },
-  caption(s) {
+  caption(s, i, all) {
+    const skipped = s.blockNo - (all[i - 1]?.blockNo ?? 0) - 1;
     if (s.phase === 'start') return `${s.blocks} blocks to read: extra data, ${s.messageBlocks} of message, the two lengths.`;
+    if (s.phase === 'block' && skipped > 0) return `${skipped} more blocks go the same way, then the last one, the lengths.`;
     if (s.phase === 'block') return `Block ${s.blockNo}, ${s.blockKind}: added to the total, multiplied by r, wrapped round the clock.`;
     if (s.phase === 'tag') return 'The tag matches the one sent in all 128 switches. The message opens.';
     if (s.phase === 'tamper-block') {
       return s.blockNo === s.firstBlock
         ? `Switch ${s.flipSwitchNo} of byte ${s.flipByte} flipped. Blocks before ${s.firstBlock} agree, block ${s.firstBlock} differs.`
-        : `Block ${s.blockNo}: the total keeps differing from the honest run.`;
+        : `Block ${s.blockNo}: the change carries on, and the total still differs from the honest run.`;
     }
     return `The tag differs from the one sent in ${s.differ} of 128 switches. Refused, nothing unscrambled.`;
   },

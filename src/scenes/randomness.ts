@@ -62,9 +62,15 @@ function byteRow(prefix: string, value: string, top: number, roleOf: (i: number)
 export const randDrbg: Scene<DrbgStep> = {
   id: 'rand-drbg',
   title: 'Stretching a seed',
-  intro: ['rand.drbg.stretch', 'rand.drbg.same'],
+  intro: ['rand.drbg.stretch'],
   notes: ['rand.drbg.seed', 'rand.drbg.standard'],
   view: [480, 380],
+  parts: [
+    { title: 'Mix in the seed', say: 'rand.drbg.mix' },
+    { title: 'Make output', say: 'rand.drbg.out' },
+    { title: 'Same seed, same bytes', say: 'rand.drbg.same' },
+  ],
+  partOf: (s) => ({ start: 0, mix: 0, out: 1, forget: 1, again: 2, other: 2 })[s.phase],
   trace() {
     const start = drbgStart();
     const mixed: DrbgCall[] = [];
@@ -221,9 +227,15 @@ function onRing(pos: bigint, n: bigint, radius = RING.r) {
 export const randRepeat: Scene<RepeatStep> = {
   id: 'rand-repeat',
   title: 'One number used twice',
-  intro: ['rand.repeat.same', 'rand.repeat.algebra'],
+  intro: ['rand.repeat.goal'],
   notes: ['rand.repeat.full', 'rand.repeat.size', 'rand.repeat.fix'],
   view: [480, 380],
+  parts: [
+    { title: 'Two signatures', say: 'rand.repeat.same' },
+    { title: 'Find the count', say: 'rand.repeat.algebra' },
+    { title: 'Find the key', say: 'rand.repeat.key' },
+  ],
+  partOf: (s) => ({ sign1: 0, sign2: 0, notice: 0, subtract: 1, count: 1, key: 2 })[s.phase],
   trace() {
     const z1 = ecdsaFingerprint(TOY.C, utf8(M1));
     const z2 = ecdsaFingerprint(TOY.C, utf8(M2));
@@ -403,9 +415,15 @@ interface ClockStep {
 export const randClock: Scene<ClockStep> = {
   id: 'rand-clock',
   title: 'Guessing the seed',
-  intro: ['rand.clock.setup', 'rand.clock.search'],
-  notes: ['rand.clock.key', 'rand.clock.seed', 'rand.clock.netscape', 'rand.clock.debian'],
+  intro: ['rand.clock.goal'],
+  notes: ['rand.clock.seed', 'rand.clock.netscape', 'rand.clock.debian'],
   view: [480, 384],
+  parts: [
+    { title: 'What is seen', say: 'rand.clock.setup' },
+    { title: 'Try every second', say: 'rand.clock.search' },
+    { title: 'The same key', say: 'rand.clock.key' },
+  ],
+  partOf: (s) => ({ sent: 0, try: 1, key: 2 })[s.phase],
   trace() {
     const sess = clockSession(T);
     const sent8 = hex(sess.sent).slice(0, 8);
