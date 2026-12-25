@@ -123,7 +123,7 @@ export const modesChacha: Scene<ChaStep> = {
     const words: El[] = Array.from({ length: 16 }, (_, w): El[] => [
       { key: `word-${w}`, tag: 'rect', role: role(w), x: wordX(w), y: wordY(w), a: { width: 100, height: 22 } },
       { key: `on-fill-${w}-hex`, tag: 'text', role: 'plain', x: wordX(w) + 8, y: wordY(w) + 16, text: s.state[w].toString(16).padStart(8, '0'), real: true, a: { 'font-size': 12 } },
-      { key: `on-fill-${w}-name`, tag: 'text', role: 'plain', x: wordX(w) + 70, y: wordY(w) + 15, text: WORD_NAME(w), a: { 'font-size': 10 } },
+      { key: `on-fill-${w}-name`, tag: 'text', role: 'plain', x: wordX(w) + 66, y: wordY(w) + 15, text: WORD_NAME(w), a: { 'font-size': 10 } },
     ]).flat();
     const switches: El[] = WORD_ROW.flatMap((w, r): El[] =>
       Array.from({ length: 32 }, (_, p): El => {
@@ -573,7 +573,7 @@ export const modesTamper: Scene<TamperStep> = {
   notes: ['modes.tag.key', 'modes.tag.tls', 'modes.tag.both', 'modes.tag.ghash', 'modes.tag.drop'],
   view: [470, 560],
   parts: [
-    { title: 'What is sent', say: 'modes.tag.sent' },
+    { title: 'What the tag covers', say: 'modes.tag.sent' },
     { title: 'Compute the tag', say: 'modes.tag.poly' },
     { title: 'Compare', say: 'modes.tag.compare' },
     { title: 'Change one switch', say: 'modes.tag.tamper' },
@@ -592,6 +592,8 @@ export const modesTamper: Scene<TamperStep> = {
       els.push({ key: `blk-label-${b}`, tag: 'text', role: 'plain', x: 214, y: 52 + 18 * b, text: blockName(b, s.aadBlocks, s.blocks), a: { 'font-size': 11 } });
     }
     for (let b = 0; b < s.blockNo; b++) els.push({ key: `read-${b}`, tag: 'rect', role: 'plain', x: 200, y: 40 + 18 * b, n: 'blockNo', a: { width: 8, height: 14 } });
+    // The block being read has a frame round it.
+    if (s.phase.endsWith('block')) els.push({ key: 'cursor', tag: 'rect', role: 'plain', x: 17, y: 37 + 18 * (s.blockNo - 1), a: { width: 180, height: 20 } });
     els.push({ key: 'acc-label', tag: 'text', role: 'plain', x: 20, y: 236, text: 'Running total, 130 switches', a: { 'font-size': 12 } });
     for (let p = 0; p < 130; p++) {
       const on = ((s.acc >> BigInt(129 - p)) & 1n) === 1n;

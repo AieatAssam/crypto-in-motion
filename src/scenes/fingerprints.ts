@@ -720,16 +720,17 @@ export const fpExtend: Scene<ExtendStep> = {
   },
   draw(s) {
     const out: El[] = [];
-    const resume = s.kind === 'resume';
+    // The outsider's two steps show the key as they see it: a gap of known length.
+    const outside = s.kind === 'resume' || s.kind === 'extend';
     const keyEnd = s.keyBytes;
     const msgEnd = s.keyBytes + s.msgBytes;
     for (let i = 0; i < s.blockBytes; i++) {
-      const role: Role = i < keyEnd ? (resume ? 'plain' : 'secret') : i < msgEnd ? 'message' : 'plain';
+      const role: Role = i < keyEnd ? (outside ? 'plain' : 'secret') : i < msgEnd ? 'message' : 'plain';
       const n = i < keyEnd ? 'keyBytes' : i < msgEnd ? 'msgBytes' : 'glueBytes';
       out.push({ key: `b1-${i}`, tag: 'rect', role, x: 16 + i * 6, y: 60, a: { width: 5, height: 16 }, n });
     }
     out.push(
-      txt('key-label', 16, 92, resume ? 'key not known' : 'key', resume ? 'plain' : 'secret', undefined, 12),
+      txt('key-label', 16, 92, outside ? 'key not known' : 'key', outside ? 'plain' : 'secret', undefined, 12),
       txt('msg-text', 132, 92, s.msgText, s.kind === 'publish' ? 'public' : 'message', 'msgText', 12),
       txt('pad-label', 268, 92, 'padding SHA-256 adds', 'plain', undefined, 12),
     );

@@ -29,7 +29,7 @@ const CLOCK: Dial = { cx: 220, cy: 530, r: 140 };
 /** Value columns of the table at the top. */
 const COL = [280, 330, 380];
 /** The two lines under the clock that say what this step did, and two for the real numbers. */
-const DID = [736, 764];
+const DID = [752, 780];
 const REAL_Y = [792, 810];
 const THICK = { style: 'stroke-width: 6px' };
 const round1 = (x: number) => Math.round(x * 10) / 10;
@@ -1045,8 +1045,9 @@ export const slhTree: Scene<TreeStep> = {
   caption(s) {
     if (s.kind === 'leaves') return `${s.leafCount} one-time public keys: ${s.leaves.join(', ')}.`;
     if (s.kind === 'pairs') return `Fingerprint them in pairs, ${s.pairs!.join(' and ')}, then once more: ${s.root}, the root.`;
-    if (s.kind === 'root') return `${s.root} is the root, and the public key is ${s.pk}.`;
+    if (s.kind === 'root') return `The root, ${s.root}, is the public key.`;
     if (s.kind === 'sign') return `The signature uses leaf ${s.leafNo} of ${s.leafCount}. It sends ${s.auth!.join(' and ')} beside its path.`;
+    if (s.kind === 'climb' && s.node === s.root) return `Climb level ${s.level}: the node is ${s.node}, the top of the tree.`;
     if (s.kind === 'climb') return `Climb level ${s.level}: the node is ${s.node}, fingerprinted with its sibling next.`;
     if (s.kind === 'match') return `The climb ends at ${s.rebuilt}, which is the public key. Valid.`;
     return `Changed to ${s.msg}, the climb ends at ${s.rebuilt}, not ${s.pk}. Rejected.`;

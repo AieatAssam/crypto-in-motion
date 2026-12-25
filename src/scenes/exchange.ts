@@ -415,11 +415,11 @@ export const curveLadder: Scene<LadderRow> = {
       if (s.phase === 'send') return `${who}, ${same}after ${s.round} rounds: ${s.times} times the start. It sends ${s.at}, the left-right position.`;
       return `${who}, after ${s.round} rounds of its own count: at ${s.at}.`;
     }
-    const lead = s.phase === 'finish' ? `${who} starts from ${s.start}, the ${s.who === 'browser' ? "server's" : "browser's"} point. ` : '';
-    if (s.at === 'none') return `${lead}${who}, round ${s.round}: choice is off. Still at the empty point.`;
-    const where = s.times === 1n ? 'the start' : `${s.times} times`;
-    if (s.bit === 1) return `${lead}${who}, round ${s.round}: choice is on. Double and move one further: at ${where}.`;
-    return `${lead}${who}, round ${s.round}: choice is off. Double: at ${where}.`;
+    if (s.phase === 'finish') return `${who} walks its own count again, from ${s.start}, ` + `the place the ${s.who === 'browser' ? 'server' : 'browser'} sent.`;
+    if (s.times === 1n) return `${who}, round ${s.round}: the choice is on, so step onto the starting point.`;
+    if (s.at === 'none') return `${who}, round ${s.round}: choice is off. Still at the empty point.`;
+    if (s.bit === 1) return `${who}, round ${s.round}: the choice is on. ` + `Double and go one further, to ${s.times} times the start.`;
+    return `${who}, round ${s.round}: the choice is off. Double, to ${s.times} times the start.`;
   },
   check: {
     label: 'Try your own secrets',

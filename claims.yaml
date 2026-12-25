@@ -183,8 +183,8 @@
 
 - id: rsa.loop.half
   text: Go to the place halfway round the loop. The numbers one below it and one above it often each share a side with the count, and finding a shared factor is quick. When this does not work, another starting number is tried.
-  evidence: test
-  pointer: tests/rsa.test.ts
+  evidence: citation
+  pointer: https://crypto.stanford.edu/~dabo/pubs/papers/RSA-survey.pdf
 
 - id: rsa.loop.shor
   text: On this small clock we can walk the loop one step at a time. A quantum computer running Shor's algorithm finds the loop length without walking it. How it does that is not shown here.
@@ -515,7 +515,7 @@
   pointer: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf
 
 - id: fp.what.goal
-  text: A fingerprint is a short, fixed-size summary of any input. Computers use it to check that two things are the same without comparing them in full.
+  text: A fingerprint is a short summary of any input, always the same size. Two inputs can then be compared by their fingerprints alone.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.sha2.goal
@@ -654,7 +654,7 @@
   pointer: tests/fingerprints.test.ts
 
 - id: fp.pw.goal
-  text: A site can store a value computed from each password instead of the password, and still check a login. If the stored values leak, no known way leads back to a password except guessing.
+  text: A site can store a value computed from each password instead of the password, and still check a login. If the stored values leak, a thief can still guess passwords and test each guess. This scene shows two ways to make that harder.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.pw.slow
@@ -696,7 +696,7 @@
   pointer: tests/modes.test.ts
 
 - id: chacha.goal
-  text: ChaCha20 is a second scrambler, for devices where AES is slow. It makes a stream of bytes from a key, and the bytes are then flipped into the message.
+  text: ChaCha20 is a second scrambler, built in a different way from AES. It makes a stream of bytes from a key, and the bytes are then flipped into the message.
   evidence: test
   pointer: tests/modes.test.ts
 
@@ -786,7 +786,7 @@
   pointer: tests/modes.test.ts
 
 - id: modes.tag.sent
-  text: This is what travels, one row for every 16 bytes. The message in it is already scrambled. With it goes a tag, 16 bytes computed from all these rows and two secret numbers that only the two sides know.
+  text: These are the rows the tag covers, 16 bytes each. The message in them is already scrambled, and the last row holds two lengths. The tag is 16 bytes, computed from all the rows and two secret numbers that only the two sides know.
   evidence: test
   pointer: tests/modes.test.ts
 
@@ -1243,7 +1243,7 @@
   pointer: tests/signatures.test.ts
 
 - id: sig.chain.held
-  text: Before any page is opened, the browser already holds a few names and public keys that it trusts. They are called roots. This one is where the chain will end.
+  text: The browser in this small example already holds one name and public key that it trusts. It is called a root, and it is where the chain will end.
   evidence: test
   pointer: tests/signatures.test.ts
 
@@ -1317,7 +1317,7 @@
   pointer: tests/mldsa.test.ts
 
 - id: mldsa.reject.rule
-  text: So there is a limit. Answers past 5 either way are thrown away, and the answers that remain are the same whatever the secret.
+  text: So there is a limit. Answers past 5 either way are thrown away, and the possible answers that remain are the same whatever the secret.
   evidence: test
   pointer: tests/mldsa.test.ts
 
@@ -1388,8 +1388,8 @@
 
 - id: slhdsa.chain.goal
   text: A signature can be built from fingerprints alone. It rests on one fact. A fingerprint is quick to take, and there is no known way to go backwards from it.
-  evidence: test
-  pointer: tests/slhdsa.test.ts
+  evidence: citation
+  pointer: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf
 
 - id: slhdsa.chain.check
   text: The checker takes fingerprints from each revealed point on to the end of its chain. If the fingerprint of all the ends is the public key, the signature is good.
@@ -1462,7 +1462,7 @@
   pointer: https://www.rfc-editor.org/rfc/rfc8448#section-3
 
 - id: together.order.goal
-  text: Every secure page starts with a short exchange of messages called the handshake. This is a recording of one, from the first message to the last.
+  text: A secure connection starts with a short exchange of messages called the handshake. This is a recording of one, from the first message to the last.
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8448#section-3
 
@@ -1582,7 +1582,7 @@
   pointer: tests/together.test.ts
 
 - id: together.chain.thief
-  text: The chain is made of fingerprints, so it only runs forwards. A thief who copies a chain key can work out the keys that come after it, and has no known way to the ones before.
+  text: A thief who copies a chain key can work out every key that comes after it. The earlier chain keys have been thrown away, and there is no known way back to them from a fingerprint.
   evidence: test
   pointer: tests/together.test.ts
 
@@ -1777,7 +1777,7 @@
   pointer: tests/maths.test.ts
 
 - id: maths.xor.goal
-  text: Most scrambling on the web ends with one simple move, flipping switches. The same move that locks a message also opens it.
+  text: ChaCha20 and AES in counter mode both end with one simple move, flipping switches. The same move that locks a message also opens it.
   evidence: test
   pointer: tests/maths.test.ts
 

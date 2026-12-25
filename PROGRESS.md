@@ -82,4 +82,4 @@ A ninth tab, "The maths, step by step", set apart at the end of the row because 
 
 ### Clearer scenes, first two (2026-12-24)
 
-Scenes can be told in stages. "Meeting on a clock" (43 steps to 24) and "Inside SHA-256" (68 to 22) are reworked that way. Two lessons fill the gap noted above: adding two points on a curve, and how a hash mixes. A browser test now fails on any label that leaves its picture. Still to do: move the other scenes over once the direction is agreed. The hardest to follow are the ML-DSA and ML-KEM clocks, the ECDSA walk, ChaCha20 and the TLS key schedule.
+Scenes can be told in stages. "Meeting on a clock" (43 steps to 24) and "Inside SHA-256" (68 to 22) are reworked that way. Two lessons fill the gap noted above: adding two points on a curve, and how a hash mixes. A browser test now fails on any label that leaves its picture. The direction was agreed on 2026-12-24 and the other scenes with more than one idea have moved over too. A unit test checks that every staged scene runs through its stages in order.

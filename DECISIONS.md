@@ -57,7 +57,7 @@ An audit with the Hallmark design skill (app scope) found two things worth fixin
 
 ## Scenes told in stages
 
-The words about a scene used to sit together above or beside it while the run went on for up to 68 steps. A scene can now name its stages (`parts`). The current stage and its one claim show directly above the picture, and a press on a stage goes to its first step. "Meeting on a clock", "Inside SHA-256" and the two newest lessons use this. The rest still work as before and can move over one at a time.
+The words about a scene used to sit together above or beside it while the run went on for up to 68 steps. A scene can now name its stages (`parts`). The current stage and its one claim show directly above the picture, and a press on a stage goes to its first step. Every scene with more than one idea uses this. Long repeated runs are cut to the steps that teach something, and the caption says how many were passed over. For example the RSA key scene went from 53 steps to 16. Every value is still computed, and the checks in `trace()` still run over the full walk. Scenes with one idea, such as the size charts and the smaller lessons, have no stages. On a narrow screen the goal of a staged scene comes before the picture.
 
 - Play rests on a step for as long as its caption takes to read, but at least 1.25 seconds. This replaces the fixed 1.25 seconds above.
 - Values on the way had the same faint outline as frames. They now have their own role, `working`, drawn solid.

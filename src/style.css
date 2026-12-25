@@ -314,8 +314,10 @@ main > section > .back {
 .text > * {
   order: 2;
 }
+/* A scene told in stages opens with what it is for, so that comes before the picture. */
 .text > h3,
-.text > .links {
+.text > .links,
+.text > .goal {
   order: 0;
 }
 .stage {

@@ -224,6 +224,12 @@ function onRing(pos: bigint, n: bigint, radius = RING.r) {
   return { x: RING.cx + radius * Math.sin(turn), y: RING.cy - radius * Math.cos(turn) };
 }
 
+/** Where the number of a marked position goes: outside the ring, centred on the mark. */
+function beside(pos: bigint, n: bigint) {
+  const { x, y } = onRing(pos, n, RING.r + 19);
+  return { x, y: y + 4 };
+}
+
 export const randRepeat: Scene<RepeatStep> = {
   id: 'rand-repeat',
   title: 'One number used twice',
@@ -289,7 +295,7 @@ export const randRepeat: Scene<RepeatStep> = {
     if (i >= 3) {
       const dz = s.dz!;
       const ds = s.ds!;
-      const at = (p: bigint) => onRing(p, s.order, RING.r + 14);
+      const at = (p: bigint) => beside(p, s.order);
       els.push(
         { key: 'dz', tag: 'text', role: 'attacker', x: 252, y: 150, text: dz, k: 'dz' },
         { key: 'dz-label', tag: 'text', role: 'plain', x: 278, y: 150, text: 'fingerprints apart' },
@@ -308,7 +314,7 @@ export const randRepeat: Scene<RepeatStep> = {
         { key: 'k', tag: 'text', role: 'attacker', x: 252, y: 206, text: k, k: 'k' },
         { key: 'k-label', tag: 'text', role: 'plain', x: 278, y: 206, text: 'the repeated count' },
         { key: 'mark-k', tag: 'circle', role: 'attacker', ...onRing(k, s.order), a: { r: 5 } },
-        { key: 'mark-k-t', tag: 'text', role: 'attacker', ...onRing(k, s.order, RING.r + 14), text: k, k: 'k', a: { 'text-anchor': 'middle' } },
+        { key: 'mark-k-t', tag: 'text', role: 'attacker', ...beside(k, s.order), text: k, k: 'k', a: { 'text-anchor': 'middle' } },
         { key: 'real-d', tag: 'text', role: 'plain', real: true, x: 8, y: 372, text: `d = (${s.s1} * ${s.k} - ${s.z1}) / ${s.r} mod ${s.order}` },
       );
     }

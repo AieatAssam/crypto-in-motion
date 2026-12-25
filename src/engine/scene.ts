@@ -236,7 +236,7 @@ export function mount(scene: Scene, root: HTMLElement) {
     'div',
     { className: 'text' },
     h('h3', { textContent: scene.title }),
-    ...scene.intro.map((id) => claimP(id)),
+    ...scene.intro.map((id) => claimP(id, parts ? 'goal' : '')),
     h('h4', { textContent: 'Check it yourself' }),
     form,
     ...(scene.notes ?? []).map((id) => claimP(id, 'note')),

@@ -336,7 +336,7 @@ export const togetherSchedule: Scene<S2> = {
     }
     const [cx, cy] = POS[s.id];
     // One value has a box round it, or the whole row when a step makes a row.
-    els.push(R('cursor', cx - 6, cy - 22, s.last === s.id ? 70 : POS[s.last][0] - cx + 76, 34));
+    els.push(R('cursor', cx - 6, cy - 28, s.last === s.id ? Math.max(80, 7 * LABEL[s.id].length + 10) : POS[s.last][0] - cx + 80, 36));
     if (s.shown.handshake) els.push(T('in-shared', 100, 140, 'shared secret', { role: 'secret', size: 11 }));
     if (s.mixed) els.push(T('in-hash', cx, cy + 22, s.mixed, { size: 11 }));
     els.push(T('made', 20, 538, s.made, { size: 13, k: 'made' }));
