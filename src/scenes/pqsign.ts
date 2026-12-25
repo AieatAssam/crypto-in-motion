@@ -207,8 +207,8 @@ interface SignStep extends ClockFields {
 export const mldsaSign: Scene<SignStep> = {
   id: 'mldsa-sign',
   title: 'Commit, challenge, answer',
-  intro: ['quantum.signatures', 'mldsa.standard', 'mldsa.sign.idea'],
-  notes: ['mldsa.sign.size', 'mldsa.note.round'],
+  intro: ['mldsa.sign.idea'],
+  notes: ['quantum.signatures', 'mldsa.standard', 'mldsa.sign.size', 'mldsa.note.round'],
   view: [W, 822],
   parts: [
     { title: 'What the signer has', say: 'mldsa.sign.has' },

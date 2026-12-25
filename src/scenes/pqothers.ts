@@ -86,8 +86,8 @@ interface FalconStep {
 export const pqFalcon: Scene<FalconStep> = {
   id: 'pq-falcon',
   title: 'Signing with short secret steps',
-  intro: ['pqothers.status', 'pqfalcon.grid'],
-  notes: ['pqfalcon.public-rate', 'pqfalcon.public-real', 'pqfalcon.flat', 'pqfalcon.dims', 'pqfalcon.leak', 'pqfalcon.leak-history', 'pqfalcon.random', 'pqfalcon.collide', 'pqfalcon.size'],
+  intro: ['pqfalcon.grid'],
+  notes: ['pqothers.status', 'pqfalcon.public-rate', 'pqfalcon.public-real', 'pqfalcon.flat', 'pqfalcon.dims', 'pqfalcon.leak', 'pqfalcon.leak-history', 'pqfalcon.random', 'pqfalcon.collide', 'pqfalcon.size'],
   view: [460, 506],
   parts: [
     { title: 'Two sets of steps', say: 'pqfalcon.bases' },

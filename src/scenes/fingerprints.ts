@@ -939,8 +939,8 @@ export const fpHmac: Scene<HmacStep> = {
         txt('differ-label', 46, 300, `of ${s.outBits} switches differ`, 'plain', undefined, 12),
         realTxt(txt('extended', 16, 324, s.extendedHex, 'attacker', 'extendedHex', 11)),
         realTxt(txt('real', 16, 340, s.realHex, 'public', 'realHex', 11)),
-        { key: 'ok-mark', tag: 'circle', role: s.rejected ? 'ok' : 'fail', x: 22, y: 366, a: { r: 5 } },
-        txt('ok-label', 34, 370, s.rejected ? "server's check: rejected, values differ" : "server's check: accepted, values match", s.rejected ? 'ok' : 'fail', undefined, 12),
+        { key: 'ok-mark', tag: 'circle', role: s.rejected ? 'fail' : 'ok', x: 22, y: 366, a: { r: 5 } },
+        txt('ok-label', 34, 370, s.rejected ? "server's check: rejected, values differ" : "server's check: accepted, values match", s.rejected ? 'fail' : 'ok', undefined, 12),
       );
     }
     return out;

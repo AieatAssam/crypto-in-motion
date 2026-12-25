@@ -450,8 +450,8 @@ export const rsaLoop: Scene<LoopStep> = {
     if (gcd(below, n) !== sideA || gcd(above, n) !== sideB) throw new Error('the numbers either side of halfway must share the two sides');
     const end = { a, n, count: r, path, visited: r, r };
     steps.push({ ...end, phase: 'length', value: 1n });
-    steps.push({ ...end, phase: 'half', value: half, half });
-    steps.push({ ...end, phase: 'sides', value: half, half, below, above, sideA, sideB });
+    steps.push({ ...end, phase: 'half', count: r / 2n, value: half, half });
+    steps.push({ ...end, phase: 'sides', count: r / 2n, value: half, half, below, above, sideA, sideB });
     return steps;
   },
   draw(s) {
@@ -474,7 +474,7 @@ export const rsaLoop: Scene<LoopStep> = {
     if (s.half !== undefined) {
       texts.push(
         { key: 'half', tag: 'text', role: 'attacker', x: 40, y: 378, text: s.half, k: 'half' },
-        { key: 'half-label', tag: 'text', role: 'plain', x: 70, y: 378, text: 'halfway round the loop' },
+        { key: 'half-label', tag: 'text', role: 'plain', x: 70, y: 378, text: 'halfway round, after half the steps' },
       );
     }
     if (s.phase === 'sides') {
@@ -501,7 +501,7 @@ export const rsaLoop: Scene<LoopStep> = {
   },
   caption(s, i, all) {
     if (s.phase === 'sides') return `${s.below} shares ${s.sideA} with ${s.n}, and ${s.above} shares ${s.sideB}. Those are the secret sides.`;
-    if (s.phase === 'half') return `Halfway round, after ${s.count / 2n} steps, the hand was at ${s.half}.`;
+    if (s.phase === 'half') return `Halfway round, after ${s.count} steps, the hand was at ${s.half}.`;
     if (s.phase === 'length') return `The loop length is ${s.r}. Everything else follows from this one number.`;
     if (s.count === 0n) return 'Start at 1. Nothing multiplied yet.';
     if (s.value === 1n) return `Back at 1 after ${s.count} steps. From here the walk would repeat.`;

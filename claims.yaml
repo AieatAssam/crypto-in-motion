@@ -201,7 +201,7 @@
   pointer: tests/mlkem.test.ts
 
 - id: mlkem.key.goal
-  text: The receiver publishes a key that anyone can use to send a hidden choice, and keeps the few small numbers that open it.
+  text: In ML-KEM, the receiver publishes a key that anyone can use to send a hidden choice, and keeps the few small numbers that open it.
   evidence: test
   pointer: tests/mlkem.test.ts
 
@@ -1267,7 +1267,7 @@
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc5280#section-4.1
 - id: quantum.signatures
-  text: Signatures have the same problem. The quantum method that finds loop lengths also solves the factoring and discrete logarithm problems that RSA and curve signatures rest on.
+  text: Older signatures have the same problem as older key agreements. The quantum method that finds loop lengths also solves the factoring and discrete logarithm problems that RSA and curve signatures rest on.
   evidence: citation
   pointer: https://arxiv.org/abs/quant-ph/9508027
 
@@ -1277,7 +1277,7 @@
   pointer: https://doi.org/10.6028/NIST.FIPS.204
 
 - id: mldsa.sign.idea
-  text: The signer proves that they know the secret numbers without sending them. Each secret number is covered by a random one, which is never shown.
+  text: In ML-DSA, the signer proves that they know the secret numbers without sending them. Each secret number is covered by a random one, which is never shown.
   evidence: test
   pointer: tests/mldsa.test.ts
 
@@ -1582,7 +1582,7 @@
   pointer: tests/together.test.ts
 
 - id: together.chain.thief
-  text: A thief who copies a chain key can work out every key that comes after it. The earlier chain keys have been thrown away, and there is no known way back to them from a fingerprint.
+  text: A thief who copies a chain key can work out every key that comes after it. The earlier chain keys have already been thrown away.
   evidence: test
   pointer: tests/together.test.ts
 
