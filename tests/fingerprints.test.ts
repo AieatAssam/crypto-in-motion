@@ -1,6 +1,7 @@
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto';
 import { expect, test } from 'vitest';
-import { H0, K, pad, sha256, sha256Rounds, words } from '../src/crypto/sha2';
+import { H0, K, mixes, pad, round, schedule, sha256, sha256Rounds, words } from '../src/crypto/sha2';
+import { fpSha2 } from '../src/scenes/fingerprints';
 import { keccakF, SHA3_256_RATE, sha3_256, stateBits, steps, type Phase } from '../src/crypto/keccak';
 import { bits, concat, differing, extend, firstCollision, flip, hmacParts, hmacSha256, keyThenMessage, pbkdf2, prefix, tryInput, utf8 } from '../src/crypto/fingerprints';
 
@@ -354,4 +355,31 @@ test('PBKDF2: a wrong password guess gives a different value; the right one matc
 test('PBKDF2 refuses an iteration count below one', () => {
   expect(() => pbkdf2(utf8('a'), utf8('b'), 0, 32)).toThrow();
   expect(() => pbkdf2(utf8('a'), utf8('b'), 1.5, 32)).toThrow();
+});
+
+test('fp.sha2: the scene shows the real run, no starting word survives round 4, and rounds undo with the block but not the added start', () => {
+  const steps = fpSha2.trace();
+  const { rounds, digest } = sha256Rounds(utf8('abc'));
+  for (const s of steps.filter((t) => t.kind === 'slide' || t.kind === 'jump')) expect(s.words).toEqual(rounds[s.round - 1].s);
+  expect(steps.at(-1)!.words).toEqual(words(digest));
+  const kept = (n: number) => steps.find((s) => s.kind === 'slide' && s.round === n)!.origin.filter((o) => o.startsWith('h')).length;
+  expect([1, 2, 3, 4].map(kept)).toEqual([6, 4, 2, 0]);
+  // Undo one round: the six words that moved are known, mix two comes from them, and so mix one and the two missing words.
+  const undo = (s: number[], k: number, w: number) => {
+    const [a, b, c, e, f, g] = [s[1], s[2], s[3], s[5], s[6], s[7]];
+    const t1 = (s[0] - mixes([a, b, c, 0, e, f, g, 0], k, w)[1]) >>> 0;
+    return [a, b, c, (s[4] - t1) >>> 0, e, f, g, (t1 - mixes([a, b, c, 0, e, f, g, 0], k, w)[0]) >>> 0];
+  };
+  const w = schedule(pad(utf8('abc')));
+  let s = rounds.at(-1)!.s;
+  for (let i = 63; i >= 0; i--) {
+    const before = undo(s, K[i], w[i]);
+    expect(round(before, K[i], w[i])).toEqual(s);
+    s = before;
+  }
+  expect(s).toEqual(H0);
+  expect(words(digest)).not.toEqual(rounds.at(-1)!.s);
+  // The first 16 rounds take the words of the block in order.
+  const block = pad(utf8('abc'));
+  expect(w.slice(0, 16)).toEqual([...words(block.slice(0, 32)), ...words(block.slice(32))]);
 });

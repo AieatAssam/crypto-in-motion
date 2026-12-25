@@ -28,11 +28,17 @@ export const H0 = PRIMES.slice(0, 8).map((p) => rootBits(p, 2n));
 
 const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
 
+/** The two mixes of a round: the first from words e to h, the round constant and the schedule word, the second from words a to c. */
+export function mixes([a, b, c, , e, f, g, h]: number[], k: number, w: number): [number, number] {
+  const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + k + w) >>> 0;
+  const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+  return [t1, t2];
+}
+
 /** One round of mixing. `s` is the eight working numbers a..h. */
 export function round(s: number[], k: number, w: number): number[] {
-  const [a, b, c, d, e, f, g, h] = s;
-  const t1 = (h + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + k + w) | 0;
-  const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+  const [a, b, c, d, e, f, g] = s;
+  const [t1, t2] = mixes(s, k, w);
   return [(t1 + t2) >>> 0, a, b, c, (d + t1) >>> 0, e, f, g];
 }
 

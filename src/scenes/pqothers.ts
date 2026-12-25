@@ -86,9 +86,16 @@ interface FalconStep {
 export const pqFalcon: Scene<FalconStep> = {
   id: 'pq-falcon',
   title: 'Signing with short secret steps',
-  intro: ['pqothers.status', 'pqfalcon.grid', 'pqfalcon.bases', 'pqfalcon.sign', 'pqfalcon.verify'],
-  notes: ['pqfalcon.public', 'pqfalcon.public-rate', 'pqfalcon.public-real', 'pqfalcon.flat', 'pqfalcon.dims', 'pqfalcon.leak', 'pqfalcon.leak-history', 'pqfalcon.random', 'pqfalcon.collide', 'pqfalcon.size'],
+  intro: ['pqfalcon.grid'],
+  notes: ['pqothers.status', 'pqfalcon.public-rate', 'pqfalcon.public-real', 'pqfalcon.flat', 'pqfalcon.dims', 'pqfalcon.leak', 'pqfalcon.leak-history', 'pqfalcon.random', 'pqfalcon.collide', 'pqfalcon.size'],
   view: [460, 506],
+  parts: [
+    { title: 'Two sets of steps', say: 'pqfalcon.bases' },
+    { title: 'Sign', say: 'pqfalcon.sign' },
+    { title: 'Check', say: 'pqfalcon.verify' },
+    { title: 'With the public steps only', say: 'pqfalcon.public' },
+  ],
+  partOf: (s) => [0, 1, 1, 1, 2, 2, 3][s.stage],
   trace() {
     const { c, g, v, b, bv } = sign(MSG);
     const grid = gridPoints(K.q, K.h, PLOT);
@@ -264,9 +271,15 @@ interface HqcStep {
 export const pqHqc: Scene<HqcStep> = {
   id: 'pq-hqc',
   title: 'Hiding four choices under flipped switches',
-  intro: ['pqhqc.why', 'pqhqc.key', 'pqhqc.send', 'pqhqc.open'],
+  intro: ['pqhqc.why'],
   notes: ['pqhqc.fail', 'pqhqc.fail-rate', 'pqhqc.fail-real', 'pqhqc.small', 'pqhqc.choices', 'pqhqc.real', 'pqhqc.chain', 'pqhqc.reduced'],
   view: [460, 380],
+  parts: [
+    { title: 'Make the key', say: 'pqhqc.key' },
+    { title: 'Send four choices', say: 'pqhqc.send' },
+    { title: 'Read them back', say: 'pqhqc.open' },
+  ],
+  partOf: (s) => [0, 1, 1, 2, 2, 2][s.stage],
   trace() {
     const d = sampleToy(HP, HSEED);
     const k = keygen(d.h, d.x, d.y);

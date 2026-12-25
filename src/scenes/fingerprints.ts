@@ -1,5 +1,5 @@
 import { bits, BLOCK, concat, differing, extend, firstCollision, flip, hex, hmacParts, hmacSha256, IPAD, keyThenMessage, OPAD, pbkdf2, prefix, tryInput, utf8 } from '../crypto/fingerprints';
-import { H0, pad, sha256, sha256Rounds, words } from '../crypto/sha2';
+import { H0, mixes, pad, sha256, sha256Rounds, words } from '../crypto/sha2';
 import { SHA3_256_RATE, sha3_256, stateBits } from '../crypto/keccak';
 import type { El, Role, Scene } from '../engine/scene';
 
@@ -63,9 +63,15 @@ interface WhatStep {
 export const fpWhat: Scene<WhatStep> = {
   id: 'fp-what',
   title: 'A fingerprint of any input',
-  intro: ['fp.what.size', 'fp.what.same', 'fp.what.flip'],
+  intro: ['fp.what.goal'],
   notes: ['fp.what.avalanche', 'fp.what.goals'],
   view: [480, 400],
+  parts: [
+    { title: 'Always 256 switches', say: 'fp.what.size' },
+    { title: 'Flip one switch', say: 'fp.what.flip' },
+    { title: 'The same input again', say: 'fp.what.same' },
+  ],
+  partOf: (s) => ({ input: 0, print: 0, flip: 1, printB: 1, differ: 1, again: 2 })[s.kind],
   trace() {
     const textA = 'crypto in motion';
     const a = utf8(textA);
@@ -142,7 +148,7 @@ export const fpWhat: Scene<WhatStep> = {
       out.push(realTxt(txt('hexB1', 16, 372, s.hexB1, 'public', 'hexB1', 11)), realTxt(txt('hexB2', 16, 386, s.hexB2, 'public', 'hexB2', 11)));
     }
     if (s.kind === 'differ') {
-      out.push(...grid('df', s.diff, 328, 150, 16, 9, 'plain', 'differ'), txt('df-label', 328, 142, 'switches that differ', 'plain', undefined, 11));
+      out.push(...grid('df', s.diff, 328, 150, 16, 9, 'working', 'differ'), txt('df-label', 328, 142, 'switches that differ', 'plain', undefined, 11));
       out.push(txt('differ', 328, 314, s.differ, 'plain', 'differ'), txt('differ-label', 360, 314, 'switches differ', 'plain', undefined, 12));
     }
     if (s.kind === 'again') {
@@ -197,202 +203,168 @@ const hex8 = (v: number) => v.toString(16).padStart(8, '0');
 const onRows = (rows: number[][]) => rows.reduce((n, row) => n + ones(row), 0);
 /** A 32-bit word as 32 switches, highest first. */
 const rowsOf = (ws: number[]) => ws.map((w) => bits(Uint8Array.of(w >>> 24, (w >>> 16) & 255, (w >>> 8) & 255, w & 255)));
-/** The length field at the end of a padded block is 8 bytes, 64 switches. */
-const LEN_BITS = 8 * 8;
-
 interface ShaStep {
-  kind: 'input' | 'pad' | 'start' | 'round' | 'add';
+  kind: 'input' | 'pad' | 'start' | 'mix1' | 'mix2' | 'slide' | 'jump' | 'last' | 'add';
   msg: string;
-  msgBytes: number;
-  msgBits: number[];
   msgBitCount: number;
   msgOn: number;
-  blockBits: number[];
-  padOn: number;
   padExtraOn: number;
+  blockBits: number[];
   lengthBits: number;
-  lengthSwitches: number;
-  blocks: number;
   rounds: number;
+  /** Rounds finished so far. */
   round: number;
-  on: number;
+  /** The eight words. `origin` names where each came from, so a word that moves keeps its drawing. */
   words: number[];
   origin: string[];
-  rows: number[][];
-  freshRows: number[];
-  hexWords: string[];
-  wBits: number[];
-  wOn: number;
-  kBits: number[];
-  kOn: number;
-  w: string;
-  k: string;
-  moved: number;
-  fresh: number;
+  on: number;
+  /** Which word of the block the round in progress takes in, counted from 0, while the block still has words to give. */
+  taking: number | null;
+  mix1: number[];
+  mix2: number[];
   digestHex: string;
 }
 
-function blockCells(s: ShaStep): El[] {
-  const onBits = s.kind === 'pad' ? s.blockBits : s.msgBits;
-  const out: El[] = [frame('blk-box', 40, 60, 256, 128)];
-  onBits.forEach((v, i) => {
-    if (!v) return;
-    const isMsg = i < s.msgBitCount;
-    out.push(sw(`blk-${i}`, 40 + (i % 32) * 8, 60 + Math.floor(i / 32) * 8, 7, isMsg ? 'message' : 'plain', isMsg ? 'msgOn' : 'padExtraOn'));
-  });
-  if (s.kind === 'pad') {
-    // The one switch added right after the message, and the length field at the end of the block.
-    const p = s.msgBitCount;
-    out.push(frame('cursor-one', 40 + (p % 32) * 8 - 2, 60 + Math.floor(p / 32) * 8 - 2, 11, 11), txt('one-label', 200, 50, 'one switch on', 'plain', undefined, 11));
-    const top = 60 + ((s.blockBits.length - LEN_BITS) / 32) * 8;
-    out.push(frame('cursor-length', 40, top - 2, 256, 20), txt('len-label', 304, top + 12, `length: ${s.lengthBits} bits`, 'plain', undefined, 12));
-  }
-  out.push(txt('msg-label', 40, 214, s.kind === 'pad' ? `padded block: ${s.blockBits.length} switches` : `message: ${s.msgBitCount} switches`));
-  out.push(txt('on-label', 20, 250, 'switches on'), txt('on', 150, 250, s.on, 'plain', 'on'));
-  out.push(txt('blocks-label', 20, 272, 'blocks'), txt('blocks', 150, 272, s.blocks, 'plain', 'blocks'));
-  return out;
+/** Rounds shown one at a time after the first, and the rounds shown after that, eight apart. */
+const SINGLE_ROUNDS = 8;
+const JUMP = 8;
+const WORD_X = 50;
+const WORD_CELL = 9;
+const wordTop = (j: number) => 146 + 28 * j;
+const oneRow = (w: number) => rowsOf([w])[0];
+
+/** 32 switches in a row, in a frame. `name` is the word's own key, so the row moves when the word does. */
+function wordRow(place: string, name: string, on: number[], y: number, role: Role, n?: string): El[] {
+  return [
+    frame(`${place}-box`, WORD_X - 2, y - 2, 32 * WORD_CELL + 3, 13),
+    ...on.flatMap((v, b) => (v ? [sw(`${name}-${b}`, WORD_X + b * WORD_CELL, y, WORD_CELL - 1, role, n)] : [])),
+  ];
 }
 
 export const fpSha2: Scene<ShaStep> = {
   id: 'fp-sha2',
   title: 'Inside SHA-256: padding and rounds',
-  intro: ['fp.sha2.pad', 'fp.sha2.rounds', 'fp.sha2.add'],
+  intro: ['fp.sha2.goal'],
   notes: ['fp.sha2.real'],
-  view: [480, 450],
+  view: [480, 470],
+  parts: [
+    { title: 'Fill a block', say: 'fp.sha2.pad' },
+    { title: 'Eight words', say: 'fp.sha2.start' },
+    { title: 'One round, slowly', say: 'fp.sha2.rounds' },
+    { title: 'All 64 rounds', say: 'fp.sha2.repeat' },
+    { title: 'Add the start back', say: 'fp.sha2.add' },
+  ],
+  partOf: (s) => (s.kind === 'input' || s.kind === 'pad' ? 0 : s.kind === 'start' ? 1 : s.kind === 'last' || s.kind === 'add' ? 4 : s.round <= 1 && s.taking === 0 ? 2 : 3),
   trace() {
     const msg = utf8('abc');
     const r = sha256Rounds(msg);
     if (hex(r.digest) !== hex(sha256(msg))) throw new Error('the rounds must give the digest');
     if (r.chain.at(-1)!.join() !== words(r.digest).join()) throw new Error('the last chain must equal the digest words');
-    const rounds = r.rounds.length;
     const padded = pad(msg);
     const blockBits = bits(padded);
     const msgBits = bits(msg);
-    const msgOn = ones(msgBits);
-    const padOn = ones(blockBits);
-    // The length field is the last LEN_BITS switches of the padded input; it must hold the message length in bits.
-    const lengthStart = padded.length - LEN_BITS / 8;
-    if (padded.slice(lengthStart).reduce((n, b) => n * 256 + b, 0) !== msg.length * 8) throw new Error('the length field must hold the message length in bits');
-    const meta = {
+    const rounds = r.rounds.length;
+    if (padded.length !== BLOCK) throw new Error('the message must fill one block');
+    let now: ShaStep = {
+      kind: 'input',
       msg: 'abc',
-      msgBytes: msg.length,
-      msgBits,
       msgBitCount: msgBits.length,
-      msgOn,
-      padOn,
-      padExtraOn: padOn - msgOn,
+      msgOn: ones(msgBits),
+      padExtraOn: ones(blockBits) - ones(msgBits),
+      blockBits: msgBits,
       lengthBits: msg.length * 8,
-      lengthSwitches: (padded.length - lengthStart) * 8,
-      blocks: padded.length / BLOCK,
       rounds,
-      blockBits: [] as number[],
       round: 0,
+      words: [],
+      origin: [],
       on: 0,
-      words: [] as number[],
-      origin: [] as string[],
-      rows: [] as number[][],
-      freshRows: [] as number[],
-      hexWords: [] as string[],
-      wBits: [] as number[],
-      wOn: 0,
-      kBits: [] as number[],
-      kOn: 0,
-      w: '',
-      k: '',
-      moved: 0,
-      fresh: 0,
+      taking: null,
+      mix1: [],
+      mix2: [],
       digestHex: '',
     };
-    const steps: ShaStep[] = [];
-    steps.push({ ...meta, kind: 'input', on: msgOn });
-    steps.push({ ...meta, kind: 'pad', blockBits, on: padOn });
-    const names = H0.map((_, j) => `h${j}`);
-    const startRows = rowsOf(H0);
-    steps.push({ ...meta, kind: 'start', words: [...H0], hexWords: H0.map(hex8), origin: names, rows: startRows, on: onRows(startRows) });
-    let origin = names;
-    r.rounds.forEach((rd, i) => {
-      // The round puts two new words at places 0 and 4; the other six move along one place.
-      origin = origin.map((_, j) => (j === 0 ? `r${i}a` : j === 4 ? `r${i}e` : origin[j - 1]));
-      const rows = rowsOf(rd.s);
-      const freshRows = origin.flatMap((o, j) => (o === `r${i}a` || o === `r${i}e` ? [j] : []));
-      const wBits = rowsOf([rd.w])[0];
-      const kBits = rowsOf([rd.k])[0];
-      steps.push({
-        ...meta,
-        kind: 'round',
-        round: i + 1,
-        words: rd.s,
-        hexWords: rd.s.map(hex8),
-        origin,
-        rows,
-        freshRows,
-        on: onRows(rows),
-        wBits,
-        wOn: ones(wBits),
-        kBits,
-        kOn: ones(kBits),
-        w: hex8(rd.w),
-        k: hex8(rd.k),
-        fresh: freshRows.length,
-        moved: origin.length - freshRows.length,
-      });
-    });
-    const last = r.chain.at(-1)!;
-    const lastRows = rowsOf(last);
-    steps.push({
-      ...meta,
-      kind: 'add',
-      round: rounds,
-      words: last,
-      hexWords: last.map(hex8),
-      origin: last.map((_, j) => `out${j}`),
-      rows: lastRows,
-      on: onRows(lastRows),
-      digestHex: hex(r.digest),
-    });
-    if (steps.length !== rounds + 4) throw new Error(`the trace must have ${rounds + 4} steps`);
+    const steps = [now];
+    const push = (change: Partial<ShaStep>) => steps.push((now = { ...now, mix1: [], mix2: [], ...change }));
+    const state = (ws: number[], origin: string[]) => ({ words: ws, origin, on: onRows(rowsOf(ws)) });
+    /** The round puts new words at places 1 and 5; the other six move down one place. */
+    const moved = (n: number) => now.origin.map((_, j) => (j === 0 ? `r${n}a` : j === 4 ? `r${n}e` : now.origin[j - 1]));
+    push({ kind: 'pad', blockBits });
+    push({ kind: 'start', ...state([...H0], H0.map((_, j) => `h${j}`)) });
+    const first = r.rounds[0];
+    const [t1, t2] = mixes(H0, first.k, first.w);
+    if ((t1 + t2) >>> 0 !== first.s[0] || (H0[3] + t1) >>> 0 !== first.s[4]) throw new Error('the two mixes must give the two new words');
+    push({ kind: 'mix1', taking: 0, mix1: oneRow(t1) });
+    push({ kind: 'mix2', taking: 0, mix1: oneRow(t1), mix2: oneRow(t2) });
+    for (let n = 1; n <= SINGLE_ROUNDS; n++) push({ kind: 'slide', taking: n - 1, round: n, ...state(r.rounds[n - 1].s, moved(n)) });
+    for (let n = SINGLE_ROUNDS + JUMP; n <= rounds; n += JUMP) push({ kind: 'jump', taking: n <= 16 ? n - 1 : null, round: n, ...state(r.rounds[n - 1].s, H0.map((_, j) => `after${n}-${j}`)) });
+    push({ kind: 'last', taking: null });
+    push({ kind: 'add', ...state(r.chain.at(-1)!, H0.map((_, j) => `out${j}`)), digestHex: hex(r.digest) });
     return steps;
   },
   draw(s) {
-    if (s.kind === 'input' || s.kind === 'pad') return blockCells(s);
     const out: El[] = [];
-    s.rows.forEach((row, j) => {
-      const y = 60 + 36 * j;
-      const fresh = s.freshRows.includes(j);
-      out.push(frame(`box${j}`, 38, y - 2, 290, 13), txt(`lbl-${j}`, 20, y + 9, 'abcdefgh'[j]));
-      if (fresh) out.push(frame(`cursor-new-${j}`, 36, y - 4, 294, 17));
-      row.forEach((v, b) => {
-        if (v) out.push(sw(`${s.origin[j]}-${b}`, 40 + b * 9, y, 8, 'plain', 'on'));
-      });
-      if (fresh) out.push(txt(`new-${j}`, 334, y + 8, 'new', 'plain', undefined, 11));
-      out.push(realTxt(txt(`hex-${j}`, 380, y + 8, s.hexWords[j], 'plain', `hexWords.${j}`, 11)));
+    // The block, one row for each of its 16 words.
+    // Large while it is being filled, then out of the way of the eight words.
+    const filling = s.kind === 'input' || s.kind === 'pad';
+    const cell = filling ? 12 : 5;
+    const [bx, by] = [50, 34];
+    out.push(txt('block-label', bx, 24, s.kind === 'input' ? 'the message, abc' : 'the padded block, 16 words, one per row', 'plain', undefined, 14), frame('block-box', bx, by, 32 * cell, 16 * cell));
+    s.blockBits.forEach((v, i) => {
+      if (!v) return;
+      const isMsg = i < s.msgBitCount;
+      out.push(sw(`blk-${i}`, bx + (i % 32) * cell, by + Math.floor(i / 32) * cell, cell - 1, isMsg ? 'message' : 'working', isMsg ? 'msgOn' : 'padExtraOn'));
     });
-    out.push(txt('round-label', 20, 340, 'Round'), txt('round', 74, 340, s.round, 'plain', 'round'), txt('rounds-label', 98, 340, `of ${s.rounds}`));
-    out.push(txt('on-label', 20, 362, 'switches on'), txt('on', 150, 362, s.on, 'plain', 'on'));
-    if (s.kind === 'round') {
-      out.push(txt('moved', 200, 340, `${s.fresh} new words, ${s.moved} moved along`));
-      out.push(txt('w-label', 20, 384, 'schedule word'), ...grid('w', s.wBits, 150, 381, 32, 6, 'message', 'wOn'));
-      out.push(txt('w-on', 350, 384, s.wOn, 'plain', 'wOn'), txt('w-on-label', 368, 384, 'switches on', 'plain', undefined, 12));
-      out.push(txt('k-label', 20, 412, 'round constant'), ...grid('k', s.kBits, 150, 409, 32, 6, 'plain', 'kOn'));
-      out.push(txt('k-on', 350, 412, s.kOn, 'plain', 'kOn'), txt('k-on-label', 368, 412, 'switches on', 'plain', undefined, 12));
-      out.push(realTxt(txt('w', 20, 434, s.w, 'message', 'w', 11)), realTxt(txt('k', 200, 434, s.k, 'plain', 'k', 11)));
+    if (s.kind === 'pad') out.push(txt('one-label', bx, 252, 'top row: abc, then one switch on'), txt('zero-label', bx, 274, 'middle: zeros'), txt('len-label', bx, 296, `bottom row: the length, ${s.lengthBits}`));
+    if (s.taking !== null) out.push(frame('cursor-take', bx - 3, by + s.taking * cell - 2, 32 * cell + 6, cell + 3), txt('take-label', 224, by + s.taking * cell + 8, `round ${s.taking + 1} takes this word`));
+    else if (s.kind === 'jump') out.push(txt('take-label', 224, 78, 'later rounds take words'), txt('take-label2', 224, 96, 'stirred from these 16'));
+    if (!s.words.length) return out;
+
+    const fresh = s.kind === 'slide';
+    const role: Role = s.kind === 'add' ? 'public' : 'working';
+    s.words.forEach((w, j) => {
+      const y = wordTop(j);
+      out.push(txt(`name${j}`, 24, y + 10, j + 1, 'plain', undefined, 14), ...wordRow(`word${j}`, s.origin[j], oneRow(w), y, role, 'on'));
+      if (fresh) out.push(txt(`tag${j}`, 346, y + 10, j === 0 || j === 4 ? 'new' : `was word ${j}`, 'plain', undefined, 13));
+      out.push(realTxt(txt(`hex${j}`, 412, y + 10, hex8(w), 'plain', undefined, 11)));
+    });
+    // The words the current mix reads are outlined.
+    const reads = (from: number, to: number) => frame('cursor-reads', WORD_X - 6, wordTop(from) - 7, 32 * WORD_CELL + 11, 28 * (to - from) + 23);
+    if (s.kind === 'mix1') out.push(reads(4, 7));
+    if (s.kind === 'mix2') out.push(reads(0, 2));
+    if (s.mix1.length) out.push(txt('mix1-label', WORD_X, 384, 'mix one: words 5 to 8, the block word, a constant', 'plain', undefined, 13), ...wordRow('mix1', 'mix1', s.mix1, 392, 'working'));
+    if (s.mix2.length) out.push(txt('mix2-label', WORD_X, 426, 'mix two: words 1 to 3', 'plain', undefined, 13), ...wordRow('mix2', 'mix2', s.mix2, 434, 'working'));
+    if (!s.mix1.length && s.kind !== 'start') {
+      // How far the 64 rounds have come.
+      const w = 32 * WORD_CELL + 3;
+      out.push(frame('bar-box', WORD_X - 2, 400, w, 12), sw('bar', WORD_X - 2, 400, 12, 'working'));
+      out.at(-1)!.a = { width: (w * s.round) / s.rounds, height: 12 };
+      out.push(txt('round', WORD_X, 436, s.round, 'plain', 'round', 14), txt('round-label', WORD_X + 26, 436, `of ${s.rounds} rounds done`, 'plain', undefined, 14));
     }
-    if (s.kind === 'start') out.push(txt('start-label', 200, 340, 'starting words'));
-    if (s.kind === 'add') out.push(txt('add-label', 200, 340, 'starting words added back'), realTxt(txt('digest', 20, 434, s.digestHex, 'public', 'digestHex', 11)));
+    if (s.kind === 'add') out.push(txt('print-label', 346, wordTop(0) + 10, 'the fingerprint'), realTxt(txt('digest', 20, 460, s.digestHex, 'public', 'digestHex', 11)));
     return out;
   },
   caption(s) {
     switch (s.kind) {
       case 'input':
-        return `Input: ${s.msg}, ${s.msgBitCount} switches, ${s.msgOn} of them on.`;
+        return `The message ${s.msg} is ${s.msgBitCount} switches. A block needs ${BLOCK * 8}.`;
       case 'pad':
-        return `Padded to ${s.blocks} block: one switch, zeros, the length, ${s.lengthBits}, in the last ${s.lengthSwitches} switches.`;
+        return `Padding fills the block: one switch on, zeros, and the length ${s.lengthBits} at the end.`;
       case 'start':
-        return 'Start: eight fixed words, one per letter a to h.';
-      case 'round':
-        return `Round ${s.round} of ${s.rounds}: ${s.fresh} new words, ${s.moved} move along one place.`;
+        return 'Eight starting words, the same for every message.';
+      case 'mix1':
+        return 'Mix one stirs words 5 to 8 together with the first word of the block.';
+      case 'mix2':
+        return 'Mix two stirs words 1 to 3.';
+      case 'slide':
+        if (s.round === 1) return 'All words move down. Both mixes make word 1. Mix one goes into word 5.';
+        if (s.round === 4) return 'Round 4 done. No starting word is left as it was.';
+        return `Round ${s.round}: two new words, and six move down one place.`;
+      case 'jump':
+        return s.round === s.rounds ? `All ${s.rounds} rounds are done.` : `${JUMP} rounds later: ${s.round} of ${s.rounds} done.`;
+      case 'last':
+        return 'These eight words are not the fingerprint yet.';
       case 'add':
-        return `After ${s.rounds} rounds the starting words are added back. That is the fingerprint.`;
+        return 'Each starting word is added to the word in its place. This is the fingerprint.';
     }
   },
   check: {
@@ -439,9 +411,15 @@ const CAP_BITS = STATE_BITS - RATE_BITS;
 export const fpSha3: Scene<SpongeStep> = {
   id: 'fp-sha3',
   title: 'Inside SHA-3: the sponge',
-  intro: ['fp.sha3.state', 'fp.sha3.absorb', 'fp.sha3.stir'],
+  intro: ['fp.sha3.goal'],
   notes: ['fp.sha3.capacity', 'fp.sha3.layout'],
   view: [480, 330],
+  parts: [
+    { title: 'A large state', say: 'fp.sha3.state' },
+    { title: 'Take the message in', say: 'fp.sha3.absorb' },
+    { title: 'Stir, then read out', say: 'fp.sha3.stir' },
+  ],
+  partOf: (s) => ({ empty: 0, absorb: 1, stir: 2, squeeze: 2 })[s.kind],
   trace() {
     const phases: string[] = [];
     const states: bigint[][] = [];
@@ -478,11 +456,11 @@ export const fpSha3: Scene<SpongeStep> = {
     return steps;
   },
   draw(s) {
-    const outRole: Role = s.kind === 'absorb' ? 'message' : s.kind === 'squeeze' ? 'public' : 'plain';
+    const outRole: Role = s.kind === 'absorb' ? 'message' : s.kind === 'squeeze' ? 'public' : 'working';
     const out: El[] = [frame('state-box', 16, 30, 384, 150)];
     s.switches.forEach((v, i) => {
       if (!v) return;
-      const role: Role = i < s.outBits ? outRole : 'plain';
+      const role: Role = i < s.outBits ? outRole : 'working';
       const n = i < s.outBits ? 'outOn' : i < s.rateBits ? 'restOn' : 'capOn';
       // Switch i is bit i % 64 of lane floor(i / 64): one row per lane, lowest bit first.
       out.push(sw(`s-${i}`, 16 + (i % LANE_BITS) * 6, 30 + Math.floor(i / LANE_BITS) * 6, 5, role, n));
@@ -556,9 +534,15 @@ const COLLIDE_KEPT = 16;
 export const fpCollide: Scene<CollideStep> = {
   id: 'fp-collide',
   title: 'Two inputs, the same first switches',
-  intro: ['fp.collide.pairs', 'fp.collide.why', 'fp.collide.growth'],
+  intro: ['fp.collide.goal'],
   notes: ['fp.collide.real', 'fp.collide.note', 'fp.collide.sha1'],
   view: [480, 480],
+  parts: [
+    { title: 'Try one input after another', say: 'fp.collide.pairs' },
+    { title: 'Pairs pile up', say: 'fp.collide.why' },
+    { title: 'A match', say: 'fp.collide.growth' },
+  ],
+  partOf: (s) => (s.match ? 2 : s.tries > 4 ? 1 : 0),
   trace() {
     const all: { i: number; value: number }[] = [];
     const c = firstCollision(COLLIDE_KEPT, COLLIDE_LABEL, (i, value) => all.push({ i, value }));
@@ -693,8 +677,15 @@ interface ExtendStep {
 export const fpExtend: Scene<ExtendStep> = {
   id: 'fp-extend',
   title: 'Why key then message is not enough',
-  intro: ['fp.extend.naive', 'fp.extend.how', 'fp.extend.len'],
+  intro: ['fp.extend.goal'],
+  notes: ['fp.extend.len'],
   view: [480, 350],
+  parts: [
+    { title: 'Key first, then message', say: 'fp.extend.naive' },
+    { title: 'Carry on without the key', say: 'fp.extend.how' },
+    { title: 'The key holder checks', say: 'fp.extend.check' },
+  ],
+  partOf: (s) => ({ sign: 0, publish: 0, resume: 1, extend: 1, check: 2 })[s.kind],
   trace() {
     const tag = keyThenMessage(EXT_KEY, EXT_MSG);
     const { glue, forged } = extend(tag, EXT_KEY.length + EXT_MSG.length, EXT_SUFFIX);
@@ -729,16 +720,17 @@ export const fpExtend: Scene<ExtendStep> = {
   },
   draw(s) {
     const out: El[] = [];
-    const resume = s.kind === 'resume';
+    // The outsider's two steps show the key as they see it: a gap of known length.
+    const outside = s.kind === 'resume' || s.kind === 'extend';
     const keyEnd = s.keyBytes;
     const msgEnd = s.keyBytes + s.msgBytes;
     for (let i = 0; i < s.blockBytes; i++) {
-      const role: Role = i < keyEnd ? (resume ? 'plain' : 'secret') : i < msgEnd ? 'message' : 'plain';
+      const role: Role = i < keyEnd ? (outside ? 'plain' : 'secret') : i < msgEnd ? 'message' : 'plain';
       const n = i < keyEnd ? 'keyBytes' : i < msgEnd ? 'msgBytes' : 'glueBytes';
       out.push({ key: `b1-${i}`, tag: 'rect', role, x: 16 + i * 6, y: 60, a: { width: 5, height: 16 }, n });
     }
     out.push(
-      txt('key-label', 16, 92, resume ? 'key not known' : 'key', resume ? 'plain' : 'secret', undefined, 12),
+      txt('key-label', 16, 92, outside ? 'key not known' : 'key', outside ? 'plain' : 'secret', undefined, 12),
       txt('msg-text', 132, 92, s.msgText, s.kind === 'publish' ? 'public' : 'message', 'msgText', 12),
       txt('pad-label', 268, 92, 'padding SHA-256 adds', 'plain', undefined, 12),
     );
@@ -775,7 +767,7 @@ export const fpExtend: Scene<ExtendStep> = {
     if (s.kind === 'check') {
       out.push(
         txt('server-label', 200, 168, "key holder's value", 'plain', undefined, 12),
-        ...grid('server', s.serverBits, 200, 186, 32, 5, 'plain', 'serverOn'),
+        ...grid('server', s.serverBits, 200, 186, 32, 5, 'working', 'serverOn'),
         realTxt(txt('server', 16, 256, s.serverHex, 'plain', 'serverHex', 11)),
         txt('equal', 16, 280, s.equal, 'plain', 'equal'),
         txt('equal-label', 44, 280, `of ${s.outBits} switches are equal`, 'plain', undefined, 12),
@@ -859,9 +851,15 @@ interface HmacStep {
 export const fpHmac: Scene<HmacStep> = {
   id: 'fp-hmac',
   title: 'HMAC: two nested fingerprints',
-  intro: ['fp.hmac.nest', 'fp.hmac.stops', 'fp.hmac.vectors'],
-  notes: ['fp.hmac.std'],
+  intro: ['fp.hmac.nest'],
+  notes: ['fp.hmac.vectors', 'fp.hmac.std'],
   view: [480, 400],
+  parts: [
+    { title: 'The first fingerprint', say: 'fp.hmac.inner' },
+    { title: 'The second fingerprint', say: 'fp.hmac.outer' },
+    { title: 'Try to carry on', say: 'fp.hmac.stops' },
+  ],
+  partOf: (s) => ({ key: 0, inner: 0, innerPrint: 0, outer: 1, tag: 1, try: 2 })[s.kind],
   trace() {
     const p = hmacParts(HM_KEY, HM_MSG);
     if (hex(p.tag) !== hex(hmacSha256(HM_KEY, HM_MSG))) throw new Error('the parts must give the HMAC tag');
@@ -925,8 +923,8 @@ export const fpHmac: Scene<HmacStep> = {
       }
       out.push(txt('msg-label', 120, 116, `message, ${s.msgBytes} bytes`));
     }
-    if (s.kind === 'innerPrint') out.push(...grid('inner', s.innerBits, 16, 140, 16, 9, 'plain', 'innerOn'), txt('inner-label', 176, 150, 'inner fingerprint'));
-    if (s.kind === 'outer') out.push(...grid('inner', s.innerBits, 16, 104, 16, 9, 'plain', 'innerOn'), txt('inner-label', 176, 114, 'fed into pass two'));
+    if (s.kind === 'innerPrint') out.push(...grid('inner', s.innerBits, 16, 140, 16, 9, 'working', 'innerOn'), txt('inner-label', 176, 150, 'inner fingerprint'));
+    if (s.kind === 'outer') out.push(...grid('inner', s.innerBits, 16, 104, 16, 9, 'working', 'innerOn'), txt('inner-label', 176, 114, 'fed into pass two'));
     if (s.kind === 'tag') {
       out.push(...grid('tag', s.tagBits, 16, 104, 16, 9, 'public', 'tagOn'), txt('tag-label', 176, 114, 'HMAC tag of the message'));
       out.push(txt('calls', 176, 150, s.calls, 'plain', 'calls'), txt('calls-label', 196, 150, 'SHA-256 runs'));
@@ -941,8 +939,8 @@ export const fpHmac: Scene<HmacStep> = {
         txt('differ-label', 46, 300, `of ${s.outBits} switches differ`, 'plain', undefined, 12),
         realTxt(txt('extended', 16, 324, s.extendedHex, 'attacker', 'extendedHex', 11)),
         realTxt(txt('real', 16, 340, s.realHex, 'public', 'realHex', 11)),
-        { key: 'ok-mark', tag: 'circle', role: s.rejected ? 'ok' : 'fail', x: 22, y: 366, a: { r: 5 } },
-        txt('ok-label', 34, 370, s.rejected ? "server's check: rejected, values differ" : "server's check: accepted, values match", s.rejected ? 'ok' : 'fail', undefined, 12),
+        { key: 'ok-mark', tag: 'circle', role: s.rejected ? 'fail' : 'ok', x: 22, y: 366, a: { r: 5 } },
+        txt('ok-label', 34, 370, s.rejected ? "server's check: rejected, values differ" : "server's check: accepted, values match", s.rejected ? 'fail' : 'ok', undefined, 12),
       );
     }
     return out;
@@ -1018,9 +1016,16 @@ interface PwStep {
 export const fpPassword: Scene<PwStep> = {
   id: 'fp-password',
   title: 'Storing passwords: salt and slowness',
-  intro: ['fp.pw.salt', 'fp.pw.slow', 'fp.pw.cost'],
+  intro: ['fp.pw.goal'],
   notes: ['fp.pw.minimum', 'fp.pw.vectors', 'fp.pw.scrypt', 'fp.pw.argon', 'fp.pw.notshown'],
   view: [480, 420],
+  parts: [
+    { title: 'Slow on purpose', say: 'fp.pw.slow' },
+    { title: 'What the site keeps', say: 'fp.pw.stored' },
+    { title: 'Guessing', say: 'fp.pw.cost' },
+    { title: 'Another salt', say: 'fp.pw.salt' },
+  ],
+  partOf: (s) => ({ setup: 0, repeat: 0, stored: 1, guess: 2, otherSalt: 3 })[s.kind],
   trace() {
     const salt = sha256(utf8('salt for ann')).slice(0, 16);
     const bobSalt = sha256(utf8('salt for bob')).slice(0, 16);
@@ -1091,13 +1096,13 @@ export const fpPassword: Scene<PwStep> = {
       ...grid('salt', s.saltBits, 16, 60, 32, 9, 'public', 'saltOn'),
     ];
     if (s.kind === 'repeat') {
-      out.push(...grid('val', s.shownBits, 16, 130, 16, 9, 'plain', 'runOn'));
+      out.push(...grid('val', s.shownBits, 16, 130, 16, 9, 'working', 'runOn'));
       out.push(txt('val-label', 16, 122, 'running value', 'plain', undefined, 12));
       out.push(txt('repeat-label', 176, 150, `repeat ${s.j} of ${s.count}`));
       out.push(txt('calls-label', 176, 172, 'SHA-256 runs:'), txt('calls', 290, 172, s.calls, 'plain', 'calls'));
     }
     if (s.kind === 'stored' || s.kind === 'guess' || s.kind === 'otherSalt') {
-      out.push(...grid('val', s.shownBits, 16, 130, 16, 9, 'plain', 'storedOn'));
+      out.push(...grid('val', s.shownBits, 16, 130, 16, 9, 'working', 'storedOn'));
       out.push(txt('val-label', 16, 122, 'stored on the server', 'public', undefined, 12));
     }
     if (s.kind === 'guess') {

@@ -3,7 +3,7 @@ import { add, centred, mul, sub } from '../crypto/mlkem';
 import { highBits, limits, keygen as mlKeygen, sampleInBall, sign as mlSign, TOY as ML, verifyDetail, type Attempt } from '../crypto/mldsa';
 import { Adrs, digits as slhDigits, keygen as slhKeygen, TOY as SLH, wots, wotsPkFromSig, wotsPkGen, wotsSign, xmssNode, xmssPkFromSig, xmssSign, type Ctx } from '../crypto/slhdsa';
 import { signatureSizes } from '../crypto/sigsizes';
-import type { El, Role, Scene } from '../engine/scene';
+import { quiet, type El, type Role, type Scene } from '../engine/scene';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const cc = (x: number) => centred(x, ML.q);
@@ -29,7 +29,7 @@ const CLOCK: Dial = { cx: 220, cy: 530, r: 140 };
 /** Value columns of the table at the top. */
 const COL = [280, 330, 380];
 /** The two lines under the clock that say what this step did, and two for the real numbers. */
-const DID = [736, 764];
+const DID = [752, 780];
 const REAL_Y = [792, 810];
 const THICK = { style: 'stroke-width: 6px' };
 const round1 = (x: number) => Math.round(x * 10) / 10;
@@ -207,9 +207,17 @@ interface SignStep extends ClockFields {
 export const mldsaSign: Scene<SignStep> = {
   id: 'mldsa-sign',
   title: 'Commit, challenge, answer',
-  intro: ['quantum.signatures', 'mldsa.standard', 'mldsa.sign.idea'],
-  notes: ['mldsa.sign.size', 'mldsa.note.round'],
+  intro: ['mldsa.sign.idea'],
+  notes: ['quantum.signatures', 'mldsa.standard', 'mldsa.sign.size', 'mldsa.note.round'],
   view: [W, 822],
+  parts: [
+    { title: 'What the signer has', say: 'mldsa.sign.has' },
+    { title: 'Draw a mask', say: 'mldsa.sign.mask' },
+    { title: 'Commit to it', say: 'mldsa.sign.commit' },
+    { title: 'Get the challenge', say: 'mldsa.sign.challenge' },
+    { title: 'Answer', say: 'mldsa.sign.answer' },
+  ],
+  partOf: (s) => ({ start: 0, mask: 1, multiply: 2, part: 2, challenge: 3, answerStart: 4, answer: 4, sent: 4 })[s.kind],
   trace() {
     const state: SignStep = {
       ...CLOCK_FIELDS,
@@ -290,28 +298,31 @@ export const mldsaSign: Scene<SignStep> = {
   },
   draw(s, i, all) {
     const c = CLOCK;
+    // Each row comes in at the stage that makes it, and steps back while no step uses it.
+    const { kind } = s;
+    const committing = kind === 'multiply' || kind === 'part';
+    const answering = kind === 'answerStart' || kind === 'answer';
     const els: El[] = [
-      txt('lab-msg', 12, 26, 'message to sign'),
-      txt('msg', COL[0], 26, s.msg, 'message', 'msg', VALUE),
-      txt('lab-grid', 12, 54, 'grid: a public table,'),
-      txt('lab-grid2', 12, 76, 'in the public key'),
-      txt('a00', COL[0], 54, s.a00, 'public', 'a00', VALUE),
-      txt('a01', COL[1], 54, s.a01, 'public', 'a01', VALUE),
-      txt('a10', COL[0], 76, s.a10, 'public', 'a10', VALUE),
-      txt('a11', COL[1], 76, s.a11, 'public', 'a11', VALUE),
+      ...quiet([txt('lab-msg', 12, 26, 'message to sign'), txt('msg', COL[0], 26, s.msg, 'message', 'msg', VALUE)], kind === 'start' || kind === 'challenge'),
+      ...quiet(
+        [
+          txt('lab-grid', 12, 54, 'grid: a public table,'),
+          txt('lab-grid2', 12, 76, 'in the public key'),
+          txt('a00', COL[0], 54, s.a00, 'public', 'a00', VALUE),
+          txt('a01', COL[1], 54, s.a01, 'public', 'a01', VALUE),
+          txt('a10', COL[0], 76, s.a10, 'public', 'a10', VALUE),
+          txt('a11', COL[1], 76, s.a11, 'public', 'a11', VALUE),
+        ],
+        kind === 'start' || committing,
+      ),
       txt('head-own', 12, 108, 'Kept by the signer, not sent:', 'plain', undefined, HEAD),
-      txt('lab-secret', 12, 132, 'secret numbers'),
-      txt('s0', COL[0], 132, s.s0, 'secret', 's0', VALUE),
-      txt('s1', COL[1], 132, s.s1, 'secret', 's1', VALUE),
-      txt('lab-mask', 12, 156, 'mask: new for each try'),
-      txt('lab-w', 12, 180, 'commitment: grid times mask'),
-      ...line('lab-part', 12, 204, LABEL, [['part, one of'], [s.nParts, 'plain', 'nParts']]),
-      txt('lab-c', 12, 228, 'challenge'),
-      txt('head-sent', 12, 260, 'Sent, the signature:', 'plain', undefined, HEAD),
-      txt('lab-fp', 12, 284, 'fingerprint, starts'),
-      txt('lab-z', 12, 308, 'answer'),
+      ...quiet([txt('lab-secret', 12, 132, 'secret numbers'), txt('s0', COL[0], 132, s.s0, 'secret', 's0', VALUE), txt('s1', COL[1], 132, s.s1, 'secret', 's1', VALUE)], kind === 'start' || answering),
       ...dial(c, s),
     ];
+    if (s.y0 !== null) els.push(txt('lab-mask', 12, 156, 'mask: new for each try'));
+    if (committing || s.c !== null) els.push(txt('lab-w', 12, 180, 'commitment: grid times mask'), ...line('lab-part', 12, 204, LABEL, [['part, one of'], [s.nParts, 'plain', 'nParts']]));
+    if (s.c !== null) els.push(txt('lab-c', 12, 228, 'challenge'), txt('head-sent', 12, 260, 'Sent, the signature:', 'plain', undefined, HEAD), txt('lab-fp', 12, 284, 'fingerprint, starts'));
+    if (answering || kind === 'sent') els.push(txt('lab-z', 12, 308, 'answer'));
     if (s.y0 !== null) els.push(txt('y0', COL[0], 156, s.y0, 'secret', 'y0', VALUE), txt('y1', COL[1], 156, s.y1!, 'secret', 'y1', VALUE));
     if (s.w0 !== null) els.push(txt('w0', COL[0], 180, s.w0, 'plain', 'w0', VALUE));
     if (s.w1 !== null) els.push(txt('w1', COL[1], 180, s.w1, 'plain', 'w1', VALUE));
@@ -440,6 +451,11 @@ export const mldsaReject: Scene<RejectStep> = {
   intro: ['mldsa.reject.why'],
   notes: ['mldsa.reject.second', 'mldsa.reject.real'],
   view: [460, 330],
+  parts: [
+    { title: 'The limit', say: 'mldsa.reject.rule' },
+    { title: 'Try until one fits', say: 'mldsa.reject.again' },
+  ],
+  partOf: (s) => (s.kind === 'limit' ? 0 : 1),
   trace() {
     if (MASKS.high !== ML.gamma1) throw new Error(`the largest mask ${MASKS.high} is not gamma1 ${ML.gamma1}`);
     const axis = Math.max(...LOG.map((a) => a.zMax));
@@ -591,9 +607,16 @@ interface VerifyStep extends ClockFields {
 export const mldsaVerify: Scene<VerifyStep> = {
   id: 'mldsa-verify',
   title: 'Checking with public numbers only',
-  intro: ['mldsa.verify.rebuild', 'mldsa.verify.tamper'],
+  intro: ['mldsa.verify.goal'],
   notes: ['mldsa.note.small', 'mldsa.note.guess', 'mldsa.note.round'],
   view: [W, 822],
+  parts: [
+    { title: 'What the checker has', say: 'mldsa.verify.has' },
+    { title: 'Rebuild the parts', say: 'mldsa.verify.rebuild' },
+    { title: 'Compare', say: 'mldsa.verify.compare' },
+    { title: 'Change the message', say: 'mldsa.verify.tamper' },
+  ],
+  partOf: (s) => ({ start: 0, challenge: 0, multiply: 1, subtract: 1, part: 1, fingerprint: 2, compare: 2, tamper: 3, reject: 3 })[s.kind],
   trace() {
     if (!GOOD.ok || !GOOD.approx || !GOOD.w1 || !GOOD.again || !GOOD.c || !GOOD.z) throw new Error('the signature must verify');
     if (BAD.ok || !BAD.again || !BAD.w1) throw new Error('the changed message must not verify');
@@ -670,31 +693,33 @@ export const mldsaVerify: Scene<VerifyStep> = {
   },
   draw(s, i, all) {
     const c = CLOCK;
+    const { kind } = s;
+    const rebuilding = kind === 'multiply' || kind === 'subtract' || kind === 'part';
     const els: El[] = [
-      txt('lab-msg', 12, 26, 'message'),
-      txt('msg', COL[0], 26, s.msg, 'message', 'msg', VALUE),
-      txt('lab-grid', 12, 54, 'grid: a public table,'),
-      txt('lab-grid2', 12, 76, 'in the public key'),
-      txt('a00', COL[0], 54, s.a00, 'public', 'a00', VALUE),
-      txt('a01', COL[1], 54, s.a01, 'public', 'a01', VALUE),
-      txt('a10', COL[0], 76, s.a10, 'public', 'a10', VALUE),
-      txt('a11', COL[1], 76, s.a11, 'public', 'a11', VALUE),
-      txt('lab-totals', 12, 100, 'totals, in the public key'),
-      txt('t0', COL[0], 100, s.t0, 'public', 't0', VALUE),
-      txt('t1', COL[1], 100, s.t1, 'public', 't1', VALUE),
+      ...quiet([txt('lab-msg', 12, 26, 'message'), txt('msg', COL[0], 26, s.msg, 'message', 'msg', VALUE)], !rebuilding && kind !== 'challenge'),
+      ...quiet(
+        [
+          txt('lab-grid', 12, 54, 'grid: a public table,'),
+          txt('lab-grid2', 12, 76, 'in the public key'),
+          txt('a00', COL[0], 54, s.a00, 'public', 'a00', VALUE),
+          txt('a01', COL[1], 54, s.a01, 'public', 'a01', VALUE),
+          txt('a10', COL[0], 76, s.a10, 'public', 'a10', VALUE),
+          txt('a11', COL[1], 76, s.a11, 'public', 'a11', VALUE),
+          txt('lab-totals', 12, 100, 'totals, in the public key'),
+          txt('t0', COL[0], 100, s.t0, 'public', 't0', VALUE),
+          txt('t1', COL[1], 100, s.t1, 'public', 't1', VALUE),
+        ],
+        kind === 'start' || rebuilding,
+      ),
       txt('head-sent', 12, 132, 'Received, the signature:', 'plain', undefined, HEAD),
-      txt('lab-fp', 12, 156, 'fingerprint, starts'),
-      ...s.fp.map((b, j) => txt(`fp${j}`, COL[j], 156, b, 'public', `fp.${j}`, VALUE)),
-      txt('lab-z', 12, 180, 'answer'),
-      txt('z0', COL[0], 180, s.z0, 'public', 'z0', VALUE),
-      txt('z1', COL[1], 180, s.z1, 'public', 'z1', VALUE),
-      txt('head-own', 12, 212, "The checker's own working:", 'plain', undefined, HEAD),
-      txt('lab-c', 12, 236, 'challenge'),
-      txt('lab-back', 12, 260, 'rebuilt commitment'),
-      ...line('lab-part', 12, 284, LABEL, [['part, one of'], [s.nParts, 'plain', 'nParts']]),
-      txt('lab-again', 12, 308, 'its fingerprint, starts'),
+      ...quiet([txt('lab-fp', 12, 156, 'fingerprint, starts'), ...s.fp.map((b, j) => txt(`fp${j}`, COL[j], 156, b, 'public', `fp.${j}`, VALUE))], !rebuilding),
+      ...quiet([txt('lab-z', 12, 180, 'answer'), txt('z0', COL[0], 180, s.z0, 'public', 'z0', VALUE), txt('z1', COL[1], 180, s.z1, 'public', 'z1', VALUE)], kind === 'start' || rebuilding),
       ...dial(c, s),
     ];
+    // The checker's own rows come in as they are worked out.
+    if (kind !== 'start') els.push(txt('head-own', 12, 212, "The checker's own working:", 'plain', undefined, HEAD), txt('lab-c', 12, 236, 'challenge'));
+    if (kind !== 'start' && kind !== 'challenge') els.push(txt('lab-back', 12, 260, 'rebuilt commitment'), ...line('lab-part', 12, 284, LABEL, [['part, one of'], [s.nParts, 'plain', 'nParts']]));
+    if (s.again !== null) els.push(txt('lab-again', 12, 308, 'its fingerprint, starts'));
     if (s.c !== null) els.push(txt('c', COL[0], 236, s.c, 'plain', 'c', VALUE));
     if (s.back0 !== null) els.push(txt('back0', COL[0], 260, s.back0, 'plain', 'back0', VALUE));
     if (s.back1 !== null) els.push(txt('back1', COL[1], 260, s.back1, 'plain', 'back1', VALUE));
@@ -809,9 +834,15 @@ const ROW_Y = [84, 124, 164, 204, 244, 284];
 export const slhChains: Scene<ChainStep> = {
   id: 'slh-chains',
   title: 'Signing by revealing points on chains',
-  intro: ['slhdsa.chain.idea', 'slhdsa.chain.sign'],
+  intro: ['slhdsa.chain.goal'],
   notes: ['slhdsa.note.chains', 'slhdsa.chain.checksum', 'slhdsa.chain.once'],
   view: [460, 350],
+  parts: [
+    { title: 'Six chains', say: 'slhdsa.chain.idea' },
+    { title: 'Sign', say: 'slhdsa.chain.sign' },
+    { title: 'Check', say: 'slhdsa.chain.check' },
+  ],
+  partOf: (s) => ({ chains: 0, digits: 1, reveal: 1, walk: 2, compare: 2 })[s.kind],
   trace() {
     const gen = wotsPkGen(C, top().type(0).keyPair(LEAF));
     const dg = slhDigits(SLH, FP).all;
@@ -933,9 +964,15 @@ interface TreeStep {
 export const slhTree: Scene<TreeStep> = {
   id: 'slh-tree',
   title: 'Many one-time keys under one fingerprint',
-  intro: ['slhdsa.tree.idea', 'slhdsa.tree.path', 'slhdsa.tree.hash'],
-  notes: ['slhdsa.note.toy'],
+  intro: ['slhdsa.tree.goal'],
+  notes: ['slhdsa.tree.hash', 'slhdsa.note.toy'],
   view: [460, 345],
+  parts: [
+    { title: 'One root over many keys', say: 'slhdsa.tree.idea' },
+    { title: 'Sign with one leaf', say: 'slhdsa.tree.leaf' },
+    { title: 'Climb to the root', say: 'slhdsa.tree.path' },
+  ],
+  partOf: (s) => ({ leaves: 0, pairs: 0, root: 0, sign: 1, climb: 2, match: 2, tamper: 2 })[s.kind],
   trace() {
     const out = xmssPkFromSig(C, LEAF, TREE_SIG, FP, top());
     const badOut = xmssPkFromSig(C, LEAF, TREE_SIG, shake256(enc(MSG_CHANGED), 1), top());
@@ -1008,8 +1045,9 @@ export const slhTree: Scene<TreeStep> = {
   caption(s) {
     if (s.kind === 'leaves') return `${s.leafCount} one-time public keys: ${s.leaves.join(', ')}.`;
     if (s.kind === 'pairs') return `Fingerprint them in pairs, ${s.pairs!.join(' and ')}, then once more: ${s.root}, the root.`;
-    if (s.kind === 'root') return `${s.root} is the root, and the public key is ${s.pk}.`;
+    if (s.kind === 'root') return `The root, ${s.root}, is the public key.`;
     if (s.kind === 'sign') return `The signature uses leaf ${s.leafNo} of ${s.leafCount}. It sends ${s.auth!.join(' and ')} beside its path.`;
+    if (s.kind === 'climb' && s.node === s.root) return `Climb level ${s.level}: the node is ${s.node}, the top of the tree.`;
     if (s.kind === 'climb') return `Climb level ${s.level}: the node is ${s.node}, fingerprinted with its sibling next.`;
     if (s.kind === 'match') return `The climb ends at ${s.rebuilt}, which is the public key. Valid.`;
     return `Changed to ${s.msg}, the climb ends at ${s.rebuilt}, not ${s.pk}. Rejected.`;

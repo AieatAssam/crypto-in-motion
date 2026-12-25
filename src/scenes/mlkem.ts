@@ -1,5 +1,5 @@
 import { add, centred, half, leftoverNoise, mul, pkeDecrypt, pkeEncrypt, pkeKeygen, sampleToy, sub, type Ring } from '../crypto/mlkem';
-import type { El, Role, Scene } from '../engine/scene';
+import { quiet, type El, type Role, type Scene } from '../engine/scene';
 
 // Shared setup: one number per slot on a clock of 97 positions.
 // This seed gives small numbers that are all nonzero and a leftover of 5, so every nudge shows.
@@ -135,9 +135,15 @@ interface KeyStep {
 export const mlkemKey: Scene<KeyStep> = {
   id: 'mlkem-key',
   title: 'A public key with errors mixed in',
-  intro: ['quantum.mlkem', 'mlkem.key.mix'],
-  notes: ['mlkem.key.hard', 'mlkem.size'],
+  intro: ['mlkem.key.goal'],
+  notes: ['quantum.mlkem', 'mlkem.key.hard', 'mlkem.size'],
   view: [W, 698],
+  parts: [
+    { title: 'What the receiver has', say: 'mlkem.key.has' },
+    { title: 'First row', say: 'mlkem.key.mix' },
+    { title: 'Second row', say: 'mlkem.key.row' },
+  ],
+  partOf: (s) => (s.kind === 'start' ? 0 : s.row + 1),
   trace() {
     const fixed = {
       q: R.q, top: 0,
@@ -176,20 +182,19 @@ export const mlkemKey: Scene<KeyStep> = {
     const els: El[] = [
       txt('lab-grid', 12, rowY[0], 'public key: grid,'),
       txt('lab-grid2', 12, rowY[1], 'anyone can see it'),
-      txt('a00', col[0], rowY[0], s.a00, 'public', 'a00', VALUE),
-      txt('a01', col[1], rowY[0], s.a01, 'public', 'a01', VALUE),
-      txt('a10', col[0], rowY[1], s.a10, 'public', 'a10', VALUE),
-      txt('a11', col[1], rowY[1], s.a11, 'public', 'a11', VALUE),
+      // A row of the grid that is not being multiplied steps back.
+      ...quiet([txt('a00', col[0], rowY[0], s.a00, 'public', 'a00', VALUE), txt('a01', col[1], rowY[0], s.a01, 'public', 'a01', VALUE)], s.kind === 'start' || s.row === 0),
+      ...quiet([txt('a10', col[0], rowY[1], s.a10, 'public', 'a10', VALUE), txt('a11', col[1], rowY[1], s.a11, 'public', 'a11', VALUE)], s.kind === 'start' || s.row === 1),
       txt('lab-secret', 12, 90, 'secret numbers, kept'),
       txt('s0', col[0], 90, s.s0, 'secret', 's0', VALUE),
       txt('s1', col[1], 90, s.s1, 'secret', 's1', VALUE),
       txt('lab-err', 12, 116, 'secret small errors'),
       txt('err0', col[0], 116, s.err0, 'noise', 'err0', VALUE),
       txt('err1', col[1], 116, s.err1, 'noise', 'err1', VALUE),
-      txt('lab-key', 12, 150, 'public key: totals'),
       ...clockSize(186, s),
       ...dial(c),
     ];
+    if (s.kind !== 'start') els.push(txt('lab-key', 12, 150, 'public key: totals'));
     if (s.key0 !== null) els.push(txt('key0', col[0], 150, s.key0, 'public', 'key0', VALUE));
     if (s.key1 !== null) els.push(txt('key1', col[1], 150, s.key1, 'public', 'key1', VALUE));
     if (s.kind === 'multiply') {
@@ -208,7 +213,7 @@ export const mlkemKey: Scene<KeyStep> = {
   },
   caption(s) {
     if (s.kind === 'start') return 'Each row of the grid, times the secret, plus an error, gives one public number.';
-    if (s.kind === 'multiply') return `${s.product} on a clock of ${s.q} is a move of ${s.size} ${way(s.by)}.`;
+    if (s.kind === 'multiply') return `Row ${s.row + 1}: ${s.grid} times secret ${s.mine} is ${s.product}.` + ` On a clock of ${s.q} that is ${s.size} ${way(s.by)}.`;
     return `Row ${s.row + 1}: the error nudges the hand to ${s.total}. That number is published.`;
   },
   check: {
@@ -267,6 +272,12 @@ export const mlkemSend: Scene<SendStep> = {
   title: 'Sending one choice as half a turn',
   intro: ['mlkem.send.half'],
   view: [W, 796],
+  parts: [
+    { title: 'The first part', say: 'mlkem.send.first' },
+    { title: 'The second part', say: 'mlkem.send.second' },
+    { title: 'Add the choice', say: 'mlkem.send.choice' },
+  ],
+  partOf: (s) => (s.part === 'first' ? 0 : s.kind === 'message' ? 2 : 1),
   trace() {
     const fixed = {
       q: R.q, top: 0,
@@ -325,27 +336,42 @@ export const mlkemSend: Scene<SendStep> = {
   draw(s, i, all) {
     const c: Clock = { cx: W / 2, cy: 480, r: 170 };
     const col = [320, 380];
+    const [first, second, choice] = [s.part === 'first', s.part === 'second' && s.kind !== 'message', s.kind === 'message'];
     const els: El[] = [
-      txt('lab-grid', 12, 28, 'public key: grid'),
-      txt('a00', col[0], 28, s.a00, 'public', 'a00', VALUE),
-      txt('a01', col[1], 28, s.a01, 'public', 'a01', VALUE),
-      txt('a10', col[0], 52, s.a10, 'public', 'a10', VALUE),
-      txt('a11', col[1], 52, s.a11, 'public', 'a11', VALUE),
-      txt('lab-key', 12, 78, 'public key: totals'),
-      txt('key0', col[0], 78, s.key0, 'public', 'key0', VALUE),
-      txt('key1', col[1], 78, s.key1, 'public', 'key1', VALUE),
-      txt('lab-mine', 12, 106, "sender's secret numbers"),
-      txt('mine0', col[0], 106, s.mine0, 'secret', 'mine0', VALUE),
-      txt('mine1', col[1], 106, s.mine1, 'secret', 'mine1', VALUE),
-      txt('lab-err1', 12, 130, 'secret errors, first part'),
-      txt('firstErr0', col[0], 130, s.firstErr0, 'noise', 'firstErr0', VALUE),
-      txt('firstErr1', col[1], 130, s.firstErr1, 'noise', 'firstErr1', VALUE),
-      txt('lab-err2', 12, 154, 'secret error, second part'),
-      txt('secondErr', col[0], 154, s.secondErr, 'noise', 'secondErr', VALUE),
-      txt('lab-word', 12, 178, 'secret choice to send'),
-      txt('word', col[0], 178, s.word, 'message', 'word', VALUE),
+      ...quiet(
+        [
+          txt('lab-grid', 12, 28, 'public key: grid'),
+          txt('a00', col[0], 28, s.a00, 'public', 'a00', VALUE),
+          txt('a01', col[1], 28, s.a01, 'public', 'a01', VALUE),
+          txt('a10', col[0], 52, s.a10, 'public', 'a10', VALUE),
+          txt('a11', col[1], 52, s.a11, 'public', 'a11', VALUE),
+          txt('lab-err1', 12, 130, 'secret errors, first part'),
+          txt('firstErr0', col[0], 130, s.firstErr0, 'noise', 'firstErr0', VALUE),
+          txt('firstErr1', col[1], 130, s.firstErr1, 'noise', 'firstErr1', VALUE),
+        ],
+        first,
+      ),
+      ...quiet(
+        [
+          txt('lab-key', 12, 78, 'public key: totals'),
+          txt('key0', col[0], 78, s.key0, 'public', 'key0', VALUE),
+          txt('key1', col[1], 78, s.key1, 'public', 'key1', VALUE),
+          txt('lab-err2', 12, 154, 'secret error, second part'),
+          txt('secondErr', col[0], 154, s.secondErr, 'noise', 'secondErr', VALUE),
+        ],
+        second,
+      ),
+      ...quiet(
+        [
+          txt('lab-mine', 12, 106, "sender's secret numbers"),
+          txt('mine0', col[0], 106, s.mine0, 'secret', 'mine0', VALUE),
+          txt('mine1', col[1], 106, s.mine1, 'secret', 'mine1', VALUE),
+        ],
+        !choice,
+      ),
+      ...quiet([txt('lab-word', 12, 178, 'secret choice to send'), txt('word', col[0], 178, s.word, 'message', 'word', VALUE)], choice),
       txt('lab-first', 12, 206, 'sent in public: first part'),
-      txt('lab-second', 12, 230, 'sent in public: second part'),
+      ...quiet([txt('lab-second', 12, 230, 'sent in public: second part')], !first),
       ...clockSize(260, s),
       ...dial(c),
     ];
@@ -377,7 +403,7 @@ export const mlkemSend: Scene<SendStep> = {
     return els;
   },
   caption(s) {
-    if (s.kind === 'multiply') return `${s.product} on a clock of ${s.q} is a move of ${s.size} ${way(s.by)}.`;
+    if (s.kind === 'multiply') return `${s.grid} times the sender's ${s.mine} is ${s.product}.` + ` On a clock of ${s.q} that is ${s.size} ${way(s.by)}.`;
     if (s.kind === 'error' && s.part === 'first') return `Number ${s.col + 1} of the first part is ${s.total}. It is sent in public.`;
     if (s.kind === 'error') return `The error nudges the second part to ${s.total}. The choice is not in yet.`;
     return `The choice is ${s.word}, so add half a turn. The second part is ${s.total}.`;
@@ -430,6 +456,11 @@ export const mlkemOpen: Scene<OpenStep> = {
   intro: ['mlkem.open.half'],
   notes: ['mlkem.open.fail', 'mlkem.open.rate', 'mlkem.open.compress', 'mlkem.open.key'],
   view: [W, 650],
+  parts: [
+    { title: 'Take away the share', say: 'mlkem.open.take' },
+    { title: 'Read what is left', say: 'mlkem.open.read' },
+  ],
+  partOf: (s) => (s.kind === 'start' || s.kind === 'subtract' ? 0 : 1),
   trace() {
     const fixed = { q: R.q, top: 0, first0: C.u[0][0], first1: C.u[1][0], second: C.v[0], s0: small(D.s[0]), s1: small(D.s[1]), quarter: Q4 };
     const none = { grid: null, mine: null, product: null, bottom: null, leftover: null, answer: null, sent: null };
@@ -512,7 +543,7 @@ export const mlkemOpen: Scene<OpenStep> = {
   caption(s) {
     if (s.kind === 'start') return `Start from the second part, ${s.total}. It holds the choice, hidden.`;
     if (s.kind === 'subtract' && s.by === 0) return `${s.grid} times anything is 0, so this share does not move the hand.`;
-    if (s.kind === 'subtract') return `Taking away ${s.product} on a clock of ${s.q} is a move of ${s.size} ${way(s.by)}.`;
+    if (s.kind === 'subtract') return `Take away ${s.grid} times secret ${s.mine}.` + ` On a clock of ${s.q} that is ${s.size} ${way(s.by)}.`;
     if (s.kind === 'leftover') return `The hand is ${s.size} positions from the bottom, inside a quarter turn.`;
     return `Read as ${s.answer}. The sender chose ${s.sent}, so the read is right.`;
   },

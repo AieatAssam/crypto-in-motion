@@ -1,5 +1,7 @@
-import { bitsOf, euclid, nudges, place, read, undoSearch } from '../crypto/maths';
+import { flip as flipSwitch, utf8 } from '../crypto/fingerprints';
+import { bitsOf, curvePoints, euclid, LESSON_CURVE, LESSON_START, lineAdd, multiples, nudges, place, read, turn, undoSearch } from '../crypto/maths';
 import { gcd, keygen, modpow } from '../crypto/rsa';
+import { sha256Rounds } from '../crypto/sha2';
 import { trail, type El, type Role, type Scene } from '../engine/scene';
 import { clockFace, clockPoint, CX, CY, RIM, txt } from './exchange';
 
@@ -29,7 +31,8 @@ export const mathsRemainder: Scene<CountStep> = {
   view: [480, 370],
   trace() {
     const hours = 7n;
-    return Array.from({ length: 18 }, (_, n) => ({ hours, counted: BigInt(n), laps: BigInt(n) / hours, at: BigInt(n) % hours }));
+    // One full lap at a walking pace, then on to 17.
+    return [0, 1, 2, 3, 4, 5, 6, 7, 8, 14, 17].map((n) => ({ hours, counted: BigInt(n), laps: BigInt(n) / hours, at: BigInt(n) % hours }));
   },
   draw(s) {
     const laps = Array.from({ length: Number(s.laps) }, (_, i): El => ({ key: `lap${i}`, tag: 'circle', role: 'public', x: CX - 8 + i * 16, y: CY, a: { r: 5 }, n: 'laps' }));
@@ -336,9 +339,14 @@ const flip = (a: number[], b: number[]) => a.map((bit, i) => bit ^ b[i]);
 export const mathsXor: Scene<XorStep> = {
   id: 'maths-xor',
   title: 'Flipping switches, and flipping them back',
-  intro: ['maths.xor.idea', 'maths.xor.twice'],
-  notes: ['maths.xor.used'],
+  intro: ['maths.xor.goal'],
+  notes: ['maths.xor.fair', 'maths.xor.used'],
   view: [480, 200],
+  parts: [
+    { title: 'Lock', say: 'maths.xor.idea' },
+    { title: 'Open', say: 'maths.xor.twice' },
+  ],
+  partOf: (s) => (s.phase === 'lock' ? 0 : 1),
   trace() {
     const [message, key] = [bitsOf(letter('A')), bitsOf(letter('k'))];
     const locked = flip(message, key);
@@ -348,7 +356,8 @@ export const mathsXor: Scene<XorStep> = {
       const [l, o] = phase === 'lock' ? [locked.slice(0, done), []] : [locked, opened.slice(0, done)];
       return { phase, done, message, key, locked: l, opened: o, lockedCount: l.length, openedCount: o.length };
     };
-    return [...message.map((_, i) => step('lock', i + 1)), ...message.map((_, i) => step('open', i + 1))];
+    // Going back along the row works the same way, so it takes fewer steps.
+    return [...message.map((_, i) => step('lock', i + 1)), ...[1, 2, 3, 8].map((done) => step('open', done))];
   },
   draw(s) {
     const line = (name: string, y: number, bits: number[], role: Role, n?: string): El[] => [
@@ -365,11 +374,11 @@ export const mathsXor: Scene<XorStep> = {
     ];
   },
   caption(s) {
+    if (s.phase === 'open' && s.done === 8) return 'The other five go the same way. The message is back.';
     const i = s.done - 1;
     const [from, to] = s.phase === 'lock' ? [s.message[i], s.locked[i]] : [s.locked[i], s.opened[i]];
     const rule = s.key[i] ? `Key is 1, so flip it to ${to}.` : `Key is 0, so leave it at ${to}.`;
-    const back = s.openedCount === 8 ? ' The message is back.' : '';
-    return `Switch ${s.done}: the ${s.phase === 'lock' ? 'message' : 'locked'} switch is ${from}. ` + rule + back;
+    return `Switch ${s.done}: the ${s.phase === 'lock' ? 'message' : 'locked'} switch is ${from}. ` + rule;
   },
   check: {
     label: 'Flip',
@@ -397,9 +406,14 @@ const DRAWN = 128n;
 export const mathsDoubling: Scene<DoubleStep> = {
   id: 'maths-doubling',
   title: 'Each extra switch doubles the guesses',
-  intro: ['maths.double.idea', 'maths.double.real'],
+  intro: ['maths.double.goal'],
   notes: ['maths.double.used'],
   view: [480, 290],
+  parts: [
+    { title: 'One more switch at a time', say: 'maths.double.idea' },
+    { title: 'Real key sizes', say: 'maths.double.real' },
+  ],
+  partOf: (s) => (s.settings > DRAWN ? 1 : 0),
   trace: () => [1, 2, 3, 4, 5, 6, 7, 128, 256].map((switches) => ({ switches, settings: 2n ** BigInt(switches), digits: (2n ** BigInt(switches)).toString().length })),
   draw(s) {
     const small = s.settings <= DRAWN;
@@ -438,6 +452,8 @@ export const mathsDoubling: Scene<DoubleStep> = {
 interface NoiseStep {
   q: number;
   index: number;
+  /** Switches sent in all. */
+  total: number;
   phase: 'placed' | 'nudged' | 'read';
   bit: number;
   start: number;
@@ -455,9 +471,15 @@ const onRing = (at: number, q: number) => ((at % q) + q) % q;
 export const mathsNoise: Scene<NoiseStep> = {
   id: 'maths-noise',
   title: 'Rounding away small errors',
-  intro: ['maths.noise.idea', 'maths.noise.round'],
+  intro: ['maths.noise.goal'],
   notes: ['maths.noise.picture', 'maths.noise.real'],
   view: [480, 390],
+  parts: [
+    { title: 'Two places far apart', say: 'maths.noise.idea' },
+    { title: 'Read each one back', say: 'maths.noise.round' },
+    { title: 'A nudge too far', say: 'maths.noise.far' },
+  ],
+  partOf: (s) => (s.index === s.total ? 2 : s.phase === 'placed' ? 0 : 1),
   trace() {
     const sent = [1, 0, 1, 1, 0];
     const small = nudges(sent.length - 1, Q);
@@ -467,14 +489,16 @@ export const mathsNoise: Scene<NoiseStep> = {
     return sent.flatMap((bit, i) => {
       const start = place(bit, Q);
       const at = onRing(start + pushes[i], Q);
-      const base = { q: Q, index: i + 1, bit, start, sentText: sent.slice(0, i + 1).join(' ') };
+      const base = { q: Q, index: i + 1, total: sent.length, bit, start, sentText: sent.slice(0, i + 1).join(' ') };
       const before = reads.join(' ');
       reads.push(read(at, Q));
-      return [
+      const steps = [
         { ...base, phase: 'placed' as const, nudge: 0, at: start, read: null, readText: before },
         { ...base, phase: 'nudged' as const, nudge: pushes[i], at, read: null, readText: before },
         { ...base, phase: 'read' as const, nudge: pushes[i], at, read: reads[i], readText: reads.join(' ') },
       ];
+      // The first switch and the last take three steps each. Those between go the same way in one.
+      return i === 0 || i === sent.length - 1 ? steps : steps.slice(-1);
     });
   },
   draw(s) {
@@ -502,6 +526,7 @@ export const mathsNoise: Scene<NoiseStep> = {
     if (s.phase === 'placed') return `Switch ${s.index} is ${s.bit}. Its mark starts at ${s.at}.`;
     if (s.phase === 'nudged') return `A nudge of ${s.nudge} moves the mark to ${s.at}.`;
     const verdict = s.read === s.bit ? 'Right.' : 'Wrong, because the nudge was more than a quarter of the ring.';
+    if (s.index > 1 && s.index < s.total) return `Switch ${s.index} is ${s.bit}. Nudged by ${s.nudge} to ${s.at}, it is read as ${s.read}.` + ' ' + verdict;
     return `${s.at} is nearer where ${s.read} sits, so it is read as ${s.read}. ` + verdict;
   },
   check: {
@@ -515,6 +540,246 @@ export const mathsNoise: Scene<NoiseStep> = {
       if ((bit !== 0 && bit !== 1) || !Number.isInteger(nudge) || Math.abs(nudge) > Q) return `Use switch 0 or 1 and a whole nudge up to ${Q} either way.`;
       const at = onRing(place(bit, Q) + nudge, Q);
       return `The mark lands on ${at} and is read as ${read(at, Q)}. ` + (read(at, Q) === bit ? 'Right.' : 'Wrong.');
+    },
+  },
+};
+
+type Spot = [bigint, bigint];
+interface CurveStep {
+  part: number;
+  kind: 'points' | 'pick' | 'line' | 'third' | 'mirror' | 'straight' | 'empty' | 'again';
+  p: bigint;
+  points: Spot[];
+  count: number;
+  a: Spot | null;
+  b: Spot | null;
+  /** How the line moves for each place to the right: up when positive, down when negative. */
+  climb: bigint;
+  line: Spot[];
+  third: Spot | null;
+  sum: Spot | null;
+  /** The start point added to itself 1, 2, 3 ... times. */
+  walk: Spot[];
+}
+
+const CELL = 20;
+const gx = (x: bigint) => 60 + Number(x) * CELL;
+const gy = (y: bigint) => 350 - Number(y) * CELL;
+const spot = ([x, y]: Spot) => ({ x: gx(x), y: gy(y) });
+const said = (q: Spot | null) => (q ? `${q[0]} across, ${q[1]} up` : 'the empty point');
+
+export const mathsCurve: Scene<CurveStep> = {
+  id: 'maths-curve',
+  title: 'Adding two points on a curve',
+  intro: ['maths.curve.goal'],
+  notes: ['maths.curve.picture', 'maths.curve.used'],
+  view: [480, 440],
+  parts: [
+    { title: 'The points', say: 'maths.curve.points' },
+    { title: 'Add two points', say: 'maths.curve.line' },
+    { title: 'Add a point to itself', say: 'maths.curve.double' },
+    { title: 'The empty point', say: 'maths.curve.empty' },
+    { title: 'Add again and again', say: 'maths.curve.again' },
+  ],
+  partOf: (s) => s.part,
+  trace() {
+    const C = LESSON_CURVE;
+    const points = curvePoints(C);
+    const blank: CurveStep = { part: 0, kind: 'points', p: C.p, points, count: points.length, a: null, b: null, climb: 0n, line: [], third: null, sum: null, walk: [] };
+    const steps = [blank];
+    const [one, two] = multiples(C, LESSON_START, 2) as Spot[];
+    for (const [part, a, b] of [[1, one, two], [2, one, one]] as const) {
+      const r = lineAdd(C, a, b)!;
+      const base = { ...blank, part, a, b, climb: r.slope > C.p / 2n ? r.slope - C.p : r.slope };
+      steps.push({ ...base, kind: 'pick' });
+      // The last place on the line is the third curve point.
+      for (let n = 2; n < r.line.length; n++) steps.push({ ...base, kind: 'line', line: r.line.slice(0, n) });
+      steps.push({ ...base, kind: 'third', line: r.line, third: r.third });
+      steps.push({ ...base, kind: 'mirror', line: r.line, third: r.third, sum: r.sum });
+    }
+    const mirrored: Spot = [one[0], C.p - one[1]];
+    if (lineAdd(C, one, mirrored) !== null) throw new Error('a point and its mirror image have no third point');
+    steps.push({ ...blank, part: 3, kind: 'straight', a: one, b: mirrored }, { ...blank, part: 3, kind: 'empty', a: one, b: mirrored });
+    const walk = multiples(C, LESSON_START, 7) as Spot[];
+    for (let n = 1; n <= walk.length; n++) steps.push({ ...blank, part: 4, kind: 'again', walk: walk.slice(0, n) });
+    return steps;
+  },
+  draw(s) {
+    const size = Number(s.p);
+    const text = (key: string, x: number, y: number, t: string | number, role: Role = 'plain', weight = 400): El => ({ key, tag: 'text', role, x, y, text: t, a: { 'font-size': 14, 'font-weight': weight } });
+    const out: El[] = [
+      { key: 'frame', tag: 'rect', role: 'plain', x: gx(0n) - 12, y: gy(s.p - 1n) - 12, a: { width: (size - 1) * CELL + 24, height: (size - 1) * CELL + 24 } },
+      // The mirror line: half way up, so every point has a partner as far on the other side.
+      { key: 'fold', tag: 'line', role: 'plain', a: { x1: gx(0n) - 12, x2: gx(s.p - 1n) + 12, y1: gy(s.p) + (size / 2) * CELL, y2: gy(s.p) + (size / 2) * CELL, 'stroke-dasharray': '2 6' } },
+      text('fold-label', 398, gy(s.p) + (size / 2) * CELL + 5, 'mirror'),
+    ];
+    for (const v of [0n, 5n, 10n, 15n]) {
+      out.push({ key: `across${v}`, tag: 'text', role: 'plain', x: gx(v), y: 380, text: String(v), a: { 'font-size': 12, 'text-anchor': 'middle' } });
+      out.push({ key: `up${v}`, tag: 'text', role: 'plain', x: 40, y: gy(v) + 4, text: String(v), a: { 'font-size': 12, 'text-anchor': 'end' } });
+    }
+    out.push(...s.points.map((q): El => ({ key: `pt${q}`, tag: 'circle', role: 'plain', ...spot(q), a: { r: 6 }, n: 'count' })));
+    // The line: a dash for each move one place to the right. A move off the bottom or top is drawn leaving and coming back.
+    s.line.slice(1).forEach((to, i) => {
+      const from = s.line[i];
+      const wraps = to[1] - from[1] !== s.climb;
+      const [f, t] = [spot(from), spot(to)];
+      const rise = Number(s.climb) * CELL;
+      out.push({ key: `line${i}`, tag: 'line', role: 'plain', a: wraps ? { x1: f.x, y1: f.y, x2: f.x + ((gy(0n) + 12 - f.y) / -rise) * CELL, y2: gy(0n) + 12 } : { x1: f.x, y1: f.y, x2: t.x, y2: t.y } });
+      if (wraps) out.push({ key: `line${i}-in`, tag: 'line', role: 'plain', a: { x1: t.x - ((t.y - gy(s.p - 1n) + 12) / -rise) * CELL, y1: gy(s.p - 1n) - 12, x2: t.x, y2: t.y } });
+      out.push({ key: `on-line${i}`, tag: 'circle', role: 'working', ...t, a: { r: 3 } });
+    });
+    if (s.kind === 'straight' || s.kind === 'empty') out.push({ key: 'up', tag: 'line', role: 'plain', a: { x1: gx(s.a![0]), x2: gx(s.a![0]), y1: gy(0n) + 12, y2: gy(s.p - 1n) - 12 } });
+    if (s.sum && s.third) out.push({ key: 'flip', tag: 'line', role: 'public', a: { x1: gx(s.third[0]), x2: gx(s.sum[0]), y1: gy(s.third[1]), y2: gy(s.sum[1]), 'stroke-dasharray': '4 4' } });
+    const same = String(s.a) === String(s.b);
+    if (s.a) out.push({ key: 'a', tag: 'circle', role: 'public', ...spot(s.a), a: { r: 7 } }, text('a-label', gx(s.a[0]) - 52, gy(s.a[1]) + 22, 'first', 'public'));
+    if (s.b && !same) out.push({ key: 'b', tag: 'circle', role: 'public', ...spot(s.b), a: { r: 7 } }, text('b-label', gx(s.b[0]) + 14, gy(s.b[1]) + 5, 'second', 'public'));
+    if (s.third) out.push({ key: 'third', tag: 'circle', role: 'working', ...spot(s.third), a: { r: 7 } }, text('third-label', gx(s.third[0]) + 14, gy(s.third[1]) + 5, 'third'));
+    if (s.sum) out.push({ key: 'cursor-sum', tag: 'circle', role: 'plain', ...spot(s.sum), a: { r: 12 } }, { key: 'sum', tag: 'circle', role: 'public', ...spot(s.sum), a: { r: 7 } }, text('sum-label', gx(s.sum[0]) + 18, gy(s.sum[1]) + 5, 'the sum', 'public', 700));
+    s.walk.forEach((q, i) => {
+      const newest = i === s.walk.length - 1;
+      out.push({ key: `walk${i}`, tag: 'circle', role: 'public', ...spot(q), a: { r: 7, opacity: newest ? 1 : 0.4 } }, text(`walk${i}-count`, gx(q[0]) + 11, gy(q[1]) - 6, i + 1, 'public', newest ? 700 : 400));
+    });
+    out.push(text('across-label', 330, 402, 'across'), text('up-label', 16, 24, 'up'));
+    return out;
+  },
+  caption(s) {
+    const way = s.climb < 0n ? 'down' : 'up';
+    const far = s.climb < 0n ? -s.climb : s.climb;
+    const same = String(s.a) === String(s.b);
+    switch (s.kind) {
+      case 'points':
+        return `${s.count} points. Each has a partner straight above or below it, across the mirror line.`;
+      case 'pick':
+        return same ? `Start from one point. Its own line goes 1 right, ${far} ${way}.` : `Pick two points. From the first to the second is 1 right, ${far} ${way}.`;
+      case 'line':
+        return `Keep going: 1 right, ${far} ${way}. No new point of the curve here yet.`;
+      case 'third':
+        return `The line meets the curve again at ${said(s.third)}.`;
+      case 'mirror':
+        return `Cross the mirror line to the partner, ${said(s.sum)}. That is the sum.`;
+      case 'straight':
+        return 'These two are partners. The line through them goes straight up.';
+      case 'empty':
+        return 'It meets no third point, so the sum is the empty point.';
+      case 'again':
+        return s.walk.length === 1 ? `The start point, counted once: ${said(s.walk[0])}.` : `Add the start point again: ${s.walk.length} times is ${said(s.walk[s.walk.length - 1])}.`;
+    }
+  },
+  check: {
+    label: 'Add the start point',
+    fields: [{ name: 'times', label: 'Times, 1 to 40', value: '18' }],
+    run(v) {
+      if (!/^\d+$/.test(v.times) || +v.times < 1 || +v.times > 40) return 'Use a whole number from 1 to 40.';
+      const end = multiples(LESSON_CURVE, LESSON_START, +v.times).at(-1)!;
+      return end ? `${v.times} times the start point is ${said(end)}.` : `${v.times} times the start point is the empty point.`;
+    },
+  },
+};
+
+/** Two inputs side by side, as rows of eight switches worked on in the same way. */
+interface MixRow {
+  label: string;
+  one: number[];
+  two: number[];
+  differ: number;
+}
+interface MixStep {
+  part: number;
+  rows: MixRow[];
+  /** Switches that differ in the newest row, or among all 256 in the full run. */
+  differ: number;
+  /** The full run: rounds done and where the two runs differ, eight words of 32 switches. */
+  round: number | null;
+  grid: number[];
+}
+
+const mixRow = (label: string, one: number, two: number): MixRow => ({ label, one: bitsOf(one), two: bitsOf(two), differ: bitsOf(one ^ two).filter(Boolean).length });
+const MIX_TEXT = 'crypto in motion';
+const MIX_ROUNDS = [1, 2, 3, 4, 5, 6, 7, 8, 16, 32, 64];
+const wordBits = (ws: number[]) => ws.flatMap((w) => Array.from({ length: 32 }, (_, i) => (w >>> (31 - i)) & 1));
+
+/** Where the words of two SHA-256 runs differ after each round, for a text and the same text with one switch flipped. */
+export function mixRun(text: Uint8Array, at: number): number[][] {
+  const [a, b] = [text, flipSwitch(text, at)].map((t) => sha256Rounds(t).rounds);
+  return a.map((r, i) => wordBits(r.s.map((w, j) => (w ^ b[i].s[j]) >>> 0)));
+}
+
+export const mathsMixing: Scene<MixStep> = {
+  id: 'maths-mixing',
+  title: 'How a hash mixes',
+  intro: ['maths.mixing.goal'],
+  notes: ['maths.mixing.used'],
+  view: [480, 330],
+  parts: [
+    { title: 'Add', say: 'maths.mixing.add' },
+    { title: 'Turn and flip', say: 'maths.mixing.turn' },
+    { title: 'Repeat', say: 'maths.mixing.repeat' },
+  ],
+  partOf: (s) => s.part,
+  trace() {
+    const steps: MixStep[] = [];
+    const build = (part: number, rows: MixRow[]) => rows.forEach((_, i) => steps.push({ part, rows: rows.slice(0, i + 1), differ: rows[i].differ, round: null, grid: [] }));
+    const [a, b] = [62, 63];
+    build(0, [mixRow('start', a, b), mixRow('add 1', a + 1, b + 1)]);
+    const [c, d] = [0b01100100, 0b01101100];
+    const stir = (x: number) => x ^ turn(x, 2) ^ turn(x, 5);
+    build(1, [mixRow('start', c, d), mixRow('turned by 2', turn(c, 2), turn(d, 2)), mixRow('turned by 5', turn(c, 5), turn(d, 5)), mixRow('flip together', stir(c), stir(d))]);
+    const run = mixRun(utf8(MIX_TEXT), 7);
+    for (const round of MIX_ROUNDS) steps.push({ part: 2, rows: [], round, grid: run[round - 1], differ: run[round - 1].filter(Boolean).length });
+    return steps;
+  },
+  draw(s) {
+    const text = (key: string, x: number, y: number, t: string | number, a: Record<string, string | number> = {}, k?: string): El => ({ key, tag: 'text', role: 'plain', x, y, text: t, k, a: { 'font-size': 14, ...a } });
+    const out: El[] = [];
+    if (s.round !== null) {
+      const [x0, y0, cell] = [48, 48, 12];
+      out.push(text('grid-label', x0, 34, 'filled where the two runs differ'), { key: 'grid-box', tag: 'rect', role: 'plain', x: x0, y: y0, a: { width: 32 * cell, height: 8 * 2 * cell } });
+      s.grid.forEach((v, i) => {
+        const [x, y] = [x0 + (i % 32) * cell, y0 + Math.floor(i / 32) * 2 * cell];
+        if (i % 32 === 0) out.push(text(`word${i / 32}`, 28, y + 17, i / 32 + 1));
+        if (v) out.push({ key: `d${i}`, tag: 'rect', role: 'working', x: x + 1, y: y + 1, a: { width: cell - 2, height: 2 * cell - 2 }, n: 'differ' });
+      });
+      out.push(text('round-label', x0, 270, 'rounds done'), text('round', x0 + 250, 270, s.round, { 'font-weight': 700 }, 'round'));
+      out.push(text('differ-label', x0, 296, 'switches that differ, of 256'), text('differ', x0 + 250, 296, s.differ, { 'font-weight': 700 }, 'differ'));
+      return out;
+    }
+    const cell = 20;
+    const [left, right] = [126, 304];
+    out.push(text('one', left, 30, 'input one', { 'font-weight': 700 }), text('two', right, 30, 'input two', { 'font-weight': 700 }));
+    s.rows.forEach((r, i) => {
+      const y = 48 + i * 48;
+      out.push(text(`label${i}`, 8, y + 15, r.label));
+      for (const [side, x0, row] of [['one', left, r.one], ['two', right, r.two]] as const)
+        row.forEach((v, b) => {
+          const changed = r.one[b] !== r.two[b];
+          out.push({ key: `${side}${i}-${b}`, tag: 'rect', role: v ? 'working' : 'plain', x: x0 + b * cell, y, a: { width: cell - 3, height: cell - 3 } });
+          if (changed) out.push({ key: `cursor-${side}${i}-${b}`, tag: 'rect', role: 'plain', x: x0 + b * cell - 3, y: y - 3, a: { width: cell + 3, height: cell + 3 } });
+        });
+    });
+    const y = 48 + s.rows.length * 48 + 18;
+    out.push(text('differ', left, y, s.differ, { 'font-weight': 700 }, 'differ'), text('differ-label', left + 20, y, s.differ === 1 ? 'switch differs, outlined' : 'switches differ, outlined'));
+    return out;
+  },
+  caption(s) {
+    if (s.round !== null) return `After ${count(s.round, 'round')} of SHA-256, ${s.differ} of 256 switches differ.`;
+    const last = s.rows.at(-1)!;
+    if (s.rows.length === 1) return `Two inputs, the same but for ${count(s.differ, 'switch', 'switches')}.`;
+    if (s.part === 0) return `Add 1 to both. The carry runs along input two, and ${last.differ} switches differ.`;
+    if (s.rows.length < 4) return `A copy, ${last.label} places to the right. The odd switch moved with it.`;
+    return `Flip the three rows together. One odd switch has become ${last.differ}.`;
+  },
+  check: {
+    label: 'Mix your own text',
+    fields: [
+      { name: 'text', label: 'Your text', value: MIX_TEXT },
+      { name: 'round', label: 'Rounds', value: '10' },
+    ],
+    run(v) {
+      const text = utf8(v.text);
+      if (!text.length || text.length > 50) return 'Use from 1 to 50 characters.';
+      if (!/^\d+$/.test(v.round) || +v.round < 1 || +v.round > 64) return 'Use from 1 to 64 rounds.';
+      const differ = mixRun(text, 7)[+v.round - 1].filter(Boolean).length;
+      return `One switch flipped: ${differ} of 256 differ after ${count(+v.round, 'round')}.`;
     },
   },
 };

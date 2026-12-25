@@ -54,3 +54,11 @@ An audit with the Hallmark design skill (app scope) found two things worth fixin
 - Fixed: stop names wrapped to several lines in the route, so each stop has a short `tab` name and the full title as its tooltip. Back and Next wrapped on a phone, so a narrow screen shows the word alone. On a narrow screen the picture now comes straight after the heading, ahead of the words about it.
 - Kept: drawn shapes animate their size (decision 2 and "Motion between steps"); the audit's rule against animating width and height is for page layout, and these are marks inside one SVG.
 - Kept: labels inside a picture stay in the monospace face. Scenes place words and numbers side by side by counting character cells, so a proportional face would open uneven gaps.
+
+## Scenes told in stages
+
+The words about a scene used to sit together above or beside it while the run went on for up to 68 steps. A scene can now name its stages (`parts`). The current stage and its one claim show directly above the picture, and a press on a stage goes to its first step. Every scene with more than one idea uses this. Long repeated runs are cut to the steps that teach something, and the caption says where in the run it has got to. For example the RSA key scene went from 53 steps to 16. Every value is still computed, and the checks in `trace()` still run over the full walk. Scenes with one idea, such as the size charts and the smaller lessons, have no stages. On a narrow screen the goal of a staged scene comes before the picture.
+
+- Play rests on a step for as long as its caption takes to read, but at least 1.25 seconds. This replaces the fixed 1.25 seconds above.
+- Values on the way had the same faint outline as frames. They now have their own role, `working`, drawn solid.
+- The key agreement scene uses the counts 7 and 3 instead of 6 and 15, so that no two numbers on the picture are the same and the walk is short.

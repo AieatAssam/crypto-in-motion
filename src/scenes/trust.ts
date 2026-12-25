@@ -110,9 +110,14 @@ const cellY = (i: number) => (i < 10 ? 214 : 286);
 export const trustSeeds: Scene<SeedStep> = {
   id: 'trust-seeds',
   title: 'Reproducing the P-256 seed',
-  intro: ['trust.seeds.published', 'trust.seeds.story', 'trust.seeds.found'],
+  intro: ['trust.seeds.published'],
   notes: ['trust.seeds.check', 'trust.seeds.confirm', 'trust.seeds.open', 'trust.seeds.disclosure'],
   view: [460, 340],
+  parts: [
+    { title: 'An unexplained seed', say: 'trust.seeds.story' },
+    { title: 'Make it again', say: 'trust.seeds.found' },
+  ],
+  partOf: (s) => (s.made ? 1 : 0),
   trace() {
     const S = P_SEEDS['P-256'];
     const t = Date.parse(S.time) / 1000;
@@ -137,7 +142,8 @@ export const trustSeeds: Scene<SeedStep> = {
         all: i === 19 && made.join('') === S.seed,
       });
     });
-    return steps;
+    // Every byte is made the same way: the first three show it, then the two rows end.
+    return steps.filter((s) => s.made <= 3 || s.made === 10 || s.made === 20);
   },
   draw(s) {
     const pubs = s.published.map((b, i): El => ({
@@ -184,8 +190,9 @@ export const trustSeeds: Scene<SeedStep> = {
     ];
   },
   caption(s) {
-    if (s.made === 0) return 'The routine has not made a byte yet.';
+    if (s.made === 0) return `The ${s.published.length} bytes the standard prints. The routine has made none yet.`;
     if (s.all) return 'All 20 bytes match the seed printed in the standard.';
+    if (s.made === 10) return `${s.made} bytes made, and ${s.matched} of them match.`;
     const b = s.bytes[s.made - 1];
     const p = s.published[s.made - 1];
     return `Byte ${s.made} from the routine is ${b}. The standard prints ${p}.` + (b === p ? '' : ' They differ.');
@@ -246,9 +253,15 @@ interface DualStep {
 export const trustDualEc: Scene<DualStep> = {
   id: 'trust-dualec',
   title: 'A generator with a shortcut built in',
-  intro: ['trust.dualec.how', 'trust.dualec.shortcut'],
+  intro: ['trust.dualec.goal'],
   notes: ['trust.dualec.toy', 'trust.dualec.2007', 'trust.dualec.2013', 'trust.dualec.2014', 'trust.dualec.juniper', 'trust.dualec.size'],
   view: [480, 330],
+  parts: [
+    { title: 'Run the generator', say: 'trust.dualec.how' },
+    { title: 'Use the shortcut', say: 'trust.dualec.shortcut' },
+    { title: 'Predict the rest', say: 'trust.dualec.predict' },
+  ],
+  partOf: (s) => ({ run: 0, shortcut: 1, predict: 2 })[s.phase],
   trace() {
     const real = dualEc(TOY_W, TOY_P, TOY_Q, 5n, 4);
     const guess = predictNext(TOY_W, TOY_P, TOY_Q, 7n, real[0].output, 3);
@@ -387,21 +400,25 @@ interface SmallStep {
   offset: number;
   prime: boolean;
   tried: number;
+  /** Every number tested so far. */
+  cells: { offset: number; prime: boolean }[];
 }
 
 export const trustSmallest: Scene<SmallStep> = {
   id: 'trust-smallest',
   title: 'Choosing the smallest that works',
-  intro: ['trust.small.prime', 'trust.small.rule'],
-  notes: ['trust.small.contrast'],
+  intro: ['trust.small.prime'],
+  notes: ['trust.small.rule', 'trust.small.contrast'],
   view: [460, 210],
   trace() {
     const tried = offsetsTried(255);
     if (!tried.at(-1)?.prime) throw new Error('the walk must end at a prime');
-    return tried.map((t, i): SmallStep => ({ offset: t.offset, prime: t.prime, tried: i + 1 }));
+    const steps = tried.map((t, i): SmallStep => ({ offset: t.offset, prime: t.prime, tried: i + 1, cells: tried.slice(0, i + 1) }));
+    // One failed test looks like another, so the middle of the count goes by in two steps.
+    return steps.filter((s) => s.tried <= 3 || s.tried === 10 || s.tried >= steps.length - 1);
   },
-  draw(s, i, all) {
-    const cells = all.slice(0, i + 1).flatMap((c, j): El[] => {
+  draw(s) {
+    const cells = s.cells.flatMap((c, j): El[] => {
       const x = 20 + (j % 10) * 44;
       const y = j < 10 ? 70 : 140;
       return [
@@ -417,7 +434,9 @@ export const trustSmallest: Scene<SmallStep> = {
       ...cells,
     ];
   },
-  caption(s) {
+  caption(s, i, all) {
+    const skipped = s.tried - (all[i - 1]?.tried ?? 0);
+    if (skipped > 1) return `${skipped} more numbers tested, down to ${s.offset} below: no prime among them.`;
     return s.prime
       ? `${s.offset} below: a prime. This is the Curve25519 clock size.`
       : `${s.offset} below the round number: not a prime.`;

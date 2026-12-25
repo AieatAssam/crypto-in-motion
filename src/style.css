@@ -314,8 +314,10 @@ main > section > .back {
 .text > * {
   order: 2;
 }
+/* A scene told in stages opens with what it is for, so that comes before the picture. */
 .text > h3,
-.text > .links {
+.text > .links,
+.text > .goal {
   order: 0;
 }
 .stage {
@@ -344,6 +346,51 @@ main > section > .back {
   font-weight: 600;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
+}
+/* The stages of a scene, above its picture: which one this is, and what it is about. */
+.part-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  margin: 0 0 var(--s2);
+  font-size: var(--t0);
+}
+.part-row button {
+  padding: var(--s1) var(--s2);
+  border-color: var(--line);
+  color: var(--muted);
+}
+.part-row button:hover {
+  color: var(--bg);
+}
+.part-row button[aria-current] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+/* All the explanations share one cell, so the picture stays where it is when the stage changes. */
+.part-say {
+  display: grid;
+  margin: 0 0 var(--s2);
+}
+.part-say p {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.part-say .off {
+  visibility: hidden;
+}
+/* The explanation needs room too, so the picture gives some up. */
+.stage > .parts + svg {
+  max-height: calc(100dvh - var(--bar, 0px) - 27rem);
+  min-height: 22rem;
+}
+@media (max-width: 60rem) {
+  /* Stacked, the page scrolls anyway: the picture takes the width it has and the height that goes with it. */
+  .stage > .parts + svg {
+    max-height: none;
+    min-height: 0;
+  }
 }
 .controls,
 .check,
@@ -392,6 +439,11 @@ button:active {
   background: var(--ink);
   color: var(--bg);
 }
+.controls button:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.controls button.quiet:not(:hover),
 .controls button[aria-pressed] {
   background: none;
   color: var(--ink);
@@ -490,6 +542,13 @@ button:active {
   stroke: var(--c-attacker);
   stroke-width: 1px;
 }
+.working {
+  fill: var(--ink);
+  stroke: none;
+}
+circle.plain {
+  stroke: var(--mark);
+}
 .ok {
   fill: var(--c-ok);
   stroke: var(--c-ok);
@@ -524,6 +583,9 @@ text.noise {
 }
 text.attacker {
   fill: var(--c-attacker);
+}
+text.working {
+  fill: var(--ink);
 }
 text.ok {
   fill: var(--c-ok);
@@ -576,6 +638,11 @@ text.fail {
   fill: none;
   stroke: var(--ink);
   stroke-width: var(--stroke);
+}
+
+/* Convention: a text whose key starts with "on-fill" sits on a filled shape, so it takes the page colour. */
+.scene svg text[data-key^='on-fill'] {
+  fill: var(--bg);
 }
 
 /* Moving on: back, where this is, next. */

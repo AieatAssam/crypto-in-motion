@@ -91,9 +91,15 @@ const COUNT1 = STEPS1.length;
 export const togetherOrder: Scene<S1> = {
   id: 'together-order',
   title: 'Who sends what, in order',
-  intro: ['together.order.source', 'together.order.sequence', 'together.order.scrambled'],
-  notes: ['together.order.sizes', 'together.order.record', 'together.order.note'],
+  intro: ['together.order.goal'],
+  notes: ['together.order.source', 'together.order.sizes', 'together.order.record', 'together.order.note'],
   view: [480, 536],
+  parts: [
+    { title: 'Two hellos, in the clear', say: 'together.order.sequence' },
+    { title: 'The server shows who it is', say: 'together.order.scrambled' },
+    { title: 'Finish, then the page', say: 'together.order.data' },
+  ],
+  partOf: (s) => (s.i < 2 ? 0 : s.i < 6 ? 1 : 2),
   trace: () => STEPS1,
   draw(s, i, all) {
     const els: El[] = [T('head-browser', 40, 20, 'browser', { size: 13 }), T('head-server', 320, 20, 'server', { size: 13 })];
@@ -230,7 +236,12 @@ const MIX: Record<string, string> = {
 
 interface S2 {
   i: number;
+  stage: number;
   id: string;
+  /** The last value this step makes. The same as id when it makes one. */
+  last: string;
+  /** Every value made so far, in order. */
+  drawn: { id: string; parentId: string; short: string }[];
   parentId: string;
   label: string;
   op: KeyNode['op'];
@@ -244,16 +255,42 @@ interface S2 {
   total: number;
 }
 
+/** The values each step makes, by stage. The server row goes one value at a time. The other rows repeat it, so each is one step. */
+const PLAN = [
+  [['early'], ['derived1'], ['handshake']],
+  [['sHsTraffic'], ['sHsKey'], ['sHsIv'], ['sFinishedKey'], ['cHsTraffic', 'cHsKey', 'cHsIv', 'cFinishedKey']],
+  [['derived2'], ['master'], ['sApTraffic', 'sApKey', 'sApIv'], ['cApTraffic', 'cApKey', 'cApIv']],
+  [['expMaster', 'resMaster', 'resumption']],
+];
+/** What a step that makes a whole row says. */
+const ROW_SAYS: Record<string, string> = {
+  cHsTraffic: 'The browser gets a row of its own, made the same way with other labels.',
+  sApTraffic: 'The server gets a new key and starting value for the page itself.',
+  cApTraffic: 'So does the browser. From here on the page travels under these keys.',
+  expMaster: 'The last three values: one for other programs, and two for reconnecting later.',
+};
+
 function schedule(): S2[] {
   const nodes = tls.schedule.nodes;
   assert(nodes.length === 22, 'there are 22 values');
   assert(tls.schedule.value.handshake === toHex(hkdfExtract(fromHex(tls.schedule.value.derived1), fromHex(tls.shared))), 'handshake secret');
-  let shown: Record<string, string> = {};
-  return nodes.map((n, i) => {
-    shown = { ...shown, [n.id]: n.short };
+  const short = Object.fromEntries(nodes.map((n) => [n.id, n.short]));
+  let drawn: S2['drawn'] = [];
+  const steps = PLAN.flatMap((groups, stage) => groups.map((ids) => ({ stage, ids })));
+  assert(steps.flatMap((s) => s.ids).sort().join() === nodes.map((n) => n.id).sort().join(), 'every value is made once');
+  return steps.map(({ stage, ids }, i) => {
+    const made = ids.map((id) => nodes.find((n) => n.id === id)!);
+    for (const n of made) {
+      assert(!n.from.length || drawn.some((d) => d.id === n.from[0]), `${n.id} must come after the value it is made from`);
+      drawn = [...drawn, { id: n.id, parentId: n.from[0] ?? '', short: n.short }];
+    }
+    const n = made[0];
     return {
       i,
+      stage,
       id: n.id,
+      last: ids.at(-1)!,
+      drawn,
       parentId: n.from[0] ?? '',
       label: n.label,
       op: n.op,
@@ -261,9 +298,9 @@ function schedule(): S2[] {
       bytes: n.bytes,
       short: n.short,
       value: n.value,
-      parent: n.from.length ? shown[n.from[0]] : '',
-      shown,
-      made: i + 1,
+      parent: n.from.length ? short[n.from[0]] : '',
+      shown: Object.fromEntries(drawn.map((d) => [d.id, d.short])),
+      made: drawn.length,
       total: nodes.length,
     };
   });
@@ -273,13 +310,20 @@ const STEPS2 = schedule();
 export const togetherSchedule: Scene<S2> = {
   id: 'together-schedule',
   title: 'One secret, many keys',
-  intro: ['together.schedule.tree', 'together.schedule.label', 'together.schedule.stages'],
+  intro: ['together.schedule.goal'],
   notes: ['together.schedule.rfc', 'together.schedule.short'],
   view: [480, 574],
+  parts: [
+    { title: 'Mix in the shared secret', say: 'together.schedule.tree' },
+    { title: 'Keys for the handshake', say: 'together.schedule.label' },
+    { title: 'Keys for the page', say: 'together.schedule.stages' },
+    { title: 'For later', say: 'together.schedule.others' },
+  ],
+  partOf: (s) => s.stage,
   trace: () => STEPS2,
-  draw(s, i, all) {
+  draw(s) {
     const els: El[] = [];
-    for (const n of all.slice(0, i + 1)) {
+    for (const n of s.drawn) {
       const [x, y] = POS[n.id];
       if (n.parentId) {
         const [px, py] = POS[n.parentId];
@@ -291,8 +335,9 @@ export const togetherSchedule: Scene<S2> = {
       els.push(T(`v-${n.id}`, x, y, n.short, { role: 'secret', size: 14, k: `shown.${n.id}` }));
     }
     const [cx, cy] = POS[s.id];
-    els.push(R('cursor', cx - 6, cy - 22, 70, 34));
-    if (i >= 2) els.push(T('in-shared', 100, 140, 'shared secret', { role: 'secret', size: 11 }));
+    // One value has a box round it, or the whole row when a step makes a row.
+    els.push(R('cursor', cx - 6, cy - 28, s.last === s.id ? Math.max(80, 7 * LABEL[s.id].length + 10) : POS[s.last][0] - cx + 80, 36));
+    if (s.shown.handshake) els.push(T('in-shared', 100, 140, 'shared secret', { role: 'secret', size: 11 }));
     if (s.mixed) els.push(T('in-hash', cx, cy + 22, s.mixed, { size: 11 }));
     els.push(T('made', 20, 538, s.made, { size: 13, k: 'made' }));
     els.push(T('made-txt', 42, 538, `of ${s.total} values`, { size: 13 }));
@@ -301,6 +346,7 @@ export const togetherSchedule: Scene<S2> = {
   },
   caption(s) {
     if (s.i === 0) return `Early secret ${s.short}: a fixed first step, the same for every connection of this kind.`;
+    if (s.last !== s.id) return ROW_SAYS[s.id];
     const parent = NAME[s.parentId];
     if (s.op === 'extract') return `${cap(NAME[s.id])} ${s.short}: ${s.mixed} mixed into ${parent} ${s.parent}.`;
     if (['key', 'iv', 'finished'].includes(s.label)) return `The ${NAME[s.id]} is ${s.short}, ${s.bytes} bytes, made from ${parent} ${s.parent}.`;
@@ -371,9 +417,15 @@ const NAMES5 = tls.sent.slice(0, 5).map((m) => m.name);
 export const togetherFinished: Scene<S3> = {
   id: 'together-finished',
   title: 'The closing check',
-  intro: ['together.finished.mac', 'together.finished.tamper', 'together.finished.abort'],
-  notes: ['together.finished.note', 'together.finished.key', 'together.finished.order'],
+  intro: ['together.finished.goal'],
+  notes: ['together.finished.abort', 'together.finished.note', 'together.finished.key', 'together.finished.order'],
   view: [480, 440],
+  parts: [
+    { title: 'The server makes its check', say: 'together.finished.mac' },
+    { title: 'The browser compares', say: 'together.finished.compare' },
+    { title: 'One byte changed on the way', say: 'together.finished.tamper' },
+  ],
+  partOf: (s) => (s.phase === 'compare' ? 1 : ['messages', 'hash', 'key', 'send'].includes(s.phase) ? 0 : 2),
   trace: () => STEPS3,
   draw(s, i) {
     const els: El[] = [];
@@ -608,9 +660,15 @@ const EARLIER = [chainOf(CHAT.rOne.ev, 'receive').mk, (CHAT.rTwo.ev.find((x): x 
 export const togetherChain: Scene<S4> = {
   id: 'together-chain',
   title: 'A chain that only turns forward',
-  intro: ['together.chain.context', 'together.chain.step', 'together.chain.back'],
-  notes: ['together.chain.order', 'together.chain.vectors'],
+  intro: ['together.chain.context'],
+  notes: ['together.chain.back', 'together.chain.vectors'],
   view: [480, 440],
+  parts: [
+    { title: 'One key per message', say: 'together.chain.step' },
+    { title: 'Messages out of order', say: 'together.chain.order' },
+    { title: 'A stolen chain key', say: 'together.chain.thief' },
+  ],
+  partOf: (s) => (s.phase === 'start' || s.phase === 'send' ? 0 : ['receive', 'skip', 'late'].includes(s.phase) ? 1 : 2),
   trace: () => CHAIN_STEPS,
   draw(s) {
     const els: El[] = [];
@@ -777,9 +835,15 @@ function bobReply(text: string) {
 export const togetherReply: Scene<S5> = {
   id: 'together-reply',
   title: 'A fresh key agreement on every reply',
-  intro: ['together.reply.dh', 'together.reply.heal'],
+  intro: ['together.reply.goal'],
   notes: ['together.reply.limit'],
   view: [480, 410],
+  parts: [
+    { title: 'Bob replies with a new key', say: 'together.reply.dh' },
+    { title: 'Alice does the same', say: 'together.reply.turn' },
+    { title: 'A thief with an old copy', say: 'together.reply.heal' },
+  ],
+  partOf: (s) => (['start', 'bobNew', 'bobSends', 'aliceReceives'].includes(s.phase) ? 0 : s.phase.startsWith('alice') ? 1 : 2),
   trace: () => REPLY_STEPS,
   draw(s) {
     const els: El[] = [
@@ -903,9 +967,15 @@ const HYBRID = hybridSteps();
 export const togetherHybrid: Scene<S6> = {
   id: 'together-hybrid',
   title: 'Two key agreements side by side',
-  intro: ['together.hybrid.forward', 'together.hybrid.std', 'together.hybrid.shares', 'together.hybrid.join'],
-  notes: ['together.hybrid.either', 'together.hybrid.quantum', 'together.hybrid.half', 'together.hybrid.checked'],
+  intro: ['together.hybrid.goal'],
+  notes: ['together.hybrid.forward', 'together.hybrid.std', 'together.hybrid.either', 'together.hybrid.half', 'together.hybrid.checked'],
   view: [480, 536],
+  parts: [
+    { title: 'Two public keys, two answers', say: 'together.hybrid.shares' },
+    { title: 'Join the halves', say: 'together.hybrid.join' },
+    { title: 'If X25519 is broken', say: 'together.hybrid.quantum' },
+  ],
+  partOf: (s) => (s.phase === 'join' ? 1 : ['browserShare', 'serverShare', 'browserOpens'].includes(s.phase) ? 0 : 2),
   trace: () => HYBRID,
   draw(s, i) {
     const W = (n: number, total: number) => (n * 440) / total;

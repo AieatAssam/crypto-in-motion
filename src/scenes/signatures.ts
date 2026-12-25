@@ -1,6 +1,7 @@
 import { keygen } from '../crypto/rsa';
 import { ED25519, TOY, TOY_ED, checkChain, ecdsaFingerprint, ecdsaSign, ecdsaVerify, edKey, edSign, edVerify, issueCert, rsaCheck, rsaSign, rsaToyFingerprint, walkHops, type Hop, type ToyCert, type LinkCheck } from '../crypto/signatures';
 import { addPoints, lift, times, type Point } from '../crypto/trust';
+import { worthShowing } from './rsa';
 import { trail, type El, type Role, type Scene } from '../engine/scene';
 
 const MSG = 'Pay Bob 50';
@@ -46,34 +47,47 @@ interface RsaSigStep {
   /** Known once checking has finished. */
   back: bigint | null;
   ok: boolean | null;
+  /** Everywhere the hand has been on the current walk. */
+  walked: bigint[];
 }
 
 export const sigRsa: Scene<RsaSigStep> = {
   id: 'sig-rsa',
   title: 'Signing with the private number',
-  intro: ['sig.rsa.reverse', 'sig.rsa.fingerprint'],
+  intro: ['sig.rsa.reverse'],
   notes: ['sig.rsa.toy', 'sig.rsa.pss', 'sig.rsa.pss-test'],
   view: [480, 330],
+  parts: [
+    { title: 'Fingerprint', say: 'sig.rsa.fingerprint' },
+    { title: 'Sign', say: 'sig.rsa.sign' },
+    { title: 'Check', say: 'sig.rsa.check' },
+    { title: 'Change the message', say: 'sig.rsa.tamper' },
+  ],
+  partOf: (s) => ({ message: 0, sign: 1, send: 2, check: 2, tamper: 3 })[s.phase],
   trace() {
     const k = keygen(7n, 11n, 7n);
     const z = rsaToyFingerprint(utf8(MSG), k.n);
     const z2 = rsaToyFingerprint(utf8(MSG2), k.n);
-    const base = { msg: MSG, msg2: MSG2, z, z2, d: k.d, e: k.e, size: k.n };
+    const base = { msg: MSG, msg2: MSG2, z, z2, d: k.d, e: k.e, size: k.n, walked: [] as bigint[] };
+    let walked: bigint[] = [];
     const steps: RsaSigStep[] = [{ ...base, phase: 'message', count: null, value: z, sig: null, back: null, ok: null }];
     // Signing: start at one and multiply by the fingerprint, one multiplication per step, the private number of times.
     let value = z;
     for (let count = 1n; count <= k.d; count++) {
       if (count > 1n) value = (value * z) % k.n;
-      steps.push({ ...base, phase: 'sign', count, value, sig: count === k.d ? value : null, back: null, ok: null });
+      walked = [...walked, value];
+      if (worthShowing(count, k.d)) steps.push({ ...base, walked, phase: 'sign', count, value, sig: count === k.d ? value : null, back: null, ok: null });
     }
     const sig = value;
     if (sig !== rsaSign(z, k)) throw new Error('the walk must end on rsaSign');
     steps.push({ ...base, phase: 'send', count: null, value: sig, sig, back: null, ok: null });
     // Checking: multiply the signature by itself the public number of times.
+    walked = [];
     for (let count = 1n; count <= k.e; count++) {
       value = count === 1n ? sig : (value * sig) % k.n;
       const done = count === k.e;
-      steps.push({ ...base, phase: 'check', count, value, sig, back: done ? value : null, ok: done ? value === z : null });
+      walked = [...walked, value];
+      steps.push({ ...base, walked, phase: 'check', count, value, sig, back: done ? value : null, ok: done ? value === z : null });
     }
     const back = value;
     if (back !== rsaCheck(sig, k) || back !== z) throw new Error('checking must bring back the fingerprint');
@@ -81,15 +95,14 @@ export const sigRsa: Scene<RsaSigStep> = {
     steps.push({ ...base, phase: 'tamper', count: null, value: back, sig, back, ok: back === z2 });
     return steps;
   },
-  draw(s, i, all) {
+  draw(s) {
     const ticks = Array.from({ length: Number(s.size) }, (_, p): El => dot(`pos${p}`, onRing(BigInt(p), s.size).x, onRing(BigInt(p), s.size).y, 1.5, 'plain', 'size'));
     const mark = (key: string, p: bigint, role: Role, r = 6): El => ({ key, tag: 'circle', role, ...onRing(p, s.size), a: { r } });
     const tamper = s.phase === 'tamper';
     const checked = s.phase === 'check' && s.ok !== null;
     const els: El[] = [{ key: 'rim', tag: 'circle', role: 'plain', x: RING.cx, y: RING.cy, a: { r: RING.r } }, ...ticks];
     // The current walk stays drawn, starting from 1.
-    const walked = all.slice(0, i + 1).filter((t) => t.phase === s.phase && t.count !== null).map((t) => t.value);
-    if (walked.length) els.push(...trail([1n, ...walked].map((v) => onRing(v, s.size)), s.phase === 'sign' ? 'secret' : 'public', 'count'));
+    if (s.walked.length) els.push(...trail([1n, ...s.walked].map((v) => onRing(v, s.size)), s.phase === 'sign' ? 'secret' : 'public', 'count'));
     els.push(mark(tamper ? 'fp2' : 'fp', tamper ? s.z2 : s.z, 'message'));
     if (s.sig !== null) els.push(mark('sig-dot', s.sig, 'public'));
     // The landing point takes the outcome colour only at the step where the check is made.
@@ -114,9 +127,11 @@ export const sigRsa: Scene<RsaSigStep> = {
     if (s.back !== null) els.push(real(txt('real-check', 250, 318, `${s.sig}^${s.e} mod ${s.size} = ${s.back}`)));
     return els;
   },
-  caption(s) {
+  caption(s, i, all) {
     if (s.phase === 'message') return `The message has fingerprint ${s.z}. The owner signs that number.`;
     if (s.phase === 'sign' && s.count === s.d) return `After ${s.d} multiplications the hand is at ${s.sig}: the signature.`;
+    const skipped = s.count === null ? 0n : s.count - (all[i - 1].count ?? 0n);
+    if (s.phase === 'sign' && skipped > 1n) return `${skipped} more of the same: ${s.count} of ${s.d} done. The hand is at ${s.value}.`;
     if (s.phase === 'sign') return `Signing: multiplied by ${s.z}, ${s.count} of ${s.d} times. The hand is at ${s.value}.`;
     if (s.phase === 'send') return 'The message and the signature are now public. Anyone can read both.';
     if (s.phase === 'check' && s.ok !== null) return `After ${s.e} multiplications the hand is back on ${s.back}, the fingerprint. Good.`;
@@ -200,9 +215,16 @@ interface EcStep {
 export const sigEcdsa: Scene<EcStep> = {
   id: 'sig-ecdsa',
   title: 'Signing on a curve',
-  intro: ['sig.ecdsa.sign', 'sig.ecdsa.verify'],
+  intro: ['sig.ecdsa.goal'],
   notes: ['sig.ecdsa.replay', 'sig.ecdsa.size', 'sig.ecdsa.fresh'],
   view: [480, 700],
+  parts: [
+    { title: 'The two keys', say: 'sig.ecdsa.key' },
+    { title: 'Sign', say: 'sig.ecdsa.sign' },
+    { title: 'Check', say: 'sig.ecdsa.verify' },
+    { title: 'Change the message', say: 'sig.ecdsa.tamper' },
+  ],
+  partOf: (s) => (s.phase.startsWith('tamper') ? 3 : s.walk === 'key' ? 0 : s.walk === 'sign' || s.phase === 'fingerprint' || s.phase === 'first' || s.phase === 'second' ? 1 : 2),
   trace() {
     const { C, G } = TOY;
     const g = need(G, 'the starting point');
@@ -237,9 +259,11 @@ export const sigEcdsa: Scene<EcStep> = {
     const still = (phase: EcStep['phase'], hops: Partial<typeof none>, z: bigint | null = sig.z) =>
       steps.push({ ...base, ...none, ...hops, phase, walk: null, count: null, total: null, Q, z });
     const walkSteps = (walk: Walk, field: keyof typeof none, keep: Partial<typeof none>, z: bigint | null) =>
-      walks[walk].forEach((h, i) =>
-        steps.push({ ...base, ...none, ...keep, [field]: i, phase: 'walk', walk, count: h.count, total: walks[walk].at(-1)!.count, Q: walk === 'key' && i < walks.key.length - 1 ? null : Q, z }),
-      );
+      walks[walk].forEach((h, i) => {
+        // The first walk goes hop by hop. The others move the same way, so they show where they start and where they end.
+        if (walk !== 'key' && i > 0 && i < walks[walk].length - 1) return;
+        steps.push({ ...base, ...none, ...keep, [field]: i, phase: 'walk', walk, count: h.count, total: walks[walk].at(-1)!.count, Q: walk === 'key' && i < walks.key.length - 1 ? null : Q, z });
+      });
     walkSteps('key', 'keyHops', {}, null);
     still('fingerprint', {});
     walkSteps('sign', 'signHops', {}, sig.z);
@@ -368,15 +392,16 @@ export const sigEcdsa: Scene<EcStep> = {
       const h = s.walks[s.walk][s[`${s.walk}Hops` as const]];
       const first = s.count === 1n;
       const last = s.count === s.total;
-      if (s.walk === 'key' && first) return `The owner walks its private count, ${s.d} steps, from the starting point.`;
+      if (s.walk === 'key' && first) return `The owner will walk ${s.d} steps, the private count, from the starting point.`;
       if (s.walk === 'key' && last) return `After ${s.d} steps the owner lands here. This point is the public key.`;
-      if (s.walk === 'sign' && first) return `To sign, the owner walks a second secret count, ${s.k} steps, from the start.`;
-      if (s.walk === 'sign' && last) return `After ${s.k} steps the signer lands at ${rx}, ${ry}.`;
+      if (s.walk === 'sign' && first) return `The owner now walks a second secret count, ${s.k} steps, from the starting point.`;
+      if (s.walk === 'sign' && last) return `The hops double as before. After ${s.k} steps the signer lands at ${rx}, ${ry}.`;
       if (s.walk === 'start' && first) return `The checker walks ${s.u1} steps from the starting point.`;
       if (s.walk === 'start' && last) return `After ${s.u1} steps the checker is at ${h.at[0]}, ${h.at[1]}.`;
       if (s.walk === 'pub' && first) return `Second walk: ${s.u2} steps, starting at the public key and stepping by it.`;
       if (s.walk === 'pub' && last) return `After ${s.u2} steps of the public key the checker is at ${h.at[0]}, ${h.at[1]}.`;
-      return `Double the steps so far, plus one when needed: ${s.count} of ${s.total} steps.`;
+      const how = s.count! % 2n ? 'Double the steps so far and add one' : 'Double the steps so far';
+      return `${how}: now ${s.count} of ${s.total}.`;
     }
     if (s.phase === 'fingerprint') return `The message has fingerprint ${s.z}. Signing covers that number.`;
     if (s.phase === 'first') return `The first half is the left-right position of that point: ${s.r}.`;
@@ -451,9 +476,16 @@ interface EdStep {
 export const sigEd: Scene<EdStep> = {
   id: 'sig-ed',
   title: 'A signature with no random draw',
-  intro: ['sig.ed.derived', 'sig.ed.same'],
+  intro: ['sig.ed.derived'],
   notes: ['sig.ed.why', 'sig.ed.toy', 'sig.ed.rfc', 'sig.ed.ecdsa'],
   view: [480, 590],
+  parts: [
+    { title: 'Make the count', say: 'sig.ed.mix' },
+    { title: 'Same message again', say: 'sig.ed.same' },
+    { title: 'Another message', say: 'sig.ed.other' },
+    { title: 'Use it', say: 'sig.ed.use' },
+  ],
+  partOf: (s) => (s.run === null ? 3 : s.run - 1),
   trace() {
     const secret = utf8('k1');
     const key = edKey(TOY_ED, secret);
@@ -589,9 +621,16 @@ const CARD = { x: 8, w: 300, root: 4, mid: 124, site: 262 };
 export const sigChain: Scene<ChainStep> = {
   id: 'sig-chain',
   title: 'A chain of signatures',
-  intro: ['sig.chain.cert', 'sig.chain.root'],
-  notes: ['sig.chain.tamper', 'sig.chain.toy', 'sig.chain.real'],
+  intro: ['sig.chain.goal'],
+  notes: ['sig.chain.toy', 'sig.chain.real'],
   view: [480, 372],
+  parts: [
+    { title: 'What the browser holds', say: 'sig.chain.held' },
+    { title: 'Two certificates', say: 'sig.chain.cert' },
+    { title: 'Check upwards', say: 'sig.chain.root' },
+    { title: 'A changed name', say: 'sig.chain.tamper' },
+  ],
+  partOf: (s) => ({ root: 0, issue1: 1, issue2: 1, check1: 2, check2: 2, tamper: 3 })[s.phase],
   trace() {
     const { root, mid, site } = chainKeys();
     const rootKey = need(root.key, 'root key');

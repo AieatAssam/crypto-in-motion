@@ -78,8 +78,15 @@ function grid(prefix: string, bytes: State, x0: number, y0: number, paint: Paint
 const txt = (key: string, x: number, y: number, text: string | number, k?: string): El => ({ key, tag: 'text', role: 'plain', x, y, text, k });
 const VALUE_X = 380;
 
+/** The first column goes byte by byte. The other three move the same way, a column at a time. */
+const PACE = [0, 1, 2, 3, 4, 8, 12, 16];
+/** The byte or the whole column that the step to `done` worked on. */
+const worked = (key: string, x0: number, y0: number, done: number): El => (done <= 4 ? byteOutline(key, x0, y0, done - 1) : outline(key, x0 + (done / 4 - 1) * COL, y0, 39, 3 * ROW + 34));
+
 interface KeyStep {
   done: number;
+  /** True once the same key has been flipped in a second time. */
+  undone: boolean;
   state: State;
   key: State;
   ones: number;
@@ -92,18 +99,26 @@ const FLIPPED = addRoundKey(BLOCK, K0);
 export const aesKey: Scene<KeyStep> = {
   id: 'aes-key',
   title: 'Mixing in the key',
-  intro: ['aes.block.bits', 'aes.key.flip'],
+  intro: ['aes.key.goal'],
   view: [440, 320],
+  parts: [
+    { title: 'A block of switches', say: 'aes.block.bits' },
+    { title: 'Flip by the key', say: 'aes.key.flip' },
+    { title: 'Flip again', say: 'aes.key.again' },
+  ],
+  partOf: (s) => (s.undone ? 2 : s.done ? 1 : 0),
   trace() {
-    const out = Array.from({ length: 17 }, (_, done): KeyStep => {
+    const out = PACE.map((done): KeyStep => {
       const state = BLOCK.map((b, i) => (i < done ? FLIPPED[i] : b));
-      return { done, state, key: K0, ones: onesIn(state) };
+      return { done, undone: false, state, key: K0, ones: onesIn(state) };
     });
     if (!same(out.at(-1)!.state, MIXED)) throw new Error('the last state must equal the round 0 key mixing');
-    return out;
+    const back = addRoundKey(MIXED, K0);
+    if (!same(back, BLOCK)) throw new Error('a second flip must bring the block back');
+    return [...out, { done: 16, undone: true, state: back, key: K0, ones: onesIn(back) }];
   },
   draw(s) {
-    const cursor: El[] = s.done ? [byteOutline('cursor', 20, 50, s.done - 1), byteOutline('cursor-key', 240, 50, s.done - 1)] : [];
+    const cursor: El[] = s.done && !s.undone ? [worked('cursor', 20, 50, s.done), worked('cursor-key', 240, 50, s.done)] : [];
     return [
       ...grid('state', s.state, 20, 50, 'message', { count: 'ones' }),
       ...grid('key', s.key, 240, 50, 'secret'),
@@ -118,7 +133,9 @@ export const aesKey: Scene<KeyStep> = {
   },
   caption(s) {
     if (s.done === 0) return 'The block before any switch is flipped.';
+    if (s.undone) return 'Flip by the same key once more, and the first block is back.';
     if (s.done === 16) return 'All 16 bytes flipped. The block now has the key mixed in.';
+    if (s.done > 4) return `Column ${s.done / 4}: four more bytes, flipped the same way.`;
     return `Byte ${s.done} of 16: flip the switches where the key is on.`;
   },
   check: {
@@ -152,18 +169,23 @@ const SUB1 = find('subBytes', 1).state;
 export const aesSwap: Scene<SwapStep> = {
   id: 'aes-swap',
   title: 'Swapping every byte',
-  intro: ['aes.swap.table'],
-  notes: ['aes.swap.why'],
+  intro: ['aes.swap.goal'],
   view: [440, 300],
+  parts: [
+    { title: 'One byte, one lookup', say: 'aes.swap.table' },
+    { title: 'The whole block', say: 'aes.swap.why' },
+  ],
+  partOf: (s) => (s.done <= 4 ? 0 : 1),
   trace() {
-    const out = Array.from({ length: 17 }, (_, done): SwapStep => {
+    const out = PACE.map((done): SwapStep => {
       const state = AFTER0.map((b, i) => (i < done ? SBOX[b] : b));
       return {
         done,
         state,
         ones: onesIn(state),
-        from: done ? AFTER0[done - 1] : null,
-        to: done ? state[done - 1] : null,
+        // A single byte is named only while the block goes byte by byte.
+        from: done && done <= 4 ? AFTER0[done - 1] : null,
+        to: done && done <= 4 ? state[done - 1] : null,
       };
     });
     if (!same(out.at(-1)!.state, SUB1)) throw new Error('the last state must equal the round 1 substitution');
@@ -174,7 +196,7 @@ export const aesSwap: Scene<SwapStep> = {
       s.from === null || s.to === null
         ? []
         : [txt('from-label', 230, 110, 'this byte'), txt('from', VALUE_X, 110, s.from, 'from'), txt('to-label', 230, 140, 'becomes'), txt('to', VALUE_X, 140, s.to, 'to')];
-    const cursor: El[] = s.done ? [byteOutline('cursor', 20, 40, s.done - 1)] : [];
+    const cursor: El[] = s.done ? [worked('cursor', 20, 40, s.done)] : [];
     return [
       ...grid('state', s.state, 20, 40, 'message', { count: 'ones' }),
       ...cursor,
@@ -184,8 +206,9 @@ export const aesSwap: Scene<SwapStep> = {
     ];
   },
   caption(s) {
-    if (s.from === null || s.to === null) return 'Each byte will be looked up in the table.';
+    if (s.done === 0) return 'Each byte will be looked up in the table.';
     if (s.done === 16) return 'All 16 bytes swapped. Each one was looked up in the table.';
+    if (s.done > 4) return `Column ${s.done / 4}: four more bytes, each looked up on its own.`;
     return `Byte ${s.done} of 16: ${s.from} becomes ${s.to}.`;
   },
   check: {
@@ -224,9 +247,14 @@ const moveLabels: El[] = [0, 1, 2, 3].flatMap((i): El[] => [
 export const aesMove: Scene<MoveStep> = {
   id: 'aes-move',
   title: 'Moving bytes across the block',
-  intro: ['aes.move.rows', 'aes.move.columns'],
+  intro: ['aes.move.goal'],
   notes: ['aes.move.parallel'],
   view: [440, 300],
+  parts: [
+    { title: 'Slide the rows', say: 'aes.move.rows' },
+    { title: 'Mix the columns', say: 'aes.move.columns' },
+  ],
+  partOf: (s) => (s.columnsMixed ? 1 : 0),
   trace() {
     const plan: [string, number, State][] = [
       ['before', 0, START],
@@ -295,9 +323,15 @@ const OP_NAME: Record<AesStep['op'], string> = {
 export const aesRounds: Scene<RoundStep> = {
   id: 'aes-rounds',
   title: 'Ten rounds',
-  intro: ['aes.rounds.count', 'aes.rounds.avalanche'],
+  intro: ['aes.rounds.count'],
   notes: ['aes.rounds.attack'],
   view: [440, 320],
+  parts: [
+    { title: 'One switch apart', say: 'aes.rounds.goal' },
+    { title: 'Two rounds, step by step', say: 'aes.rounds.spread' },
+    { title: 'The other eight', say: 'aes.rounds.avalanche' },
+  ],
+  partOf: (s) => (s.round === 0 ? 0 : s.round <= 2 ? 1 : 2),
   trace() {
     if (nearSteps.length !== steps.length) throw new Error('the two runs must have the same number of steps');
     const out = steps.map((s, i): RoundStep => {
@@ -305,7 +339,8 @@ export const aesRounds: Scene<RoundStep> = {
       return { round: s.round, op: s.op, state: s.state, other, ones: onesIn(s.state), differ: diffIn(s.state, other) };
     });
     if (!same(out.at(-1)!.state, CIPHER)) throw new Error('the last state must equal the cipher block');
-    return out;
+    // The first two rounds show every step. After that the end of each round is enough.
+    return out.filter((s) => s.round <= 2 || s.op === 'addRoundKey');
   },
   draw(s, i, all) {
     const bit = (state: State, pos: number, b: number) => bitAt(state[pos], b);
@@ -328,7 +363,8 @@ export const aesRounds: Scene<RoundStep> = {
     ];
   },
   caption(s) {
-    if (s.op === 'start') return `Start: ${s.differ} of 128 switches differ.`;
+    if (s.op === 'start') return `Start: the two blocks differ in ${s.differ} of 128 switches.`;
+    if (s.round > 2) return `End of round ${s.round}: ${s.differ} of 128 switches differ.`;
     return `Round ${s.round}, after ${OP_NAME[s.op]}: ${s.differ} of 128 switches differ.`;
   },
   check: {

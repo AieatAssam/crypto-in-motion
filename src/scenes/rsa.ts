@@ -49,7 +49,7 @@ export const rsaMultiply: Scene<MultiplyStep> = {
   caption(s) {
     return s.done
       ? `${s.dots} dots. The count is published. The two sides stay secret.`
-      : `${s.p} dots wide, ${s.rows} rows so far: ${s.dots} dots.`;
+      : `${s.p} dots wide, ${s.rows} ${s.rows === 1n ? 'row' : 'rows'} so far: ${s.dots} dots.`;
   },
   check: {
     label: 'Multiply',
@@ -213,6 +213,9 @@ function wholeInput(text: string): bigint | null {
   return /^\d{1,8}$/.test(t) ? BigInt(t) : null;
 }
 
+/** On a long walk the first few multiplications show how it goes. After that one stop on the way and the last two are enough. */
+export const worthShowing = (count: bigint, total: bigint) => count <= 3n || count === (total + 1n) / 2n || count >= total - 1n;
+
 const CLOCK = { cx: 210, cy: 172, r: 110 };
 
 /** The clock's size, from the trace: how many positions it has. */
@@ -252,18 +255,27 @@ interface KeyStep {
   over: bigint;
   /** The locked number, 0 until locking has finished. */
   locked: bigint;
+  /** Everywhere the hand has been on the current walk. */
+  walked: bigint[];
 }
 
 export const rsaKeys: Scene<KeyStep> = {
   id: 'rsa-keys',
   title: 'From the rectangle to the two keys',
-  intro: ['rsa.keys.rect', 'rsa.keys.pair', 'rsa.keys.clock'],
+  intro: ['rsa.keys.goal'],
   notes: ['rsa.multiply.size', 'rsa.keys.padding', 'rsa.keys.notproven'],
   view: [420, 420],
+  parts: [
+    { title: 'One number from the sides', say: 'rsa.keys.rect' },
+    { title: 'Two partners', say: 'rsa.keys.pair' },
+    { title: 'Lock', say: 'rsa.keys.clock' },
+    { title: 'Open', say: 'rsa.keys.open' },
+  ],
+  partOf: (s) => ({ rectangle: 0, trimmed: 0, pair: 1, lock: 2, unlocking: 3 })[s.phase],
   trace() {
     const k = keygen(7n, 11n, 7n);
     const m = 2n;
-    const base = { p: k.p, q: k.q, n: k.n, phi: k.phi, e: k.e, d: k.d, m, count: 0n, value: 0n, shown: 0n, product: 0n, rowsOfPhi: 0n, over: 0n, locked: 0n };
+    const base = { p: k.p, q: k.q, n: k.n, phi: k.phi, e: k.e, d: k.d, m, count: 0n, value: 0n, shown: 0n, product: 0n, rowsOfPhi: 0n, over: 0n, locked: 0n, walked: [] as bigint[] };
     const product = k.e * k.d;
     const over = product % k.phi;
     if (over !== 1n) throw new Error('e times d must leave one dot over in rows of phi');
@@ -273,23 +285,28 @@ export const rsaKeys: Scene<KeyStep> = {
       { ...base, phase: 'pair', shown: k.phi, product, rowsOfPhi: product / k.phi, over },
     ];
     let value = m;
+    let walked: bigint[] = [];
     for (let count = 1n; count <= k.e; count++) {
       if (count > 1n) value = (value * m) % k.n;
-      steps.push({ ...base, phase: 'lock', count, value, shown: k.phi, locked: count === k.e ? value : 0n });
+      walked = [...walked, value];
+      steps.push({ ...base, phase: 'lock', count, value, walked, shown: k.phi, locked: count === k.e ? value : 0n });
     }
     if (value !== encrypt(m, k)) throw new Error('the locked value must equal encrypt(m)');
     const c = value;
+    walked = [];
     for (let j = 1n; j <= k.d; j++) {
       value = j === 1n ? c : (value * c) % k.n;
-      steps.push({ ...base, phase: 'unlocking', count: j, value, shown: k.phi, locked: c });
+      walked = [...walked, value];
+      if (worthShowing(j, k.d)) steps.push({ ...base, phase: 'unlocking', walked, count: j, value, shown: k.phi, locked: c });
     }
     if (value !== m || value !== decrypt(c, k)) throw new Error('the unlocked value must equal m');
     return steps;
   },
-  draw(s, i, all) {
-    return s.phase === 'lock' || s.phase === 'unlocking' ? keysClock(s, all.slice(0, i + 1).filter((t) => t.phase === s.phase).map((t) => t.value)) : keysGrid(s);
+  draw(s) {
+    return s.phase === 'lock' || s.phase === 'unlocking' ? keysClock(s) : keysGrid(s);
   },
-  caption(s) {
+  caption(s, i, all) {
+    const skipped = s.count - (all[i - 1]?.phase === s.phase ? all[i - 1].count : 0n);
     switch (s.phase) {
       case 'rectangle':
         return `${s.n} dots: the published count.`;
@@ -298,11 +315,13 @@ export const rsaKeys: Scene<KeyStep> = {
       case 'pair':
         return `${s.e} and ${s.d} are partners: ${s.product} dots make ${s.rowsOfPhi} rows of ${s.phi} with ${s.over} over.`;
       case 'lock':
-        return `Locking: multiplied by ${s.m}, ${s.count} of ${s.e} times. The hand is at ${s.value}.`;
+        return s.count === s.e
+          ? `After ${s.e} multiplications the hand is at ${s.value}. That is the locked number.`
+          : `Locking: multiplied by ${s.m}, ${s.count} of ${s.e} times. The hand is at ${s.value}.`;
       case 'unlocking':
-        return s.count === s.d
-          ? `Opening: multiplied by the locked number, ${s.count} of ${s.d} times. Back at ${s.value}.`
-          : `Opening: multiplied by the locked number, ${s.count} of ${s.d} times. Now at ${s.value}.`;
+        if (s.count === s.d) return `After ${s.d} multiplications the hand is back at ${s.value}, the message.`;
+        if (skipped > 1n) return `${skipped} more of the same: ${s.count} of ${s.d} done. The hand is at ${s.value}.`;
+        return `Opening: multiplied by ${s.locked}, ${s.count} of ${s.d} times. The hand is at ${s.value}.`;
     }
   },
   check: {
@@ -352,7 +371,7 @@ function keysGrid(s: KeyStep): El[] {
   return [...dots, ...texts];
 }
 
-function keysClock(s: KeyStep, walked: bigint[]): El[] {
+function keysClock(s: KeyStep): El[] {
   const c = clock(s.n);
   const isLock = s.phase === 'lock';
   const message = s.value === s.m && (isLock ? s.count === 1n : s.count === s.d);
@@ -362,7 +381,7 @@ function keysClock(s: KeyStep, walked: bigint[]): El[] {
     ...c.ticks,
     c.face,
     // The walk so far stays drawn, starting from 1. The message and, once made, the locked number keep their marks.
-    ...trail([1n, ...walked].map((v) => c.at(v)), 'plain', 'count'),
+    ...trail([1n, ...s.walked].map((v) => c.at(v)), 'plain', 'count'),
     { key: 'm-mark', tag: 'circle', role: 'message', ...c.at(s.m, CLOCK.r + 14), a: { r: 5 } },
     { key: 'm-tag', tag: 'text', role: 'plain', x: c.at(s.m, CLOCK.r + 14).x + 10, y: c.at(s.m, CLOCK.r + 14).y + 5, text: 'message' },
     ...(s.locked ? [{ key: 'c-mark', tag: 'circle' as const, role: 'public' as const, ...c.at(s.locked, CLOCK.r + 14), a: { r: 5 } }, { key: 'c-tag', tag: 'text' as const, role: 'plain' as const, x: c.at(s.locked, CLOCK.r + 14).x + 10, y: c.at(s.locked, CLOCK.r + 14).y + 5, text: 'locked' }] : []),
@@ -380,14 +399,19 @@ function keysClock(s: KeyStep, walked: bigint[]): El[] {
 }
 
 interface LoopStep {
-  phase: 'walk' | 'length' | 'sides';
+  phase: 'walk' | 'length' | 'half' | 'sides';
   a: bigint;
   n: bigint;
   count: bigint;
   value: bigint;
   visited: bigint;
+  /** Everywhere the hand has been, in order, starting from 1. */
+  path: bigint[];
   r?: bigint;
+  /** Where the hand was halfway round, and the numbers either side of it. */
   half?: bigint;
+  below?: bigint;
+  above?: bigint;
   sideA?: bigint;
   sideB?: bigint;
 }
@@ -395,34 +419,45 @@ interface LoopStep {
 export const rsaLoop: Scene<LoopStep> = {
   id: 'rsa-loop',
   title: 'The loop a quantum computer finds',
-  intro: ['rsa.loop.walk'],
+  intro: ['rsa.loop.goal'],
   notes: ['rsa.loop.shor'],
   view: [420, 470],
+  parts: [
+    { title: 'Walk until back at 1', say: 'rsa.loop.walk' },
+    { title: 'From the loop to the sides', say: 'rsa.loop.half' },
+  ],
+  partOf: (s) => (s.phase === 'walk' ? 0 : 1),
   trace() {
     const n = keygen(7n, 11n, 7n).n;
     const a = 2n;
     const r = loopLength(a, n);
     const steps: LoopStep[] = [];
-    const seen = new Set<bigint>();
+    const path: bigint[] = [];
     let value = 1n;
     for (let count = 0n; count <= r; count++) {
       if (count > 0n) value = (value * a) % n;
       if (count > 0n && count < r && value === 1n) throw new Error('the walk returned to 1 before the loop length');
       if (count === r && value !== 1n) throw new Error('the walk must return to 1 at the loop length');
-      seen.add(value);
-      steps.push({ phase: 'walk', a, n, count, value, visited: BigInt(seen.size) });
+      path.push(value);
+      if (count === 0n || worthShowing(count, r) || count === 7n) steps.push({ phase: 'walk', a, n, count, value, path: [...path], visited: BigInt(new Set(path).size) });
     }
     const sides = factorsFromLoop(a, r, n);
     if (!sides) throw new Error('this starting number does not give the sides');
     const [sideA, sideB] = sides;
-    steps.push({ phase: 'length', a, n, count: r, value: 1n, visited: r, r });
-    steps.push({ phase: 'sides', a, n, count: r, value: 1n, visited: r, r, half: modpow(a, r / 2n, n), sideA, sideB });
+    const half = modpow(a, r / 2n, n);
+    const [below, above] = [half - 1n, half + 1n];
+    if (half !== path[Number(r / 2n)]) throw new Error('halfway round must be a place the walk went through');
+    if (gcd(below, n) !== sideA || gcd(above, n) !== sideB) throw new Error('the numbers either side of halfway must share the two sides');
+    const end = { a, n, count: r, path, visited: r, r };
+    steps.push({ ...end, phase: 'length', value: 1n });
+    steps.push({ ...end, phase: 'half', count: r / 2n, value: half, half });
+    steps.push({ ...end, phase: 'sides', count: r / 2n, value: half, half, below, above, sideA, sideB });
     return steps;
   },
-  draw(s, _i, all) {
+  draw(s) {
     const c = clock(s.n);
-    const positions = [...new Set(all.filter((t) => t.phase === 'walk' && t.count <= s.count).map((t) => t.value))];
-    const walk = trail(all.filter((t) => t.phase === 'walk' && t.count <= s.count).map((t) => c.at(t.value)), 'attacker');
+    const positions = [...new Set(s.path)];
+    const walk = trail(s.path.map((v) => c.at(v)), 'attacker');
     const dots = positions.map((pos): El => ({ key: `v${pos}`, tag: 'circle', role: 'attacker', ...c.at(pos, CLOCK.r - 18), a: { r: 3.5 }, n: 'visited' }));
     const texts: El[] = [
       { key: 'value', tag: 'text', role: 'attacker', x: 40, y: 300, text: s.value, k: 'value' },
@@ -436,14 +471,24 @@ export const rsaLoop: Scene<LoopStep> = {
         { key: 'r-label', tag: 'text', role: 'plain', x: 70, y: 352, text: 'loop length' },
       );
     }
-    if (s.phase === 'sides') {
+    if (s.half !== undefined) {
       texts.push(
-        { key: 'sideA', tag: 'text', role: 'ok', x: 40, y: 378, text: s.sideA!, k: 'sideA' },
-        { key: 'sideB', tag: 'text', role: 'ok', x: 80, y: 378, text: s.sideB!, k: 'sideB' },
-        { key: 'sides-label', tag: 'text', role: 'plain', x: 120, y: 378, text: 'the secret sides' },
-        { key: 'link', tag: 'text', role: 'plain', x: 40, y: 404, text: `from loop length ${s.r!}` },
-        { key: 'half', tag: 'text', role: 'attacker', real: true, x: 40, y: 430, text: s.half!, k: 'half' },
-        { key: 'half-label', tag: 'text', role: 'plain', real: true, x: 70, y: 430, text: 'halfway round the loop' },
+        { key: 'half', tag: 'text', role: 'attacker', x: 40, y: 378, text: s.half, k: 'half' },
+        { key: 'half-label', tag: 'text', role: 'plain', x: 70, y: 378, text: 'halfway round, after half the steps' },
+      );
+    }
+    if (s.phase === 'sides') {
+      const rows = [
+        { key: 'below', value: s.below!, word: 'one below, shares', side: 'sideA', at: s.sideA! },
+        { key: 'above', value: s.above!, word: 'one above, shares', side: 'sideB', at: s.sideB! },
+      ];
+      rows.forEach((r, i) =>
+        texts.push(
+          { key: r.key, tag: 'text', role: 'attacker', x: 40, y: 404 + 26 * i, text: r.value, k: r.key },
+          { key: `${r.key}-label`, tag: 'text', role: 'plain', x: 70, y: 404 + 26 * i, text: r.word },
+          { key: r.side, tag: 'text', role: 'ok', x: 240, y: 404 + 26 * i, text: r.at, k: r.side },
+          { key: `${r.side}-label`, tag: 'text', role: 'plain', x: 268, y: 404 + 26 * i, text: 'a secret side' },
+        ),
       );
     }
     // Sample of a visited position, styled as the visited dots above. It carries no 'visited' count.
@@ -454,11 +499,13 @@ export const rsaLoop: Scene<LoopStep> = {
     // The hand is drawn last so that it sits on top of the visited dots.
     return [...clockSize(s.n), ...c.ticks, c.face, ...walk, ...dots, ...texts, { key: 'hand', tag: 'circle', role: 'attacker', ...c.at(s.value), a: { r: 9 } }];
   },
-  caption(s) {
-    if (s.phase === 'sides') return `The loop length gives the sides: ${s.sideA} and ${s.sideB}.`;
+  caption(s, i, all) {
+    if (s.phase === 'sides') return `${s.below} shares ${s.sideA} with ${s.n}, and ${s.above} shares ${s.sideB}. Those are the secret sides.`;
+    if (s.phase === 'half') return `Halfway round, after ${s.count} steps, the hand was at ${s.half}.`;
     if (s.phase === 'length') return `The loop length is ${s.r}. Everything else follows from this one number.`;
     if (s.count === 0n) return 'Start at 1. Nothing multiplied yet.';
-    if (s.value === 1n) return `Back at 1 after ${s.count} steps. The loop length is ${s.count}.`;
+    if (s.value === 1n) return `Back at 1 after ${s.count} steps. From here the walk would repeat.`;
+    if (s.count - all[i - 1].count > 1n) return `Keep going. After ${s.count} steps the hand is at ${s.value}. Not back at 1 yet.`;
     return `Step ${s.count}: multiplied by ${s.a} again. The hand is at ${s.value}.`;
   },
   check: {

@@ -20,6 +20,7 @@ const roles: [Role, string][] = [
   ['message', 'the message'],
   ['noise', 'noise or error'],
   ['attacker', 'what an attacker sees'],
+  ['working', 'a value on the way'],
   ['ok', 'verified'],
   ['fail', 'failed'],
 ];

@@ -62,9 +62,15 @@ function byteRow(prefix: string, value: string, top: number, roleOf: (i: number)
 export const randDrbg: Scene<DrbgStep> = {
   id: 'rand-drbg',
   title: 'Stretching a seed',
-  intro: ['rand.drbg.stretch', 'rand.drbg.same'],
+  intro: ['rand.drbg.stretch'],
   notes: ['rand.drbg.seed', 'rand.drbg.standard'],
   view: [480, 380],
+  parts: [
+    { title: 'Mix in the seed', say: 'rand.drbg.mix' },
+    { title: 'Make output', say: 'rand.drbg.out' },
+    { title: 'Same seed, same bytes', say: 'rand.drbg.same' },
+  ],
+  partOf: (s) => ({ start: 0, mix: 0, out: 1, forget: 1, again: 2, other: 2 })[s.phase],
   trace() {
     const start = drbgStart();
     const mixed: DrbgCall[] = [];
@@ -218,12 +224,24 @@ function onRing(pos: bigint, n: bigint, radius = RING.r) {
   return { x: RING.cx + radius * Math.sin(turn), y: RING.cy - radius * Math.cos(turn) };
 }
 
+/** Where the number of a marked position goes: outside the ring, centred on the mark. */
+function beside(pos: bigint, n: bigint) {
+  const { x, y } = onRing(pos, n, RING.r + 19);
+  return { x, y: y + 4 };
+}
+
 export const randRepeat: Scene<RepeatStep> = {
   id: 'rand-repeat',
   title: 'One number used twice',
-  intro: ['rand.repeat.same', 'rand.repeat.algebra'],
+  intro: ['rand.repeat.goal'],
   notes: ['rand.repeat.full', 'rand.repeat.size', 'rand.repeat.fix'],
   view: [480, 380],
+  parts: [
+    { title: 'Two signatures', say: 'rand.repeat.same' },
+    { title: 'Find the count', say: 'rand.repeat.algebra' },
+    { title: 'Find the key', say: 'rand.repeat.key' },
+  ],
+  partOf: (s) => ({ sign1: 0, sign2: 0, notice: 0, subtract: 1, count: 1, key: 2 })[s.phase],
   trace() {
     const z1 = ecdsaFingerprint(TOY.C, utf8(M1));
     const z2 = ecdsaFingerprint(TOY.C, utf8(M2));
@@ -277,7 +295,7 @@ export const randRepeat: Scene<RepeatStep> = {
     if (i >= 3) {
       const dz = s.dz!;
       const ds = s.ds!;
-      const at = (p: bigint) => onRing(p, s.order, RING.r + 14);
+      const at = (p: bigint) => beside(p, s.order);
       els.push(
         { key: 'dz', tag: 'text', role: 'attacker', x: 252, y: 150, text: dz, k: 'dz' },
         { key: 'dz-label', tag: 'text', role: 'plain', x: 278, y: 150, text: 'fingerprints apart' },
@@ -296,7 +314,7 @@ export const randRepeat: Scene<RepeatStep> = {
         { key: 'k', tag: 'text', role: 'attacker', x: 252, y: 206, text: k, k: 'k' },
         { key: 'k-label', tag: 'text', role: 'plain', x: 278, y: 206, text: 'the repeated count' },
         { key: 'mark-k', tag: 'circle', role: 'attacker', ...onRing(k, s.order), a: { r: 5 } },
-        { key: 'mark-k-t', tag: 'text', role: 'attacker', ...onRing(k, s.order, RING.r + 14), text: k, k: 'k', a: { 'text-anchor': 'middle' } },
+        { key: 'mark-k-t', tag: 'text', role: 'attacker', ...beside(k, s.order), text: k, k: 'k', a: { 'text-anchor': 'middle' } },
         { key: 'real-d', tag: 'text', role: 'plain', real: true, x: 8, y: 372, text: `d = (${s.s1} * ${s.k} - ${s.z1}) / ${s.r} mod ${s.order}` },
       );
     }
@@ -403,9 +421,15 @@ interface ClockStep {
 export const randClock: Scene<ClockStep> = {
   id: 'rand-clock',
   title: 'Guessing the seed',
-  intro: ['rand.clock.setup', 'rand.clock.search'],
-  notes: ['rand.clock.key', 'rand.clock.seed', 'rand.clock.netscape', 'rand.clock.debian'],
+  intro: ['rand.clock.goal'],
+  notes: ['rand.clock.seed', 'rand.clock.netscape', 'rand.clock.debian'],
   view: [480, 384],
+  parts: [
+    { title: 'What is seen', say: 'rand.clock.setup' },
+    { title: 'Try every second', say: 'rand.clock.search' },
+    { title: 'The same key', say: 'rand.clock.key' },
+  ],
+  partOf: (s) => ({ sent: 0, try: 1, key: 2 })[s.phase],
   trace() {
     const sess = clockSession(T);
     const sent8 = hex(sess.sent).slice(0, 8);

@@ -78,4 +78,8 @@ Still open: the joined X25519MLKEM768 secret has no official vector and no indep
 
 ### The maths tab (2026-12-06)
 
-A ninth tab, "The maths, step by step", set apart at the end of the row because it is not a stop of the page load. Eight lessons on small numbers, each a recorded run like every other scene: remainders on a clock, powers and Fermat's little theorem, why both sides of a key agreement reach the same number, Euclid's method, finding the RSA private number, flipping switches, doubling, and rounding away small errors. Written by the orchestrator, reviewed by one fresh Opus session. Not covered: the curve arithmetic behind X25519 and the mixing inside hashes, which the existing scenes show without a separate lesson.
+A ninth tab, "The maths, step by step", set apart at the end of the row because it is not a stop of the page load. Eight lessons on small numbers, each a recorded run like every other scene: remainders on a clock, powers and Fermat's little theorem, why both sides of a key agreement reach the same number, Euclid's method, finding the RSA private number, flipping switches, doubling, and rounding away small errors. Written by the orchestrator, reviewed by one fresh Opus session.
+
+### Clearer scenes, first two (2026-12-24)
+
+Scenes can be told in stages. "Meeting on a clock" (43 steps to 24) and "Inside SHA-256" (68 to 22) are reworked that way. Two lessons fill the gap noted above: adding two points on a curve, and how a hash mixes. A browser test now fails on any label that leaves its picture. The direction was agreed on 2026-12-24 and the other scenes with more than one idea have moved over too. A unit test checks that every staged scene runs through its stages in order.

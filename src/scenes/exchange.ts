@@ -12,8 +12,8 @@ const OUTSIDE = RIM + 28;
 
 const P = 23n;
 const G = 5n;
-const BROWSER_SECRET = 6n;
-const SERVER_SECRET = 15n;
+const BROWSER_SECRET = 7n;
+const SERVER_SECRET = 3n;
 
 /** The point for `value` on a clock of `p` ticks, `radius` from the centre. */
 export function clockPoint(value: bigint, p: bigint, radius: number): { x: number; y: number } {
@@ -57,21 +57,54 @@ function chain(first: bigint, n: number, mult: bigint): bigint[] {
   return out;
 }
 
+type Side = 'browser' | 'server';
+/** One side's own clock: where its hand is and the multiplication that brought it there. */
+interface SideState {
+  secret: bigint;
+  /** What it multiplies by: the public start on the first walk, the number it received on the second. */
+  by: bigint;
+  done: number;
+  /** Where the hand was, what the multiplication gave before wrapping, the laps taken off and where the hand is. */
+  from: bigint | null;
+  product: bigint | null;
+  laps: bigint | null;
+  at: bigint;
+  been: bigint[];
+}
+
 interface ClockStep {
-  phase: 'walk' | 'finish' | 'same';
-  who: 'browser' | 'server' | 'both';
-  count: number | null;
-  value: bigint;
+  part: number;
+  kind: 'ready' | 'walk' | 'send' | 'same';
+  who: Side | null;
   p: bigint;
   g: bigint;
-  a: bigint;
-  b: bigint;
+  browser: SideState;
+  server: SideState;
   sentA: bigint | null;
   sentB: bigint | null;
-  endA: bigint | null;
-  endB: bigint | null;
   shared: bigint | null;
 }
+
+/** The two clocks stand side by side, one for each side of the meeting. */
+const SIDES = [
+  { who: 'browser', cx: 120 },
+  { who: 'server', cx: 360 },
+] as const;
+const SMALL = { cy: 168, rim: 78 };
+const onSide = (cx: number, value: bigint, p: bigint, radius: number) => {
+  const angle = (2 * Math.PI * Number(value)) / Number(p);
+  return { x: cx + radius * Math.sin(angle), y: SMALL.cy - radius * Math.cos(angle) };
+};
+const mid = (key: string, x: number, y: number, text: string | number | bigint, role: Role = 'plain', k?: string, size = 14, weight = 400): El => ({
+  key,
+  tag: 'text',
+  role,
+  x,
+  y,
+  text,
+  k,
+  a: { 'font-size': size, 'font-weight': weight, 'text-anchor': 'middle' },
+});
 
 /** Whole numbers 1 to 21 only, or null. */
 function clockSecret(s: string): bigint | null {
@@ -81,84 +114,107 @@ function clockSecret(s: string): bigint | null {
 export const dhClock: Scene<ClockStep> = {
   id: 'dh-clock',
   title: 'Meeting on a clock',
-  intro: ['dh.clock.walk', 'dh.clock.shared'],
+  intro: ['dh.clock.goal'],
   notes: ['dh.clock.size'],
-  view: [480, 400],
+  view: [480, 440],
+  parts: [
+    { title: 'What each side has', say: 'dh.clock.setup' },
+    { title: 'Walk in private', say: 'dh.clock.walk' },
+    { title: 'Swap', say: 'dh.clock.swap' },
+    { title: 'Walk again', say: 'dh.clock.again' },
+    { title: 'Same place', say: 'dh.clock.shared' },
+  ],
+  partOf: (s) => s.part,
   trace() {
-    const walkA = chain(G, Number(BROWSER_SECRET), G);
-    const sentA = walkA.at(-1)!;
-    if (sentA !== dhPublic(G, BROWSER_SECRET, P)) throw new Error('browser walk must end at its public value');
-    const walkB = chain(G, Number(SERVER_SECRET), G);
-    const sentB = walkB.at(-1)!;
-    if (sentB !== dhPublic(G, SERVER_SECRET, P)) throw new Error('server walk must end at its public value');
-    const finA = chain(sentB, Number(BROWSER_SECRET), sentB);
-    const sharedA = finA.at(-1)!;
-    if (sharedA !== dhShared(sentB, BROWSER_SECRET, P)) throw new Error('browser finish must reach the shared value');
-    const finB = chain(sentA, Number(SERVER_SECRET), sentA);
-    const sharedB = finB.at(-1)!;
-    if (sharedB !== dhShared(sentA, SERVER_SECRET, P) || sharedB !== sharedA) throw new Error('both sides must land on the same value');
-
-    const base = { p: P, g: G, a: BROWSER_SECRET, b: SERVER_SECRET };
-    const steps: ClockStep[] = [];
-    walkA.forEach((value, i) =>
-      steps.push({ ...base, phase: 'walk', who: 'browser', count: i + 1, value, sentA: i + 1 === walkA.length ? sentA : null, sentB: null, endA: null, endB: null, shared: null }),
-    );
-    walkB.forEach((value, i) =>
-      steps.push({ ...base, phase: 'walk', who: 'server', count: i + 1, value, sentA, sentB: i + 1 === walkB.length ? sentB : null, endA: null, endB: null, shared: null }),
-    );
-    finA.forEach((value, i) => steps.push({ ...base, phase: 'finish', who: 'browser', count: i + 1, value, sentA, sentB, endA: i + 1 === finA.length ? sharedA : null, endB: null, shared: null }));
-    finB.forEach((value, i) => steps.push({ ...base, phase: 'finish', who: 'server', count: i + 1, value, sentA, sentB, endA: sharedA, endB: i + 1 === finB.length ? sharedB : null, shared: null }));
-    steps.push({ ...base, phase: 'same', who: 'both', count: null, value: sharedB, sentA, sentB, endA: sharedA, endB: sharedB, shared: sharedB });
+    const side = (secret: bigint): SideState => ({ secret, by: G, done: 0, from: null, product: null, laps: null, at: 1n, been: [] });
+    let now: ClockStep = { part: 0, kind: 'ready', who: null, p: P, g: G, browser: side(BROWSER_SECRET), server: side(SERVER_SECRET), sentA: null, sentB: null, shared: null };
+    const steps: ClockStep[] = [now];
+    const push = (change: Partial<ClockStep>) => steps.push((now = { ...now, ...change }));
+    /** Multiply by `by` the secret number of times, one step each, and check the end against the crypto. */
+    const walk = (part: number, who: Side, by: bigint) => {
+      now = { ...now, [who]: { ...side(now[who].secret), by } };
+      for (let i = 1; i <= Number(now[who].secret); i++) {
+        const { at: from, been, secret } = now[who];
+        const product = from * by;
+        push({ part, kind: 'walk', who, [who]: { secret, by, done: i, from, product, laps: product / P, at: product % P, been: [...been, from] } });
+      }
+      if (now[who].at !== dhShared(by, now[who].secret, P)) throw new Error('a walk must end where the crypto says');
+    };
+    walk(1, 'browser', G);
+    walk(1, 'server', G);
+    push({ part: 2, kind: 'send', who: 'browser', sentA: dhPublic(G, BROWSER_SECRET, P) });
+    push({ part: 2, kind: 'send', who: 'server', sentB: dhPublic(G, SERVER_SECRET, P) });
+    if (now.browser.at !== now.sentA || now.server.at !== now.sentB) throw new Error('each side sends where its hand stopped');
+    walk(3, 'browser', now.sentB!);
+    walk(3, 'server', now.sentA!);
+    if (now.browser.at !== now.server.at) throw new Error('both sides must land on the same value');
+    push({ part: 4, kind: 'same', who: null, shared: now.browser.at });
     return steps;
   },
-  draw(s, i, all) {
-    const total = s.who === 'server' ? Number(s.b) : Number(s.a);
-    const role: Role = s.phase === 'walk' ? (s.count === total ? 'public' : 'plain') : 'secret';
-    // This side's walk so far stays on the clock, so any step shows how it got here.
-    // The last step keeps the walk that just finished.
-    const of = s.count === null ? all[i - 1] : s;
-    const walked = all.slice(0, i + 1).filter((t) => t.phase === of.phase && t.who === of.who).map((t) => t.value);
-    // The board under the clock fills in as the meeting goes on and never loses a row.
-    const cell = (key: string, x: number, y: number, v: bigint | null, r: Role, k: string) => (v === null ? txt(key, x, y, 'not yet') : txt(key, x, y, v, r, k));
-    const [colA, colB] = [250, 360];
-    return [
-      ...clockFace(s.p, 'p'),
-      ...hops(walked, s.p, s.phase === 'walk' ? 'plain' : 'secret', s.count === null ? undefined : 'count'),
-      { key: 'hand', tag: 'circle', role, ...clockPoint(s.value, s.p, RIM), a: { r: 7 } },
-      ...(s.sentA !== null ? [{ key: 'sentA', tag: 'circle' as const, role: 'public' as const, ...clockPoint(s.sentA, s.p, OUTSIDE), a: { r: 5 } }, markerLabel('sentA-tag', s.sentA, s.p, 'browser sent')] : []),
-      ...(s.sentB !== null ? [{ key: 'sentB', tag: 'circle' as const, role: 'public' as const, ...clockPoint(s.sentB, s.p, OUTSIDE), a: { r: 5 } }, markerLabel('sentB-tag', s.sentB, s.p, 'server sent')] : []),
-      ...(s.shared !== null ? [{ key: 'both', tag: 'circle' as const, role: 'secret' as const, ...clockPoint(s.shared, s.p, OUTSIDE), a: { r: 5 } }, markerLabel('both-tag', s.shared, s.p, 'both end here')] : []),
-      txt('head-a', colA, 316, 'browser', 'plain', undefined, s.who === 'server' ? 400 : 700),
-      txt('head-b', colB, 316, 'server', 'plain', undefined, s.who === 'browser' ? 400 : 700),
-      txt('row-secret', 20, 340, 'secret count, kept'),
-      txt('a', colA, 340, s.a, 'secret', 'a'),
-      txt('b', colB, 340, s.b, 'secret', 'b'),
-      txt('row-sent', 20, 364, 'landing point, sent'),
-      cell('sentA-value', colA, 364, s.sentA, 'public', 'sentA'),
-      cell('sentB-value', colB, 364, s.sentB, 'public', 'sentB'),
-      txt('row-end', 20, 388, 'second landing, kept'),
-      cell('endA', colA, 388, s.endA, 'secret', 'endA'),
-      cell('endB', colB, 388, s.endB, 'secret', 'endB'),
+  draw(s) {
+    const out: El[] = [];
+    for (const { who, cx } of SIDES) {
+      const me = s[who];
+      const active = s.who === who || s.who === null;
+      const spot = (v: bigint, r = SMALL.rim) => onSide(cx, v, s.p, r);
+      // The first landing point stays private until it is sent; everything on the second walk is secret.
+      const role: Role = s.part >= 3 && me.by !== s.g ? 'secret' : me.done === Number(me.secret) ? 'public' : 'working';
+      out.push(
+        mid(`${who}-name`, cx, 24, who, 'plain', undefined, 18, active ? 700 : 400),
+        mid(`${who}-secret`, cx, 46, `secret count: ${me.secret}`, 'secret'),
+        { key: `${who}-rim`, tag: 'circle', role: 'plain', x: cx, y: SMALL.cy, a: { r: SMALL.rim } },
+      );
+      for (let v = 0n; v < s.p; v++) {
+        const at = spot(v, SMALL.rim + 13);
+        out.push(mid(`${who}-num${v}`, at.x, at.y + 4, v, 'plain', undefined, 11, v === me.at ? 700 : 400));
+      }
+      me.been.forEach((v, i) => out.push({ key: `${who}-been${i}`, tag: 'circle', role, ...spot(v), a: { r: 3.5, opacity: 0.35 } }));
+      if (me.from !== null && s.who === who && s.kind === 'walk') {
+        const [a, b] = [spot(me.from), spot(me.at)];
+        out.push({ key: `${who}-hop`, tag: 'line', role: role === 'working' ? 'plain' : role, a: { x1: a.x, y1: a.y, x2: b.x, y2: b.y } });
+      }
+      out.push({ key: `${who}-hand`, tag: 'circle', role, ...spot(me.at), a: { r: 8 } });
+      // One pip for each multiplication the secret asks for, filled as they are done.
+      for (let i = 0; i < Number(me.secret); i++) {
+        const x = cx + (i - (Number(me.secret) - 1) / 2) * 16;
+        out.push({ key: `${who}-pip${i}`, tag: 'circle', role: 'plain', x, y: 284, a: { r: 5 } });
+        if (i < me.done) out.push({ key: `${who}-done${i}`, tag: 'circle', role: 'secret', x, y: 284, a: { r: 5 }, n: `${who}.done` });
+      }
+      out.push(mid(`${who}-by`, cx, 310, `multiply by ${me.by}`, 'public'));
+      if (me.product !== null && s.who === who && s.kind === 'walk') {
+        out.push(mid(`${who}-sum`, cx, 336, `${me.from} times ${me.by} is ${me.product}`));
+        out.push(mid(`${who}-wrap`, cx, 356, me.laps === 0n ? 'no lap to take off' : `take off ${me.product - me.at}, leaves ${me.at}`));
+      }
+      if (s.shared !== null) out.push(mid(`${who}-shared`, cx, 346, `ends on ${me.at}`, 'secret', undefined, 18, 700));
+    }
+    // Below the two sides is the wire. A sent number leaves the sender's hand and comes to rest under the receiver.
+    out.push({ key: 'wire', tag: 'line', role: 'plain', a: { x1: 20, y1: 376, x2: 460, y2: 376 } }, mid('wire-label', 240, 396, 'the wire, open to anyone'));
+    const sent = [
+      { key: 'sentA', v: s.sentA, from: s.browser, cx: 120, x: 290, label: 'from browser' },
+      { key: 'sentB', v: s.sentB, from: s.server, cx: 360, x: 50, label: 'from server' },
     ];
+    for (const { key, v, from, cx, x, label } of sent) {
+      const gone = v !== null;
+      out.push({ key: `${key}-dot`, tag: 'circle', role: 'public', ...(gone ? { x: x - 16, y: 419 } : onSide(cx, from.at, s.p, SMALL.rim)), a: { r: gone ? 7 : 0 } });
+      if (gone) out.push(txt(`${key}-label`, x, 424, label), txt(key, x + 112, 424, v, 'public', key, 700));
+    }
+    return out;
   },
   caption(s) {
-    const total = s.who === 'server' ? Number(s.b) : Number(s.a);
-    if (s.phase === 'same') return `Both land on ${s.shared}. It was never sent.`;
-    if (s.phase === 'walk') {
-      const who = s.who === 'server' ? 'Server' : 'Browser';
-      if (s.count === total) return `${who} sends ${s.value}, its landing point.`;
-      return `${who} multiplies by ${s.g}: ${s.count} of ${total} times. Now at ${s.value}.`;
-    }
-    const who = s.who === 'server' ? 'Server' : 'Browser';
-    const start = s.who === 'server' ? s.sentA : s.sentB;
-    const theirs = s.who === 'server' ? "the browser's" : "the server's";
-    return `${who} multiplies by ${start}, ${theirs} landing point: ${s.count} of ${total} times. Now at ${s.value}.`;
+    if (s.kind === 'ready') return `Both hands wait on 1. The clock of ${s.p} and the number ${s.g} are public.`;
+    if (s.kind === 'same') return `Both hands stopped on ${s.shared}. That number never crossed the wire.`;
+    const who = s.who === 'server' ? 'server' : 'browser';
+    const me = s[who];
+    const Name = who === 'server' ? 'Server' : 'Browser';
+    if (s.kind === 'send') return `${Name} sends ${me.at}, the place its hand stopped. Its count stays secret.`;
+    const wrap = me.laps === 0n ? `${me.product}` : `${me.product}, which wraps round to ${me.at}`;
+    return `${Name}, multiplication ${me.done} of ${me.secret}: ${me.from} times ${me.by} is ${wrap}.`;
   },
   check: {
     label: 'Try your own counts',
     fields: [
-      { name: 'a', label: 'Browser secret count', value: '6' },
-      { name: 'b', label: 'Server secret count', value: '15' },
+      { name: 'a', label: 'Browser secret count', value: '7' },
+      { name: 'b', label: 'Server secret count', value: '3' },
     ],
     run(v) {
       const a = clockSecret(v.a);
@@ -199,7 +255,7 @@ export const dhListener: Scene<ListenStep> = {
     return [
       ...clockFace(P),
       { key: 'target', tag: 'circle', role: 'public', ...clockPoint(s.target, P, OUTSIDE), a: { r: 5 } },
-      markerLabel('target-tag', s.target, P, 'seen on the wire'),
+      markerLabel('target-tag', s.target, P, 'seen'),
       ...hops(all.slice(0, i + 1).map((t) => t.value), P, 'attacker', 'count'),
       { key: 'hand', tag: 'circle', role: 'attacker', ...clockPoint(s.value, P, RIM), a: { r: 7 } },
       txt('count', 20, 320, s.count, 'attacker', 'count'),
@@ -237,6 +293,8 @@ interface LadderRow {
   bit: number | null;
   at: string;
   times: bigint | null;
+  /** Where the count has been in this walk, before now. */
+  path: string[];
   start: bigint | null;
   pointCount: number;
   sentA: bigint | null;
@@ -276,9 +334,14 @@ const small = (s: string): bigint | null => (/^\d+$/.test(s) && +s >= 1 && +s <=
 export const curveLadder: Scene<LadderRow> = {
   id: 'curve-ladder',
   title: 'The same meeting on a curve',
-  intro: ['curve.points', 'curve.ladder', 'curve.same'],
+  intro: ['curve.points'],
   notes: ['curve.size', 'curve.picture'],
   view: [480, 512],
+  parts: [
+    { title: 'Double, and sometimes one more', say: 'curve.ladder' },
+    { title: 'Swap and walk again', say: 'curve.same' },
+  ],
+  partOf: (s) => (s.phase === 'send' ? 0 : 1),
   trace() {
     const a1 = runLadder(37n, TOY_BASE);
     const sentA = a1.out;
@@ -297,29 +360,33 @@ export const curveLadder: Scene<LadderRow> = {
     ] as const;
     const rows: LadderRow[] = sequence.flatMap(({ who, phase, run, start }, i) => {
       const last = run.steps.length - 1;
-      return run.steps.map((s, j): LadderRow => ({
+      const path = run.steps.map((s) => (s.low === null ? 'none' : String(s.low)));
+      const rows = run.steps.map((s, j): LadderRow => ({
         who,
         phase,
         round: j + 1,
         bit: s.bit,
         at: s.low === null ? 'none' : String(s.low),
         times: s.lowTimes,
+        path: path.slice(0, j),
         start,
         pointCount: POINTS.length,
         sentA: i > 0 || j === last ? sentA : null,
         sentB: i > 1 || (i === 1 && j === last) ? sentB : null,
         shared: i > 2 || (i === 2 && j === last) ? shared : null,
       }));
+      // The first walk goes round by round. The other three move the same way, so they show where they start and where they land.
+      return i === 0 ? rows : phase === 'send' ? rows.slice(-1) : [rows[0], rows[last]];
     });
-    rows.push({ who: 'both', phase: 'same', round: null, bit: null, at: String(shared), times: null, start: null, pointCount: POINTS.length, sentA, sentB, shared });
+    rows.push({ who: 'both', phase: 'same', round: null, bit: null, at: String(shared), times: null, path: [], start: null, pointCount: POINTS.length, sentA, sentB, shared });
     return rows;
   },
-  draw(s, i, all) {
+  draw(s) {
     // The current-position marks come last, so the sent marks never hide them.
     // On the sent point itself the current mark takes the secret colour, so it still shows inside the blue sent mark.
     const curRole: Role = s.phase === 'send' && s.round !== TOY_CURVE.bits ? 'plain' : 'secret';
     // Earlier positions of this run stay as faint marks, so the picture shows where the count has been.
-    const run = all.slice(0, i).filter((t) => t.who === s.who && t.phase === s.phase && t.at !== s.at).map((t) => t.at);
+    const run = s.path.filter((at) => at !== s.at);
     const pastMarks = POINTS.filter(([u]) => run.includes(String(u))).map(([u, v]): El => ({ key: `past-${u}-${v}`, tag: 'circle', role: curRole, x: sx(u), y: sy(v), a: { r: 4, opacity: 0.4 } }));
     const curMarks = POINTS.filter(([u]) => String(u) === s.at).map(([u, v], i): El => ({ key: `cur${i}`, tag: 'circle', role: curRole, x: sx(u), y: sy(v), a: { r: 5 } }));
     const bitText = s.bit === null ? [] : [txt('bit', 20, 400, s.bit === 1 ? 'on' : 'off', 'secret')];
@@ -343,12 +410,16 @@ export const curveLadder: Scene<LadderRow> = {
   caption(s) {
     if (s.phase === 'same') return `Both hold ${s.shared}. The left-right position was never sent.`;
     const who = s.who === 'browser' ? 'Browser' : 'Server';
-    if (s.phase === 'send' && s.round === TOY_CURVE.bits) return `${who} sends ${s.at}, its left-right position.`;
-    const lead = s.phase === 'finish' ? `${who} starts from ${s.start}, the ${s.who === 'browser' ? "server's" : "browser's"} point. ` : '';
-    if (s.at === 'none') return `${lead}${who}, round ${s.round}: choice is off. Still at the empty point.`;
-    const where = s.times === 1n ? 'the start' : `${s.times} times`;
-    if (s.bit === 1) return `${lead}${who}, round ${s.round}: choice is on. Double and move one further: at ${where}.`;
-    return `${lead}${who}, round ${s.round}: choice is off. Double: at ${where}.`;
+    if (s.round === TOY_CURVE.bits) {
+      const same = s.who === 'server' ? 'the same way, ' : '';
+      if (s.phase === 'send') return `${who}, ${same}after ${s.round} rounds: ${s.times} times the start. It sends ${s.at}, the left-right position.`;
+      return `${who}, after ${s.round} rounds of its own count: at ${s.at}.`;
+    }
+    if (s.phase === 'finish') return `${who} walks its own count again, from ${s.start}, ` + `the place the ${s.who === 'browser' ? 'server' : 'browser'} sent.`;
+    if (s.times === 1n) return `${who}, round ${s.round}: the choice is on, so step onto the starting point.`;
+    if (s.at === 'none') return `${who}, round ${s.round}: choice is off. Still at the empty point.`;
+    if (s.bit === 1) return `${who}, round ${s.round}: the choice is on. ` + `Double and go one further, to ${s.times} times the start.`;
+    return `${who}, round ${s.round}: the choice is off. Double, to ${s.times} times the start.`;
   },
   check: {
     label: 'Try your own secrets',
