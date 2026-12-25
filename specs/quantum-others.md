@@ -70,7 +70,7 @@ Primary sources read for this spec:
 12. the sent rows: u is r1 plus h times r2, and v is the pattern plus s times r2 plus e, cut to the pattern length
 13. the model's shape: one inner pattern of 8 switches written 4 times, no outer code, and opening gives the four choices, not a shared key
 
-Bench keys (in `src/generated/bench.json`): `falcon.toy.q` 97, `falcon.toy.trivialPass` 15, `size.falcon512.pk` 897, `size.falcon512.sigRuns` 50, `size.falcon512.sigMean` 655, `size.falcon512.sigMax` 657, `size.mlkem768.ek` 1184, `size.mlkem768.ct` 1088, `size.mldsa44.pk` 1312, `size.mldsa44.sig` 2420, `size.slhdsa128s.pk` 32, `size.slhdsa128s.sig` 7856, `size.x25519.pk` 32, `size.ed25519.pk` 32, `size.ed25519.sig` 64, `hqc.toy.runs` "10,000", `hqc.toy.fails` 228, `hqc.toy.pairs` 666, `hqc.real.choicesDigits` 190. Size values are plain numbers so the comparison scene can draw them.
+Bench keys (in `src/generated/bench.json`): `falcon.toy.q` 97, `falcon.toy.trivialPass` 15, `size.falcon512.pk` 897, `size.falcon512.sigRuns` 50, `size.falcon512.sigMean` 655, `size.falcon512.sigMax` 659, `size.mlkem768.ek` 1184, `size.mlkem768.ct` 1088, `size.mldsa44.pk` 1312, `size.mldsa44.sig` 2420, `size.slhdsa128s.pk` 32, `size.slhdsa128s.sig` 7856, `size.x25519.pk` 32, `size.ed25519.pk` 32, `size.ed25519.sig` 64, `hqc.toy.runs` "10,000", `hqc.toy.fails` 228, `hqc.toy.pairs` 666, `hqc.real.choicesDigits` 190. Size values are plain numbers so the comparison scene can draw them.
 
 ---
 

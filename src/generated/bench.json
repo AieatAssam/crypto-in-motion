@@ -40,7 +40,7 @@
   "size.falcon512.pk": 897,
   "size.falcon512.sigRuns": 50,
   "size.falcon512.sigMean": 655,
-  "size.falcon512.sigMax": 657,
+  "size.falcon512.sigMax": 659,
   "size.mlkem768.ek": 1184,
   "size.mlkem768.ct": 1088,
   "size.mldsa44.pk": 1312,
