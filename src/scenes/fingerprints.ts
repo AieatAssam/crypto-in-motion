@@ -63,9 +63,15 @@ interface WhatStep {
 export const fpWhat: Scene<WhatStep> = {
   id: 'fp-what',
   title: 'A fingerprint of any input',
-  intro: ['fp.what.size', 'fp.what.same', 'fp.what.flip'],
+  intro: ['fp.what.goal'],
   notes: ['fp.what.avalanche', 'fp.what.goals'],
   view: [480, 400],
+  parts: [
+    { title: 'Always 256 switches', say: 'fp.what.size' },
+    { title: 'Flip one switch', say: 'fp.what.flip' },
+    { title: 'The same input again', say: 'fp.what.same' },
+  ],
+  partOf: (s) => ({ input: 0, print: 0, flip: 1, printB: 1, differ: 1, again: 2 })[s.kind],
   trace() {
     const textA = 'crypto in motion';
     const a = utf8(textA);
@@ -405,9 +411,15 @@ const CAP_BITS = STATE_BITS - RATE_BITS;
 export const fpSha3: Scene<SpongeStep> = {
   id: 'fp-sha3',
   title: 'Inside SHA-3: the sponge',
-  intro: ['fp.sha3.state', 'fp.sha3.absorb', 'fp.sha3.stir'],
+  intro: ['fp.sha3.goal'],
   notes: ['fp.sha3.capacity', 'fp.sha3.layout'],
   view: [480, 330],
+  parts: [
+    { title: 'A large state', say: 'fp.sha3.state' },
+    { title: 'Take the message in', say: 'fp.sha3.absorb' },
+    { title: 'Stir, then read out', say: 'fp.sha3.stir' },
+  ],
+  partOf: (s) => ({ empty: 0, absorb: 1, stir: 2, squeeze: 2 })[s.kind],
   trace() {
     const phases: string[] = [];
     const states: bigint[][] = [];
@@ -522,9 +534,15 @@ const COLLIDE_KEPT = 16;
 export const fpCollide: Scene<CollideStep> = {
   id: 'fp-collide',
   title: 'Two inputs, the same first switches',
-  intro: ['fp.collide.pairs', 'fp.collide.why', 'fp.collide.growth'],
+  intro: ['fp.collide.goal'],
   notes: ['fp.collide.real', 'fp.collide.note', 'fp.collide.sha1'],
   view: [480, 480],
+  parts: [
+    { title: 'Try one input after another', say: 'fp.collide.pairs' },
+    { title: 'Pairs pile up', say: 'fp.collide.why' },
+    { title: 'A match', say: 'fp.collide.growth' },
+  ],
+  partOf: (s) => (s.match ? 2 : s.tries > 4 ? 1 : 0),
   trace() {
     const all: { i: number; value: number }[] = [];
     const c = firstCollision(COLLIDE_KEPT, COLLIDE_LABEL, (i, value) => all.push({ i, value }));
@@ -659,8 +677,15 @@ interface ExtendStep {
 export const fpExtend: Scene<ExtendStep> = {
   id: 'fp-extend',
   title: 'Why key then message is not enough',
-  intro: ['fp.extend.naive', 'fp.extend.how', 'fp.extend.len'],
+  intro: ['fp.extend.goal'],
+  notes: ['fp.extend.len'],
   view: [480, 350],
+  parts: [
+    { title: 'Key first, then message', say: 'fp.extend.naive' },
+    { title: 'Carry on without the key', say: 'fp.extend.how' },
+    { title: 'The key holder checks', say: 'fp.extend.check' },
+  ],
+  partOf: (s) => ({ sign: 0, publish: 0, resume: 1, extend: 1, check: 2 })[s.kind],
   trace() {
     const tag = keyThenMessage(EXT_KEY, EXT_MSG);
     const { glue, forged } = extend(tag, EXT_KEY.length + EXT_MSG.length, EXT_SUFFIX);
@@ -825,9 +850,15 @@ interface HmacStep {
 export const fpHmac: Scene<HmacStep> = {
   id: 'fp-hmac',
   title: 'HMAC: two nested fingerprints',
-  intro: ['fp.hmac.nest', 'fp.hmac.stops', 'fp.hmac.vectors'],
-  notes: ['fp.hmac.std'],
+  intro: ['fp.hmac.nest'],
+  notes: ['fp.hmac.vectors', 'fp.hmac.std'],
   view: [480, 400],
+  parts: [
+    { title: 'The first fingerprint', say: 'fp.hmac.inner' },
+    { title: 'The second fingerprint', say: 'fp.hmac.outer' },
+    { title: 'Try to carry on', say: 'fp.hmac.stops' },
+  ],
+  partOf: (s) => ({ key: 0, inner: 0, innerPrint: 0, outer: 1, tag: 1, try: 2 })[s.kind],
   trace() {
     const p = hmacParts(HM_KEY, HM_MSG);
     if (hex(p.tag) !== hex(hmacSha256(HM_KEY, HM_MSG))) throw new Error('the parts must give the HMAC tag');
@@ -984,9 +1015,16 @@ interface PwStep {
 export const fpPassword: Scene<PwStep> = {
   id: 'fp-password',
   title: 'Storing passwords: salt and slowness',
-  intro: ['fp.pw.salt', 'fp.pw.slow', 'fp.pw.cost'],
+  intro: ['fp.pw.goal'],
   notes: ['fp.pw.minimum', 'fp.pw.vectors', 'fp.pw.scrypt', 'fp.pw.argon', 'fp.pw.notshown'],
   view: [480, 420],
+  parts: [
+    { title: 'Slow on purpose', say: 'fp.pw.slow' },
+    { title: 'What the site keeps', say: 'fp.pw.stored' },
+    { title: 'Guessing', say: 'fp.pw.cost' },
+    { title: 'Another salt', say: 'fp.pw.salt' },
+  ],
+  partOf: (s) => ({ setup: 0, repeat: 0, stored: 1, guess: 2, otherSalt: 3 })[s.kind],
   trace() {
     const salt = sha256(utf8('salt for ann')).slice(0, 16);
     const bobSalt = sha256(utf8('salt for bob')).slice(0, 16);

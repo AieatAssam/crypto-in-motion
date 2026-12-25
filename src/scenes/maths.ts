@@ -31,7 +31,8 @@ export const mathsRemainder: Scene<CountStep> = {
   view: [480, 370],
   trace() {
     const hours = 7n;
-    return Array.from({ length: 18 }, (_, n) => ({ hours, counted: BigInt(n), laps: BigInt(n) / hours, at: BigInt(n) % hours }));
+    // One full lap at a walking pace, then on to 17.
+    return [0, 1, 2, 3, 4, 5, 6, 7, 8, 14, 17].map((n) => ({ hours, counted: BigInt(n), laps: BigInt(n) / hours, at: BigInt(n) % hours }));
   },
   draw(s) {
     const laps = Array.from({ length: Number(s.laps) }, (_, i): El => ({ key: `lap${i}`, tag: 'circle', role: 'public', x: CX - 8 + i * 16, y: CY, a: { r: 5 }, n: 'laps' }));
@@ -338,9 +339,14 @@ const flip = (a: number[], b: number[]) => a.map((bit, i) => bit ^ b[i]);
 export const mathsXor: Scene<XorStep> = {
   id: 'maths-xor',
   title: 'Flipping switches, and flipping them back',
-  intro: ['maths.xor.idea', 'maths.xor.twice'],
-  notes: ['maths.xor.used'],
+  intro: ['maths.xor.goal'],
+  notes: ['maths.xor.fair', 'maths.xor.used'],
   view: [480, 200],
+  parts: [
+    { title: 'Lock', say: 'maths.xor.idea' },
+    { title: 'Open', say: 'maths.xor.twice' },
+  ],
+  partOf: (s) => (s.phase === 'lock' ? 0 : 1),
   trace() {
     const [message, key] = [bitsOf(letter('A')), bitsOf(letter('k'))];
     const locked = flip(message, key);
@@ -350,7 +356,8 @@ export const mathsXor: Scene<XorStep> = {
       const [l, o] = phase === 'lock' ? [locked.slice(0, done), []] : [locked, opened.slice(0, done)];
       return { phase, done, message, key, locked: l, opened: o, lockedCount: l.length, openedCount: o.length };
     };
-    return [...message.map((_, i) => step('lock', i + 1)), ...message.map((_, i) => step('open', i + 1))];
+    // Going back along the row works the same way, so it takes fewer steps.
+    return [...message.map((_, i) => step('lock', i + 1)), ...[1, 2, 3, 8].map((done) => step('open', done))];
   },
   draw(s) {
     const line = (name: string, y: number, bits: number[], role: Role, n?: string): El[] => [
@@ -367,11 +374,11 @@ export const mathsXor: Scene<XorStep> = {
     ];
   },
   caption(s) {
+    if (s.phase === 'open' && s.done === 8) return 'The other five go the same way. The message is back.';
     const i = s.done - 1;
     const [from, to] = s.phase === 'lock' ? [s.message[i], s.locked[i]] : [s.locked[i], s.opened[i]];
     const rule = s.key[i] ? `Key is 1, so flip it to ${to}.` : `Key is 0, so leave it at ${to}.`;
-    const back = s.openedCount === 8 ? ' The message is back.' : '';
-    return `Switch ${s.done}: the ${s.phase === 'lock' ? 'message' : 'locked'} switch is ${from}. ` + rule + back;
+    return `Switch ${s.done}: the ${s.phase === 'lock' ? 'message' : 'locked'} switch is ${from}. ` + rule;
   },
   check: {
     label: 'Flip',
@@ -399,9 +406,14 @@ const DRAWN = 128n;
 export const mathsDoubling: Scene<DoubleStep> = {
   id: 'maths-doubling',
   title: 'Each extra switch doubles the guesses',
-  intro: ['maths.double.idea', 'maths.double.real'],
+  intro: ['maths.double.goal'],
   notes: ['maths.double.used'],
   view: [480, 290],
+  parts: [
+    { title: 'One more switch at a time', say: 'maths.double.idea' },
+    { title: 'Real key sizes', say: 'maths.double.real' },
+  ],
+  partOf: (s) => (s.settings > DRAWN ? 1 : 0),
   trace: () => [1, 2, 3, 4, 5, 6, 7, 128, 256].map((switches) => ({ switches, settings: 2n ** BigInt(switches), digits: (2n ** BigInt(switches)).toString().length })),
   draw(s) {
     const small = s.settings <= DRAWN;
@@ -440,6 +452,8 @@ export const mathsDoubling: Scene<DoubleStep> = {
 interface NoiseStep {
   q: number;
   index: number;
+  /** Switches sent in all. */
+  total: number;
   phase: 'placed' | 'nudged' | 'read';
   bit: number;
   start: number;
@@ -457,9 +471,15 @@ const onRing = (at: number, q: number) => ((at % q) + q) % q;
 export const mathsNoise: Scene<NoiseStep> = {
   id: 'maths-noise',
   title: 'Rounding away small errors',
-  intro: ['maths.noise.idea', 'maths.noise.round'],
+  intro: ['maths.noise.goal'],
   notes: ['maths.noise.picture', 'maths.noise.real'],
   view: [480, 390],
+  parts: [
+    { title: 'Two places far apart', say: 'maths.noise.idea' },
+    { title: 'Read each one back', say: 'maths.noise.round' },
+    { title: 'A nudge too far', say: 'maths.noise.far' },
+  ],
+  partOf: (s) => (s.index === s.total ? 2 : s.phase === 'placed' ? 0 : 1),
   trace() {
     const sent = [1, 0, 1, 1, 0];
     const small = nudges(sent.length - 1, Q);
@@ -469,14 +489,16 @@ export const mathsNoise: Scene<NoiseStep> = {
     return sent.flatMap((bit, i) => {
       const start = place(bit, Q);
       const at = onRing(start + pushes[i], Q);
-      const base = { q: Q, index: i + 1, bit, start, sentText: sent.slice(0, i + 1).join(' ') };
+      const base = { q: Q, index: i + 1, total: sent.length, bit, start, sentText: sent.slice(0, i + 1).join(' ') };
       const before = reads.join(' ');
       reads.push(read(at, Q));
-      return [
+      const steps = [
         { ...base, phase: 'placed' as const, nudge: 0, at: start, read: null, readText: before },
         { ...base, phase: 'nudged' as const, nudge: pushes[i], at, read: null, readText: before },
         { ...base, phase: 'read' as const, nudge: pushes[i], at, read: reads[i], readText: reads.join(' ') },
       ];
+      // The first switch and the last take three steps each. Those between go the same way in one.
+      return i === 0 || i === sent.length - 1 ? steps : steps.slice(-1);
     });
   },
   draw(s) {
@@ -504,6 +526,7 @@ export const mathsNoise: Scene<NoiseStep> = {
     if (s.phase === 'placed') return `Switch ${s.index} is ${s.bit}. Its mark starts at ${s.at}.`;
     if (s.phase === 'nudged') return `A nudge of ${s.nudge} moves the mark to ${s.at}.`;
     const verdict = s.read === s.bit ? 'Right.' : 'Wrong, because the nudge was more than a quarter of the ring.';
+    if (s.index > 1 && s.index < s.total) return `Switch ${s.index} is ${s.bit}. Nudged by ${s.nudge} to ${s.at}, it is read as ${s.read}.` + ' ' + verdict;
     return `${s.at} is nearer where ${s.read} sits, so it is read as ${s.read}. ` + verdict;
   },
   check: {

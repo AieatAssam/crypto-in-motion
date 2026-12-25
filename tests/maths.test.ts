@@ -115,7 +115,7 @@ test('maths.undo.find, maths.undo.fast: the search tries 61, 121, 181 ... and en
 
 test('maths.xor: flip where the key is 1, and flipping twice gives the message back', () => {
   const steps = mathsXor.trace();
-  const { message, key, locked } = steps[7];
+  const { message, key, locked } = steps.find((s) => s.lockedCount === 8)!;
   expect([message.join(''), key.join('')]).toEqual(['01000001', '01101011']);
   expect(bitsOf(65)).toEqual(message);
   locked.forEach((bit, i) => expect(bit).toBe(key[i] ? 1 - message[i] : message[i]));

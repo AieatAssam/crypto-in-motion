@@ -834,9 +834,15 @@ const ROW_Y = [84, 124, 164, 204, 244, 284];
 export const slhChains: Scene<ChainStep> = {
   id: 'slh-chains',
   title: 'Signing by revealing points on chains',
-  intro: ['slhdsa.chain.idea', 'slhdsa.chain.sign'],
+  intro: ['slhdsa.chain.goal'],
   notes: ['slhdsa.note.chains', 'slhdsa.chain.checksum', 'slhdsa.chain.once'],
   view: [460, 350],
+  parts: [
+    { title: 'Six chains', say: 'slhdsa.chain.idea' },
+    { title: 'Sign', say: 'slhdsa.chain.sign' },
+    { title: 'Check', say: 'slhdsa.chain.check' },
+  ],
+  partOf: (s) => ({ chains: 0, digits: 1, reveal: 1, walk: 2, compare: 2 })[s.kind],
   trace() {
     const gen = wotsPkGen(C, top().type(0).keyPair(LEAF));
     const dg = slhDigits(SLH, FP).all;
@@ -958,9 +964,15 @@ interface TreeStep {
 export const slhTree: Scene<TreeStep> = {
   id: 'slh-tree',
   title: 'Many one-time keys under one fingerprint',
-  intro: ['slhdsa.tree.idea', 'slhdsa.tree.path', 'slhdsa.tree.hash'],
-  notes: ['slhdsa.note.toy'],
+  intro: ['slhdsa.tree.goal'],
+  notes: ['slhdsa.tree.hash', 'slhdsa.note.toy'],
   view: [460, 345],
+  parts: [
+    { title: 'One root over many keys', say: 'slhdsa.tree.idea' },
+    { title: 'Sign with one leaf', say: 'slhdsa.tree.leaf' },
+    { title: 'Climb to the root', say: 'slhdsa.tree.path' },
+  ],
+  partOf: (s) => ({ leaves: 0, pairs: 0, root: 0, sign: 1, climb: 2, match: 2, tamper: 2 })[s.kind],
   trace() {
     const out = xmssPkFromSig(C, LEAF, TREE_SIG, FP, top());
     const badOut = xmssPkFromSig(C, LEAF, TREE_SIG, shake256(enc(MSG_CHANGED), 1), top());

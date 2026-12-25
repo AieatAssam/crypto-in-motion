@@ -293,6 +293,8 @@ interface LadderRow {
   bit: number | null;
   at: string;
   times: bigint | null;
+  /** Where the count has been in this walk, before now. */
+  path: string[];
   start: bigint | null;
   pointCount: number;
   sentA: bigint | null;
@@ -332,9 +334,14 @@ const small = (s: string): bigint | null => (/^\d+$/.test(s) && +s >= 1 && +s <=
 export const curveLadder: Scene<LadderRow> = {
   id: 'curve-ladder',
   title: 'The same meeting on a curve',
-  intro: ['curve.points', 'curve.ladder', 'curve.same'],
+  intro: ['curve.points'],
   notes: ['curve.size', 'curve.picture'],
   view: [480, 512],
+  parts: [
+    { title: 'Double, and sometimes one more', say: 'curve.ladder' },
+    { title: 'Swap and walk again', say: 'curve.same' },
+  ],
+  partOf: (s) => (s.phase === 'send' ? 0 : 1),
   trace() {
     const a1 = runLadder(37n, TOY_BASE);
     const sentA = a1.out;
@@ -353,29 +360,33 @@ export const curveLadder: Scene<LadderRow> = {
     ] as const;
     const rows: LadderRow[] = sequence.flatMap(({ who, phase, run, start }, i) => {
       const last = run.steps.length - 1;
-      return run.steps.map((s, j): LadderRow => ({
+      const path = run.steps.map((s) => (s.low === null ? 'none' : String(s.low)));
+      const rows = run.steps.map((s, j): LadderRow => ({
         who,
         phase,
         round: j + 1,
         bit: s.bit,
         at: s.low === null ? 'none' : String(s.low),
         times: s.lowTimes,
+        path: path.slice(0, j),
         start,
         pointCount: POINTS.length,
         sentA: i > 0 || j === last ? sentA : null,
         sentB: i > 1 || (i === 1 && j === last) ? sentB : null,
         shared: i > 2 || (i === 2 && j === last) ? shared : null,
       }));
+      // The first walk goes round by round. The other three move the same way, so they show where they start and where they land.
+      return i === 0 ? rows : phase === 'send' ? rows.slice(-1) : [rows[0], rows[last]];
     });
-    rows.push({ who: 'both', phase: 'same', round: null, bit: null, at: String(shared), times: null, start: null, pointCount: POINTS.length, sentA, sentB, shared });
+    rows.push({ who: 'both', phase: 'same', round: null, bit: null, at: String(shared), times: null, path: [], start: null, pointCount: POINTS.length, sentA, sentB, shared });
     return rows;
   },
-  draw(s, i, all) {
+  draw(s) {
     // The current-position marks come last, so the sent marks never hide them.
     // On the sent point itself the current mark takes the secret colour, so it still shows inside the blue sent mark.
     const curRole: Role = s.phase === 'send' && s.round !== TOY_CURVE.bits ? 'plain' : 'secret';
     // Earlier positions of this run stay as faint marks, so the picture shows where the count has been.
-    const run = all.slice(0, i).filter((t) => t.who === s.who && t.phase === s.phase && t.at !== s.at).map((t) => t.at);
+    const run = s.path.filter((at) => at !== s.at);
     const pastMarks = POINTS.filter(([u]) => run.includes(String(u))).map(([u, v]): El => ({ key: `past-${u}-${v}`, tag: 'circle', role: curRole, x: sx(u), y: sy(v), a: { r: 4, opacity: 0.4 } }));
     const curMarks = POINTS.filter(([u]) => String(u) === s.at).map(([u, v], i): El => ({ key: `cur${i}`, tag: 'circle', role: curRole, x: sx(u), y: sy(v), a: { r: 5 } }));
     const bitText = s.bit === null ? [] : [txt('bit', 20, 400, s.bit === 1 ? 'on' : 'off', 'secret')];
@@ -399,7 +410,11 @@ export const curveLadder: Scene<LadderRow> = {
   caption(s) {
     if (s.phase === 'same') return `Both hold ${s.shared}. The left-right position was never sent.`;
     const who = s.who === 'browser' ? 'Browser' : 'Server';
-    if (s.phase === 'send' && s.round === TOY_CURVE.bits) return `${who} sends ${s.at}, its left-right position.`;
+    if (s.round === TOY_CURVE.bits) {
+      const same = s.who === 'server' ? 'the same way, ' : '';
+      if (s.phase === 'send') return `${who}, ${same}after ${s.round} rounds: ${s.times} times the start. It sends ${s.at}, the left-right position.`;
+      return `${who}, after ${s.round} rounds of its own count: at ${s.at}.`;
+    }
     const lead = s.phase === 'finish' ? `${who} starts from ${s.start}, the ${s.who === 'browser' ? "server's" : "browser's"} point. ` : '';
     if (s.at === 'none') return `${lead}${who}, round ${s.round}: choice is off. Still at the empty point.`;
     const where = s.times === 1n ? 'the start' : `${s.times} times`;

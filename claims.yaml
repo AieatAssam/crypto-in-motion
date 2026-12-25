@@ -341,12 +341,12 @@
   pointer: tests/aes-dh.test.ts
 
 - id: curve.ladder
-  text: The secret count is not walked one step at a time. For each on-off choice in the secret the computer doubles the point it tracks, and moves one further if the choice is on. It also keeps the point one step further along, so each round does one doubling and one adding whatever the choice. The real curve uses 255 choices, so 255 rounds.
+  text: The secret count is not walked one step at a time. The computer goes through the on-off choices that make up the secret. For each one it doubles the count it has reached, and moves one further if the choice is on. It also keeps the point one step further along, so each round does one doubling and one adding whatever the choice. The real curve uses 255 choices, so 255 rounds.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
 - id: curve.same
-  text: As before, each side sends its landing point, repeats its own count from the other's, and both arrive at the same place.
+  text: Each side sends its landing point, then walks its own count again from the point it received. Both arrive at the same place.
   evidence: test
   pointer: tests/aes-dh.test.ts
 
@@ -410,12 +410,22 @@
   pointer: tests/trust.test.ts
 
 - id: trust.dualec.how
-  text: Dual_EC_DRBG made random numbers from two fixed points on a curve. Multiplying a point by a number means combining the point with itself that many times, as in the curve scene earlier. Each round the generator multiplied the first point by its hidden state to get the next state, then multiplied the second point by that new state to get the output. Both times it kept only the left-right position.
+  text: Each round, the generator multiplies a first fixed point by its hidden state, which means combining the point with itself that many times. That gives the next state. Then it multiplies a second fixed point by the new state, and that gives the output. Both times it keeps only the left-right position.
   evidence: test
   pointer: tests/trust.test.ts
 
+- id: trust.dualec.goal
+  text: Dual_EC_DRBG was a standard way to make random numbers. It rests on two fixed points on a curve, and the standard did not say how the second one was chosen.
+  evidence: citation
+  pointer: https://rump2007.cr.yp.to/15-shumow.pdf
+
 - id: trust.dualec.shortcut
   text: If someone knows how many times the second point goes into the first, one output is enough in this small version. Take the point whose left-right position is the output, multiply it by that secret number, and the next hidden state falls out, and with it every later output.
+  evidence: test
+  pointer: tests/trust.test.ts
+
+- id: trust.dualec.predict
+  text: From that state the attacker runs the generator like its owner does, and knows every later output before it is made.
   evidence: test
   pointer: tests/trust.test.ts
 
@@ -492,7 +502,7 @@
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.what.flip
-  text: Changing one switch of the input changes many switches of the fingerprint. In our test, each of the 128 single-switch changes to a 16-byte input changed between 91 and 165 of the 256 output switches.
+  text: Change one switch of the input and many switches of the fingerprint change. In our test, each of the 128 single-switch changes to a 16-byte input changed between 91 and 165 of the 256 output switches.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.what.avalanche
@@ -503,6 +513,11 @@
   text: The standard calls SHA-256 secure because two jobs are meant to be far too much work. One is finding an input for a given fingerprint. The other is finding two different inputs with the same fingerprint.
   evidence: citation
   pointer: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf
+
+- id: fp.what.goal
+  text: A fingerprint is a short, fixed-size summary of any input. Computers use it to check that two things are the same without comparing them in full.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
 - id: fp.sha2.goal
   text: SHA-256 keeps eight words of 32 switches and stirs the message into them, a little at a time. What the eight words hold at the end is the fingerprint.
   evidence: test
@@ -535,12 +550,17 @@
   text: SHA-3 keeps a state of 1600 switches, drawn here as 25 rows of 64. Nothing in this scene is reduced.
   evidence: test
   pointer: tests/fingerprints.test.ts
+
+- id: fp.sha3.goal
+  text: SHA-3 makes a fingerprint in another way. One large state takes the message in, is stirred, and gives the fingerprint out, a little like a sponge.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
 - id: fp.sha3.absorb
   text: Absorbing mixes one block of the input into the first 1088 switches only. For SHA3-256 the other 512 switches, the capacity, are never written by the input and never read as output.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.sha3.stir
-  text: Stirring runs one permutation over all 1600 switches, 24 rounds of five steps. Squeezing reads the fingerprint, 256 switches, from the start of the state. The result matches OpenSSL, and the empty input gives the value NIST publishes.
+  text: Stirring mixes all 1600 switches with one another, in 24 rounds of five steps. Then the first 256 switches are read out as the fingerprint. The result matches OpenSSL, and the empty input gives the value NIST publishes.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.sha3.capacity
@@ -553,6 +573,11 @@
   pointer: https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf
 - id: fp.collide.pairs
   text: Keep only the first 16 switches of each SHA-256 fingerprint, so there are 65,536 possible values. Fingerprint numbered inputs one after another until two share a value.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+
+- id: fp.collide.goal
+  text: A fingerprint can only stand in for a message if nobody can find two messages that share one. This scene looks for such a pair, on fingerprints cut short so that one can be found.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.collide.why
@@ -576,11 +601,21 @@
   evidence: citation
   pointer: https://eprint.iacr.org/2017/190
 - id: fp.extend.naive
-  text: A tempting way to prove a message came from someone holding a key is to publish the SHA-256 fingerprint of the key followed by the message. This does not work. This scene runs real SHA-256 at full size.
+  text: Put the key in front of the message, take the SHA-256 fingerprint of both together, and send it with the message. Only someone with the key could have made it, or so it seems.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+
+- id: fp.extend.goal
+  text: A fingerprint alone does not show who made it. There is a tempting way to mix in a secret key, and this scene breaks it. It runs real SHA-256 at full size.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.extend.how
-  text: The fingerprint is the eight words SHA-256 ended on. An outsider can start from those words, add the padding SHA-256 used and any text they like, and get the right fingerprint for the longer message without knowing the key.
+  text: The fingerprint is the eight words SHA-256 ended on. So an outsider can put those words back and let SHA-256 carry on, with the padding it used and any text they like. The key is not needed.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+
+- id: fp.extend.check
+  text: The key holder takes the fingerprint of the key and the longer message, and it is the same one. The outsider has made a message that passes the check.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.extend.len
@@ -588,7 +623,17 @@
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.hmac.nest
-  text: HMAC fingerprints the message twice. First comes the key mixed with one fixed pattern, followed by the message. Then comes the key mixed with a second pattern, followed by that first fingerprint. This scene runs real SHA-256 at full size.
+  text: HMAC repairs the broken method from the last scene by taking the fingerprint twice, with the key mixed in both times. This scene runs real SHA-256 at full size.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+
+- id: fp.hmac.inner
+  text: Fill the key up to one block and mix it with a fixed pattern. Put the message after it and take the fingerprint.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+
+- id: fp.hmac.outer
+  text: Mix the key with a second pattern, put the first fingerprint after it, and take the fingerprint again. This second one is the tag that is sent.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.hmac.stops
@@ -604,11 +649,21 @@
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc2104
 - id: fp.pw.salt
-  text: A site can store a value computed from each password instead of the password, and still check a login. A salt is a random value stored beside it. With different salts the same password gives unrelated stored values, so one guess cannot be checked against everyone at once. The salt on this page is fixed, so the picture replays the same way each time.
+  text: A salt is a random value stored beside each stored value. With different salts the same password gives unrelated stored values, so one guess cannot be checked against everyone at once. The salt on this page is fixed, so the picture replays the same way each time.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+
+- id: fp.pw.goal
+  text: A site can store a value computed from each password instead of the password, and still check a login. If the stored values leak, no known way leads back to a password except guessing.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.pw.slow
   text: PBKDF2 repeats HMAC over and over, feeding each result into the next and flipping every result into one running value. Each repeat is two runs of SHA-256, and the site chooses the number of repeats, called the iteration count.
+  evidence: test
+  pointer: tests/fingerprints.test.ts
+
+- id: fp.pw.stored
+  text: The last result is what the site keeps, together with the salt. At a login it runs the same steps on the password typed in and compares.
   evidence: test
   pointer: tests/fingerprints.test.ts
 - id: fp.pw.cost
@@ -1327,7 +1382,17 @@
   pointer: tests/slhdsa.test.ts
 
 - id: slhdsa.chain.sign
-  text: To sign, the message fingerprint is cut into message digits from 0 to 3, and two checksum digits are added. On each chain the signer reveals the point that many steps along. The checker fingerprints each revealed point on to the chain end and compares the fingerprint of the ends with the public key.
+  text: The message fingerprint is cut into message digits from 0 to 3, and two checksum digits are added. On each chain the signer reveals the point that many steps along. Those points are the signature.
+  evidence: test
+  pointer: tests/slhdsa.test.ts
+
+- id: slhdsa.chain.goal
+  text: A signature can be built from fingerprints alone. It rests on one fact. A fingerprint is quick to take, and there is no known way to go backwards from it.
+  evidence: test
+  pointer: tests/slhdsa.test.ts
+
+- id: slhdsa.chain.check
+  text: The checker takes fingerprints from each revealed point on to the end of its chain. If the fingerprint of all the ends is the public key, the signature is good.
   evidence: test
   pointer: tests/slhdsa.test.ts
 
@@ -1347,12 +1412,22 @@
   pointer: tests/slhdsa.test.ts
 
 - id: slhdsa.tree.idea
-  text: Each one-time key signs once. One-time keys are fingerprinted in pairs, then the pairs in pairs, up to a single root. The bottom points are leaves, one for each one-time key, and each point above them is a node. Every leaf's path rebuilds the same root, so one root covers all of them.
+  text: One-time public keys are fingerprinted in pairs, then the pairs in pairs, up to a single root. The bottom points are leaves, one for each one-time key, and each point above them is a node. The root is the public key.
+  evidence: test
+  pointer: tests/slhdsa.test.ts
+
+- id: slhdsa.tree.goal
+  text: A one-time key signs once, so many are needed. A tree of fingerprints lets one short public key stand for all of them.
+  evidence: test
+  pointer: tests/slhdsa.test.ts
+
+- id: slhdsa.tree.leaf
+  text: A signature uses one leaf and names it. With it go the fingerprints that sit beside the path from that leaf up to the root.
   evidence: test
   pointer: tests/slhdsa.test.ts
 
 - id: slhdsa.tree.path
-  text: A signature names one leaf and carries the fingerprints beside its path to the root. The path is the nodes from that leaf up to the root. The checker rebuilds the leaf from its one-time signature and climbs one level at a time. Changing one fingerprint on the path gives a different root.
+  text: The checker rebuilds the leaf from its one-time signature and climbs, one level at a time, using the fingerprints that came with it. If the climb ends at the root, the leaf belongs to the tree. A changed message ends somewhere else.
   evidence: test
   pointer: tests/slhdsa.test.ts
 
@@ -1386,13 +1461,23 @@
   evidence: citation
   pointer: https://www.rfc-editor.org/rfc/rfc8448#section-3
 
+- id: together.order.goal
+  text: Every secure page starts with a short exchange of messages called the handshake. This is a recording of one, from the first message to the last.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8448#section-3
+
 - id: together.order.sequence
-  text: The browser speaks first with one message, its opening message, which carries a key share, its public key for the agreement. The server answers with five messages, and the browser ends the handshake with one more. In this recording the page data flows only after that.
+  text: The browser speaks first. Its opening message carries a key share, its public key for the agreement, and the first reply from the server carries the other one. From these two messages both sides can work out the shared secret.
   evidence: test
   pointer: tests/together.test.ts
 
 - id: together.order.scrambled
-  text: Everything after the server's first reply is scrambled with keys from the key agreement, including the certificate. The server's four scrambled messages share one record, a TLS wrapper around one or more messages, of 679 bytes.
+  text: Everything after that first reply is scrambled with keys from the key agreement, including the certificate. The server says who it is and proves it. Its four scrambled messages share one record, a TLS wrapper around one or more messages, of 679 bytes.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.order.data
+  text: The browser checks what it received and ends the handshake with one message. In this recording the page data flows only after that.
   evidence: test
   pointer: tests/together.test.ts
 
@@ -1412,14 +1497,24 @@
   pointer: tests/together.test.ts
 
 - id: together.schedule.tree
-  text: Starting from a fixed value, the schedule makes 22 values. The shared secret is mixed in at the third, and every later value depends on it. Each direction of each stage gets its own key and starting value, and each side gets its own key for the closing check.
+  text: Starting from a fixed value, the schedule makes 22 values. The shared secret is mixed in at the third, and every later value depends on it.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.schedule.goal
+  text: The two sides now share one secret, but a connection needs many separate keys. The key schedule makes them all, in a fixed order, and both sides get the same ones.
   evidence: test
   pointer: tests/together.test.ts
 
 - id: together.schedule.label
-  text: Most steps take the value above and write a label into their input, a short phrase that names the key, such as the browser handshake key. The early, handshake and main secret steps have no label. A different label gives a different result.
+  text: Each direction gets its own key and starting value, and each side its own key for the closing check. To get different results from one secret, most steps write a label into their input, a short phrase that names the key.
   evidence: test
   pointer: tests/together.test.ts
+
+- id: together.schedule.others
+  text: Three more values come off the main secret. They let the two sides reconnect later without repeating everything, and give other programs a secret of their own.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc8446#section-7.1
 
 - id: together.schedule.stages
   text: Handshake keys scramble the certificate and the signature. The keys for the page are made from a hash that includes the server's closing check, so they only exist once that check has been made.
@@ -1438,6 +1533,16 @@
 
 - id: together.finished.mac
   text: The server hashes every handshake message so far, 907 bytes here, and makes a keyed fingerprint of that hash with a key made from the server handshake secret. That 32-byte value is its closing check.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.finished.compare
+  text: The browser does the same with the messages as it saw them. If both saw the same messages, both get the same value.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.finished.goal
+  text: The first messages of a connection are sent before any key exists, so someone in the middle could change them. The closing check is how both sides find out.
   evidence: test
   pointer: tests/together.test.ts
 
@@ -1472,7 +1577,12 @@
   pointer: https://signal.org/docs/specifications/doubleratchet/#symmetric-key-ratchet
 
 - id: together.chain.step
-  text: Each step makes two keyed fingerprints of the chain key. The one with byte 1 is this message's key, and the one with byte 2 is the next chain key. The old chain key is then replaced.
+  text: Each step makes two keyed fingerprints of the chain key. The one with byte 1 is the key for this message, and the one with byte 2 is the next chain key. The old chain key is then thrown away.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.chain.thief
+  text: The chain is made of fingerprints, so it only runs forwards. A thief who copies a chain key can work out the keys that come after it, and has no known way to the ones before.
   evidence: test
   pointer: tests/together.test.ts
 
@@ -1492,7 +1602,17 @@
   pointer: tests/together.test.ts
 
 - id: together.reply.dh
-  text: Each reply carries a new X25519 public key. The receiver does a key agreement with it and mixes the result into a root key (a shared value both sides keep updating) to start its receiving chain. It then makes a new key pair of its own and does a second agreement the same way to start its sending chain.
+  text: Each reply carries a new X25519 public key. The receiver does a key agreement with it and mixes the result into a root key, a shared value both sides keep updating. That starts a new chain.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.reply.turn
+  text: Then the receiver makes a new key pair of its own and does the same in the other direction. Every time the conversation changes hands, the keys start afresh.
+  evidence: test
+  pointer: tests/together.test.ts
+
+- id: together.reply.goal
+  text: The chain in the last scene keeps old messages safe after a theft, but not later ones. Fresh key agreements fix that.
   evidence: test
   pointer: tests/together.test.ts
 
@@ -1525,6 +1645,11 @@
   text: Each side ends with two 32-byte results, the ML-KEM one first. Joined, the 64 bytes go into the key schedule, the steps that turn one secret into many keys, where the X25519 result went before. Changing either half changes the handshake secret.
   evidence: test
   pointer: tests/together.test.ts
+
+- id: together.hybrid.goal
+  text: A connection can run two key agreements at once, so that breaking one of them should not be enough. The quantum chapter after this one explains how the new one, ML-KEM, works.
+  evidence: citation
+  pointer: https://www.rfc-editor.org/rfc/rfc9954#section-6
 
 - id: together.hybrid.either
   text: The aim is a shared secret that stays safe as long as at least one of the two methods is unbroken.
@@ -1637,7 +1762,12 @@
   pointer: tests/maths.test.ts
 
 - id: maths.xor.twice
-  text: Flipping a switch twice puts it back, so going along the locked row with the same key returns the message. If every key switch was picked by a fair coin and the key is used for this one message only, each locked switch is equally likely to be 0 or 1 whatever the message was. The locked row alone then tells a listener nothing. The key in this picture is the letter k, not coin flips, so that its switches can be checked.
+  text: Flipping a switch twice puts it back. So going along the locked row with the same key gives the message back.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.xor.fair
+  text: If every key switch was picked by a fair coin and the key is used for this one message only, each locked switch is equally likely to be 0 or 1 whatever the message was. The locked row alone then tells a listener nothing. The key in this picture is the letter k, not coin flips, so that its switches can be checked.
   evidence: test
   pointer: tests/maths.test.ts
 
@@ -1646,8 +1776,18 @@
   evidence: test
   pointer: tests/maths.test.ts
 
+- id: maths.xor.goal
+  text: Most scrambling on the web ends with one simple move, flipping switches. The same move that locks a message also opens it.
+  evidence: test
+  pointer: tests/maths.test.ts
+
 - id: maths.double.idea
   text: One switch has 2 settings, off and on. Add a second and there are 4, because each earlier setting can come with the new switch off or with it on. Every switch added doubles the count again.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.double.goal
+  text: A key is a row of switches. Someone without it can always try every setting, so what matters is how many settings there are.
   evidence: test
   pointer: tests/maths.test.ts
 
@@ -1662,17 +1802,27 @@
   pointer: https://www.rfc-editor.org/rfc/rfc8446#appendix-B.4
 
 - id: maths.noise.idea
-  text: ML-KEM hides each switch of a message under a small random error and still reads it back. It can because the two values are kept far apart. On a ring of 3329 numbers, a switch that is 0 is put at the top and a switch that is 1 half way round, at 1665.
+  text: On a ring of 3329 numbers, a switch that is 0 is put at the top and a switch that is 1 half way round, at 1665. Then a nudge moves the mark, either way round. A nudge backwards past the top carries on down from 3328.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.noise.goal
+  text: ML-KEM hides each switch of a message under a small random error and still reads it back. It can because the two values are kept far apart.
   evidence: test
   pointer: tests/maths.test.ts
 
 - id: maths.noise.round
-  text: A nudge then moves the mark, either way round. A nudge backwards past the top carries on down from 3328. To read it, ask which is nearer, the top or half way round. A nudge of up to 831 either way, a little under a quarter of the ring, is always read correctly. A bigger one can be read as the wrong switch, as the last switch here shows.
+  text: To read a mark, ask which is nearer, the top or half way round. A nudge of up to 831 either way, a little under a quarter of the ring, is always read correctly.
+  evidence: test
+  pointer: tests/maths.test.ts
+
+- id: maths.noise.far
+  text: A nudge bigger than that can carry the mark into the other half, and then the switch is read wrongly. This one was made too big on purpose.
   evidence: test
   pointer: tests/maths.test.ts
 
 - id: maths.noise.picture
-  text: The first four nudges in this picture come from the bytes of a fingerprint, so nobody picked them. The last one was made too big on purpose.
+  text: The first four nudges in this picture come from the bytes of a fingerprint, so nobody picked them.
   evidence: test
   pointer: tests/maths.test.ts
 
